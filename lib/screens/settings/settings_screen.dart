@@ -389,7 +389,7 @@ class SettingsScreen extends StatelessWidget {
                 Icon(Icons.restaurant_menu_rounded, size: 18, color: muted),
                 const SizedBox(height: 6),
                 Text(
-                  'Mi Despensa · v1.0.0',
+                  'Mi Despensa · v1.1.0',
                   style: TextStyle(fontSize: 11, color: muted),
                 ),
               ],
