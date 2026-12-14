@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
@@ -122,13 +123,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                       const SizedBox(height: 20),
                       Text(
-                        'Verifica tu correo',
+                        context.tr('verify_title'),
                         textAlign: TextAlign.center,
                         style: theme.textTheme.titleLarge,
                       ),
                       const SizedBox(height: 10),
                       Text(
-                        'Enviamos un enlace de verificación a:',
+                        context.tr('verify_sent_to'),
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, color: muted),
                       ),
@@ -144,7 +145,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Abre ese enlace desde tu bandeja de entrada (o Spam) para confirmar tu identidad y entrar a Mi Despensa.',
+                        context.tr('verify_hint'),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: 13, color: muted, height: 1.45),
@@ -160,7 +161,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                                     strokeWidth: 2, color: Colors.white),
                               )
                             : const Icon(Icons.verified_outlined, size: 20),
-                        label: const Text('Ya verifiqué mi correo'),
+                        label: Text(context.tr('verify_check_btn')),
                       ),
                       const SizedBox(height: 10),
                       OutlinedButton.icon(
@@ -170,8 +171,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         icon: const Icon(Icons.send_outlined, size: 18),
                         label: Text(
                           _cooldownSeconds > 0
-                              ? 'Reenviar en ${_cooldownSeconds}s'
-                              : 'Reenviar correo de verificación',
+                              ? '${context.tr('verify_resend_btn')} (${_cooldownSeconds}s)'
+                              : context.tr('verify_resend_btn'),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -187,7 +188,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                               .clearReports();
                           await appConfig.logout();
                         },
-                        child: const Text('Usar otro correo / Cerrar sesión'),
+                        child: Text(context.tr('verify_logout_btn')),
                       ),
                     ],
                   ),

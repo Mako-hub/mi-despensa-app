@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
@@ -964,7 +965,9 @@ class InventoryItemCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 5),
                           Text(
-                            item.onShoppingList ? 'En lista' : 'Pedir',
+                            item.onShoppingList
+                                ? context.tr('on_list_btn')
+                                : context.tr('order_btn'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: item.onShoppingList
@@ -1028,15 +1031,31 @@ class InventoryItemCard extends StatelessWidget {
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 8, vertical: 6),
-                            child: Text(
-                              '${_formatQuantity(item.quantity)} ${item.inventoryUnit}',
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                                color: isDark
-                                    ? const Color(0xFFD8F3DC)
-                                    : const Color(0xFF1B4332),
-                              ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  '${_formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? const Color(0xFFD8F3DC)
+                                        : const Color(0xFF1B4332),
+                                  ),
+                                ),
+                                if (canAdjust) ...[
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.edit_outlined,
+                                    size: 12,
+                                    color: (isDark
+                                            ? const Color(0xFFD8F3DC)
+                                            : const Color(0xFF1B4332))
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                ],
+                              ],
                             ),
                           ),
                         ),

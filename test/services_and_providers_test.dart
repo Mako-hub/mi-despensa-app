@@ -6,11 +6,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/csv_import_screen.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
+import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/services/firebase_reporting_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/services/product_lookup_service.dart';
@@ -947,6 +950,52 @@ void main() {
       expect(parsed[1].itemType, ItemType.utensil);
       expect(parsed[1].subLocation, 'Bajo mesada 1');
       expect(parsed[2].itemType, ItemType.cleaning);
+    });
+
+    test('AppStrings cubre ES, EN, DE e IT para claves críticas', () {
+      for (final code in AppStrings.supportedCodes) {
+        expect(AppStrings.translate(code, 'sign_in'), isNot('sign_in'));
+        expect(AppStrings.translate(code, 'try_demo'), isNot('try_demo'));
+        expect(AppStrings.translate(code, 'tab_86'), isNot('tab_86'));
+        expect(AppStrings.translate(code, 'tab_haccp'), isNot('tab_haccp'));
+      }
+    });
+
+    test('DemoSeedService puebla restaurante demo completo con todos los módulos',
+        () async {
+      final auth = FakeAuthService();
+      final config = AppConfigProvider(auth, firestore);
+      final catalog = ProductCatalogProvider(firestore);
+      final user = AppUser(
+        uid: 'u-demo',
+        email: 'demo@makotech.ch',
+        name: 'Demo Owner',
+        role: UserRole.viewer,
+        assignedRestaurants: [],
+      );
+      firestore.users['u-demo'] = user;
+      await config.syncAfterAuth(user);
+
+      final demoRes = await DemoSeedService.createDemoRestaurant(
+        appConfig: config,
+        firestore: firestore,
+        inventory: provider,
+        catalog: catalog,
+      );
+
+      expect(demoRes.name, contains('Demo'));
+      expect(provider.inventoryItems.length, 9);
+      expect(
+        provider.inventoryItems.map((i) => i.itemType).toSet(),
+        containsAll(ItemType.values),
+      );
+      expect(provider.suppliers.length, 3);
+      expect(catalog.categories.length, 5);
+      expect(provider.cleaningTasks.isNotEmpty, isTrue);
+      expect(provider.temperatureLogs.isNotEmpty, isTrue);
+
+      config.dispose();
+      auth.dispose();
     });
   });
 }

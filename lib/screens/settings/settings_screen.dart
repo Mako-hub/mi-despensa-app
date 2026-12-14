@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/providers/theme_provider.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -59,7 +61,7 @@ class SettingsScreen extends StatelessWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ajustes'),
+        title: Text(context.tr('settings')),
       ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
@@ -162,10 +164,37 @@ class SettingsScreen extends StatelessWidget {
             ],
             const SizedBox(height: 20),
           ],
-          const SectionHeader(
-            title: 'Mi puesto / Estación',
-            subtitle:
-                'Fija tu sector habitual para filtrar rápido al abrir el inventario.',
+          SectionHeader(
+            title: context.tr('language'),
+            subtitle: context.tr('language_subtitle'),
+          ),
+          Card(
+            margin: EdgeInsets.zero,
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Consumer<LocaleProvider>(
+                builder: (context, localeProvider, _) => SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'es', label: Text('ES')),
+                      ButtonSegment(value: 'en', label: Text('EN')),
+                      ButtonSegment(value: 'de', label: Text('DE')),
+                      ButtonSegment(value: 'it', label: Text('IT')),
+                    ],
+                    selected: {localeProvider.languageCode},
+                    onSelectionChanged: (set) =>
+                        localeProvider.setLanguage(set.first),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          SectionHeader(
+            title: context.tr('my_station_title'),
+            subtitle: context.tr('my_station_subtitle'),
           ),
           Card(
             margin: EdgeInsets.zero,
@@ -192,9 +221,9 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          const SectionHeader(
-            title: 'Apariencia',
-            subtitle: 'Elige cómo se ve Mi Despensa en este dispositivo.',
+          SectionHeader(
+            title: context.tr('appearance'),
+            subtitle: context.tr('appearance_subtitle'),
           ),
           Card(
             margin: EdgeInsets.zero,
@@ -204,21 +233,21 @@ class SettingsScreen extends StatelessWidget {
                 width: double.infinity,
                 child: SegmentedButton<ThemeMode>(
                   showSelectedIcon: false,
-                  segments: const [
+                  segments: [
                     ButtonSegment<ThemeMode>(
                       value: ThemeMode.system,
-                      icon: Icon(Icons.brightness_auto_outlined, size: 18),
-                      label: Text('Sistema'),
+                      icon: const Icon(Icons.brightness_auto_outlined, size: 18),
+                      label: Text(context.tr('theme_system')),
                     ),
                     ButtonSegment<ThemeMode>(
                       value: ThemeMode.light,
-                      icon: Icon(Icons.light_mode_outlined, size: 18),
-                      label: Text('Claro'),
+                      icon: const Icon(Icons.light_mode_outlined, size: 18),
+                      label: Text(context.tr('theme_light')),
                     ),
                     ButtonSegment<ThemeMode>(
                       value: ThemeMode.dark,
-                      icon: Icon(Icons.dark_mode_outlined, size: 18),
-                      label: Text('Oscuro'),
+                      icon: const Icon(Icons.dark_mode_outlined, size: 18),
+                      label: Text(context.tr('theme_dark')),
                     ),
                   ],
                   selected: {themeProvider.themeMode},
@@ -230,7 +259,7 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 20),
-          const SectionHeader(title: 'Cuenta'),
+          SectionHeader(title: context.tr('account')),
           Card(
             margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,

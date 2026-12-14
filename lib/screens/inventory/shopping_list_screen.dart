@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -450,9 +451,18 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   ),
                 ),
                 if (canAdjust)
-                  IconButton(
-                    icon: const Icon(Icons.inventory_outlined, size: 19),
-                    tooltip: 'Recibir con precio y vencimiento',
+                  TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.inventory_outlined, size: 16),
+                    label: Text(
+                      context.tr('receive'),
+                      style: const TextStyle(fontSize: 12),
+                    ),
                     onPressed: () => _receiveSingleItem(item),
                   ),
                 if (canAdjust)

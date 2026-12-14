@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -84,23 +85,27 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Operaciones'),
+        title: Text(context.tr('operations')),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          tabs: const [
-            Tab(icon: Icon(Icons.block_rounded, size: 18), text: 'Tablero 86'),
+          tabs: [
             Tab(
-                icon: Icon(Icons.fact_check_outlined, size: 18),
-                text: 'Conteo'),
+                icon: const Icon(Icons.block_rounded, size: 18),
+                text: context.tr('tab_86')),
             Tab(
-                icon: Icon(Icons.thermostat_outlined, size: 18),
-                text: 'Frío HACCP'),
+                icon: const Icon(Icons.fact_check_outlined, size: 18),
+                text: context.tr('tab_count')),
             Tab(
-                icon: Icon(Icons.cleaning_services_outlined, size: 18),
-                text: 'Limpieza'),
-            Tab(icon: Icon(Icons.build_outlined, size: 18), text: 'Equipos'),
+                icon: const Icon(Icons.thermostat_outlined, size: 18),
+                text: context.tr('tab_haccp')),
+            Tab(
+                icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                text: context.tr('tab_cleaning')),
+            Tab(
+                icon: const Icon(Icons.build_outlined, size: 18),
+                text: context.tr('tab_equipment')),
           ],
         ),
       ),

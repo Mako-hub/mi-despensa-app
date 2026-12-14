@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/screens/auth/register_screen.dart';
@@ -125,6 +127,28 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Consumer<LocaleProvider>(
+                      builder: (context, localeProvider, _) => Wrap(
+                        spacing: 4,
+                        children: AppStrings.supportedCodes.map((code) {
+                          final active = localeProvider.languageCode == code;
+                          return ChoiceChip(
+                            label: Text(
+                              code.toUpperCase(),
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                            visualDensity: VisualDensity.compact,
+                            selected: active,
+                            onSelected: (_) =>
+                                localeProvider.setLanguage(code),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Center(
                     child: Container(
                       width: 92,
@@ -160,7 +184,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    'Gestión de inventario para restaurantes',
+                    context.tr('app_subtitle'),
                     textAlign: TextAlign.center,
                     style: TextStyle(fontSize: 13, color: muted),
                   ),
@@ -174,9 +198,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text(
-                              'Iniciar sesión',
-                              style: TextStyle(
+                            Text(
+                              context.tr('login_title'),
+                              style: const TextStyle(
                                 fontSize: 18,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: -0.3,
@@ -184,7 +208,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Accede con tu cuenta de trabajo',
+                              context.tr('login_subtitle'),
                               style: TextStyle(fontSize: 12, color: muted),
                             ),
                             const SizedBox(height: 20),
@@ -222,9 +246,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ],
                             TextFormField(
                               controller: _emailController,
-                              decoration: const InputDecoration(
-                                labelText: 'Correo electrónico',
-                                prefixIcon: Icon(Icons.alternate_email),
+                              decoration: InputDecoration(
+                                labelText: context.tr('email'),
+                                prefixIcon: const Icon(Icons.alternate_email),
                               ),
                               keyboardType: TextInputType.emailAddress,
                               autofillHints: const [AutofillHints.email],
@@ -234,7 +258,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             TextFormField(
                               controller: _passwordController,
                               decoration: InputDecoration(
-                                labelText: 'Contraseña',
+                                labelText: context.tr('password'),
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   icon: Icon(
@@ -254,7 +278,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               alignment: Alignment.centerRight,
                               child: TextButton(
                                 onPressed: _isLoading ? null : _resetPassword,
-                                child: const Text('¿Olvidaste tu contraseña?'),
+                                child: Text(context.tr('forgot_password')),
                               ),
                             ),
                             const SizedBox(height: 6),
@@ -269,7 +293,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                         color: Colors.white,
                                       ),
                                     )
-                                  : const Text('Entrar'),
+                                  : Text(context.tr('sign_in')),
                             ),
                             const SizedBox(height: 16),
                             Row(
@@ -307,7 +331,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                             builder: (context) =>
                                                 const RegisterScreen()),
                                       ),
-                              child: const Text('Crear cuenta nueva'),
+                              child: Text(context.tr('create_account')),
                             ),
                           ],
                         ),
@@ -322,7 +346,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           size: 14, color: muted),
                       const SizedBox(width: 6),
                       Text(
-                        'Tus datos se guardan de forma segura',
+                        context.tr('secure_footer'),
                         style: TextStyle(fontSize: 11, color: muted),
                       ),
                     ],

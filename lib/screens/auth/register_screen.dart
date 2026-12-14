@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
@@ -108,7 +109,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Crear cuenta'),
+        title: Text(context.tr('register_title')),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -120,12 +121,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Text(
-                    'Únete a Mi Despensa',
+                    context.tr('register_heading'),
                     style: theme.textTheme.titleLarge?.copyWith(fontSize: 22),
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    'Crea tu cuenta para gestionar el inventario de tu establecimiento.',
+                    context.tr('register_subtitle'),
                     style: TextStyle(fontSize: 13, color: muted, height: 1.4),
                   ),
                   const SizedBox(height: 20),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -8,6 +9,7 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/screens/inventory/shopping_list_screen.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
+import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_card.dart';
@@ -32,6 +34,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   String? _selectedLocationId;
   String? _selectedCategoryId;
   bool _onlyMyStation = false;
+  bool _isSeedingDemo = false;
   String? _loadedRestaurantId;
 
   @override
@@ -463,7 +466,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       child: TextField(
                         controller: _searchController,
                         decoration: InputDecoration(
-                          hintText: 'Buscar insumo, olla, estante o código...',
+                          hintText: context.tr('search_hint'),
                           prefixIcon:
                               const Icon(Icons.search_rounded, size: 20),
                           suffixIcon: Row(
@@ -552,18 +555,41 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                             ? Icons.inventory_2_outlined
                                             : Icons.search_off_rounded,
                                         title: !_hasActiveFilters
-                                            ? 'Tu inventario está vacío'
-                                            : 'Sin resultados',
+                                            ? context.tr('inventory_empty_title')
+                                            : context.tr('no_results_title'),
                                         message: !_hasActiveFilters
-                                            ? 'Añade tu primer insumo, utensilio o equipo con el botón +.'
-                                            : 'Ningún artículo coincide con los filtros actuales.',
+                                            ? context.tr('inventory_empty_msg')
+                                            : context.tr('no_results_msg'),
                                         action: _hasActiveFilters
                                             ? OutlinedButton(
                                                 onPressed: _clearAllFilters,
-                                                child: const Text(
-                                                    'Limpiar filtros'),
+                                                child: Text(context
+                                                    .tr('clear_filters')),
                                               )
-                                            : null,
+                                            : (canManage
+                                                ? OutlinedButton.icon(
+                                                    icon: _isSeedingDemo
+                                                        ? const SizedBox(
+                                                            width: 16,
+                                                            height: 16,
+                                                            child:
+                                                                CircularProgressIndicator(
+                                                                    strokeWidth:
+                                                                        2),
+                                                          )
+                                                        : const Icon(
+                                                            Icons
+                                                                .auto_awesome_outlined,
+                                                            size: 18),
+                                                    label: Text(context.tr(
+                                                        'load_demo_items')),
+                                                    onPressed: _isSeedingDemo
+                                                        ? null
+                                                        : () =>
+                                                            _loadSampleItemsForCurrent(
+                                                                restaurant.id),
+                                                  )
+                                                : null),
                                       ),
                                     ],
                                   )
@@ -699,36 +725,44 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
         children: [
-          if (preferredStation != null) ...[
-            FilterChip(
-              avatar: const Icon(Icons.badge_outlined, size: 15),
-              label: Text('Mi puesto: $preferredStation'),
-              selected: _onlyMyStation,
-              onSelected: (v) => setState(() => _onlyMyStation = v),
-            ),
-            const SizedBox(width: 6),
-          ],
+          FilterChip(
+            avatar: const Icon(Icons.badge_outlined, size: 15),
+            label: Text(preferredStation ?? context.tr('filter_my_station')),
+            selected: _onlyMyStation && preferredStation != null,
+            onSelected: (v) {
+              if (preferredStation == null) {
+                _pickMyStationSheet();
+              } else if (!v) {
+                setState(() => _onlyMyStation = false);
+              } else {
+                setState(() => _onlyMyStation = true);
+              }
+            },
+          ),
+          const SizedBox(width: 6),
           ChoiceChip(
-            label: const Text('Todos'),
+            label: Text(context.tr('filter_all')),
             selected: _statusFilter == _StockStatusFilter.all &&
-                _selectedItemType == null,
+                _selectedItemType == null &&
+                !_onlyMyStation,
             onSelected: (_) => setState(() {
               _statusFilter = _StockStatusFilter.all;
               _selectedItemType = null;
+              _onlyMyStation = false;
             }),
           ),
           const SizedBox(width: 6),
           FilterChip(
             avatar: const Icon(Icons.layers_outlined, size: 15),
             label: Text(_selectedItemType == null
-                ? 'Tipo'
+                ? context.tr('filter_type')
                 : HospitalityPresets.itemTypeLabel(_selectedItemType!)),
             selected: _selectedItemType != null,
             onSelected: (_) => _pickItemTypeFilter(),
           ),
           const SizedBox(width: 6),
           ChoiceChip(
-            label: const Text('Stock bajo'),
+            label: Text(context.tr('filter_low')),
             selected: _statusFilter == _StockStatusFilter.lowStock,
             onSelected: (_) => setState(() => _statusFilter =
                 _statusFilter == _StockStatusFilter.lowStock
@@ -737,7 +771,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           ),
           const SizedBox(width: 6),
           ChoiceChip(
-            label: const Text('Agotados'),
+            label: Text(context.tr('filter_out')),
             selected: _statusFilter == _StockStatusFilter.outOfStock,
             onSelected: (_) => setState(() => _statusFilter =
                 _statusFilter == _StockStatusFilter.outOfStock
@@ -750,7 +784,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
               avatar: const Icon(Icons.kitchen_outlined, size: 15),
               label: Text(
                 _selectedLocationId == null
-                    ? 'Ubicación'
+                    ? context.tr('filter_location')
                     : locations
                         .firstWhere(
                           (l) => l.id == _selectedLocationId,
@@ -769,7 +803,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
               avatar: const Icon(Icons.category_outlined, size: 15),
               label: Text(
                 _selectedCategoryId == null
-                    ? 'Categoría'
+                    ? context.tr('filter_category')
                     : categories
                         .firstWhere(
                           (c) => c.id == _selectedCategoryId,
@@ -785,6 +819,100 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         ],
       ),
     );
+  }
+
+  void _pickMyStationSheet() {
+    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Text(
+                context.tr('my_station_title'),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            ...HospitalityPresets.stations.map(
+              (s) => ListTile(
+                title: Text(s),
+                trailing: appConfig.preferredStation == s
+                    ? Icon(Icons.check_rounded,
+                        color: Theme.of(context).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  appConfig.setPreferredStation(s);
+                  setState(() => _onlyMyStation = true);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _createDemoRestaurant(AppConfigProvider appConfig) async {
+    setState(() => _isSeedingDemo = true);
+    try {
+      await DemoSeedService.createDemoRestaurant(
+        appConfig: appConfig,
+        firestore: Provider.of<FirestoreService>(context, listen: false),
+        inventory:
+            Provider.of<InventoryManagementProvider>(context, listen: false),
+        catalog: Provider.of<ProductCatalogProvider>(context, listen: false),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                '¡Restaurante Demo creado con insumos, ollas, equipos, HACCP y limpieza!'),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se pudo crear el demo: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSeedingDemo = false);
+    }
+  }
+
+  Future<void> _loadSampleItemsForCurrent(String restaurantId) async {
+    setState(() => _isSeedingDemo = true);
+    try {
+      final count = await DemoSeedService.populateDemoData(
+        restaurantId: restaurantId,
+        user: Provider.of<AppConfigProvider>(context, listen: false).currentUser,
+        firestore: Provider.of<FirestoreService>(context, listen: false),
+        inventory:
+            Provider.of<InventoryManagementProvider>(context, listen: false),
+        catalog: Provider.of<ProductCatalogProvider>(context, listen: false),
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Se cargaron $count artículos de ejemplo + HACCP y limpieza.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error cargando ejemplos: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isSeedingDemo = false);
+    }
   }
 
   void _pickItemTypeFilter() {
@@ -930,10 +1058,10 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
       icon: Icons.storefront_outlined,
       title: hasRestaurants
           ? 'Selecciona un establecimiento'
-          : 'Aún no tienes establecimientos',
+          : context.tr('no_restaurants_title'),
       message: hasRestaurants
           ? 'Elige el restaurante cuyo inventario quieres gestionar.'
-          : 'Declara tu restaurante o únete al equipo con un código de invitación.',
+          : context.tr('no_restaurants_msg'),
       action: hasRestaurants
           ? ElevatedButton.icon(
               icon: const Icon(Icons.storefront_outlined, size: 19),
@@ -943,17 +1071,36 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (appConfig.canCreateRestaurant)
+                if (appConfig.canCreateRestaurant) ...[
                   ElevatedButton.icon(
                     icon: const Icon(Icons.add_business_outlined, size: 19),
-                    label: const Text('Declarar mi restaurante'),
-                    onPressed: () => _showCreateRestaurantDialog(appConfig),
+                    label: Text(context.tr('declare_restaurant')),
+                    onPressed: _isSeedingDemo
+                        ? null
+                        : () => _showCreateRestaurantDialog(appConfig),
                   ),
+                  const SizedBox(height: 10),
+                  FilledButton.tonalIcon(
+                    icon: _isSeedingDemo
+                        ? const SizedBox(
+                            width: 17,
+                            height: 17,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.auto_awesome_outlined, size: 19),
+                    label: Text(context.tr('try_demo')),
+                    onPressed: _isSeedingDemo
+                        ? null
+                        : () => _createDemoRestaurant(appConfig),
+                  ),
+                ],
                 const SizedBox(height: 10),
                 OutlinedButton.icon(
                   icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
-                  label: const Text('Unirme con código'),
-                  onPressed: () => _showJoinByCodeDialog(appConfig),
+                  label: Text(context.tr('join_with_code')),
+                  onPressed: _isSeedingDemo
+                      ? null
+                      : () => _showJoinByCodeDialog(appConfig),
                 ),
               ],
             ),
