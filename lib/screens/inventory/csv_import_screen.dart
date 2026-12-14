@@ -1,0 +1,323 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:csv/csv.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
+import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
+import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/ui_kit.dart';
+
+class ParsedCsvItem {
+  final String name;
+  final double quantity;
+  final String unit;
+  final double minStock;
+  final double? cost;
+  final String? locationName;
+  final String? categoryName;
+  final ItemType itemType;
+  final String? station;
+  final String? subLocation;
+
+  const ParsedCsvItem({
+    required this.name,
+    required this.quantity,
+    required this.unit,
+    required this.minStock,
+    this.cost,
+    this.locationName,
+    this.categoryName,
+    this.itemType = ItemType.consumable,
+    this.station,
+    this.subLocation,
+  });
+}
+
+class CsvInventoryParser {
+  static const String sampleTemplate =
+      'Nombre,Stock,Unidad,Minimo,Costo,Ubicacion,Categoria,Tipo,Estacion,Sububicacion\n'
+      'Harina 0000,25,kg,10,1200,Depósito seco,Secos,consumable,Pastelería,Rack A Estante 2\n'
+      'Olla Acero 20L,4,u,2,45000,Cocina,Batería,utensil,Cocina caliente,Bajo mesada 1\n'
+      'Desengrasante Industrial,3,L,2,3800,Depósito seco,Químicos,cleaning,Limpieza / Bacha,Estante químico';
+
+  static List<ParsedCsvItem> parse(String rawCsv) {
+    final trimmed = rawCsv.trim();
+    if (trimmed.isEmpty) return [];
+
+    final rows = const CsvToListConverter(eol: '\n').convert(
+      trimmed.replaceAll('\r\n', '\n').replaceAll('\r', '\n'),
+    );
+    if (rows.isEmpty) return [];
+
+    final startIndex =
+        rows.first.isNotEmpty &&
+                rows.first.first.toString().toLowerCase().contains('nombre')
+            ? 1
+            : 0;
+
+    final result = <ParsedCsvItem>[];
+    for (var i = startIndex; i < rows.length; i++) {
+      final row = rows[i];
+      if (row.isEmpty) continue;
+      final name = row[0].toString().trim();
+      if (name.isEmpty) continue;
+
+      final qty = row.length > 1
+          ? (FormValidators.parseLocalizedDouble(row[1].toString()) ?? 0.0)
+          : 0.0;
+      final unit = row.length > 2 && row[2].toString().trim().isNotEmpty
+          ? row[2].toString().trim()
+          : 'Unidades';
+      final minStock = row.length > 3
+          ? (FormValidators.parseLocalizedDouble(row[3].toString()) ?? 0.0)
+          : 0.0;
+      final cost = row.length > 4
+          ? FormValidators.parseLocalizedDouble(row[4].toString())
+          : null;
+      final loc = row.length > 5 && row[5].toString().trim().isNotEmpty
+          ? row[5].toString().trim()
+          : null;
+      final cat = row.length > 6 && row[6].toString().trim().isNotEmpty
+          ? row[6].toString().trim()
+          : null;
+      final type = row.length > 7
+          ? InventoryItem.parseItemType(row[7].toString().trim())
+          : ItemType.consumable;
+      final station = row.length > 8 && row[8].toString().trim().isNotEmpty
+          ? row[8].toString().trim()
+          : null;
+      final subLoc = row.length > 9 && row[9].toString().trim().isNotEmpty
+          ? row[9].toString().trim()
+          : null;
+
+      result.add(ParsedCsvItem(
+        name: name,
+        quantity: qty,
+        unit: unit,
+        minStock: minStock,
+        cost: cost,
+        locationName: loc,
+        categoryName: cat,
+        itemType: type,
+        station: station,
+        subLocation: subLoc,
+      ));
+    }
+    return result;
+  }
+}
+
+class CsvImportScreen extends StatefulWidget {
+  const CsvImportScreen({super.key});
+
+  @override
+  State<CsvImportScreen> createState() => _CsvImportScreenState();
+}
+
+class _CsvImportScreenState extends State<CsvImportScreen> {
+  final _csvController = TextEditingController();
+  List<ParsedCsvItem> _preview = [];
+  bool _importing = false;
+
+  @override
+  void dispose() {
+    _csvController.dispose();
+    super.dispose();
+  }
+
+  void _updatePreview() {
+    setState(() {
+      _preview = CsvInventoryParser.parse(_csvController.text);
+    });
+  }
+
+  Future<void> _importAll() async {
+    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
+    final resId = appConfig.selectedRestaurant?.id;
+    if (resId == null || _preview.isEmpty) return;
+
+    setState(() => _importing = true);
+    try {
+      final inv =
+          Provider.of<InventoryManagementProvider>(context, listen: false);
+      final catalog =
+          Provider.of<ProductCatalogProvider>(context, listen: false);
+      final firestore = Provider.of<FirestoreService>(context, listen: false);
+      final user = appConfig.currentUser;
+
+      await Future.wait([
+        inv.loadLocationsForRestaurant(resId),
+        catalog.loadCategories(resId),
+      ]);
+
+      final locMap = {
+        for (final l in inv.locations) l.name.toLowerCase(): l.id
+      };
+      final catMap = {
+        for (final c in catalog.categories) c.name.toLowerCase(): c.id
+      };
+
+      var created = 0;
+      for (final row in _preview) {
+        String? locationId;
+        if (row.locationName != null) {
+          final key = row.locationName!.toLowerCase();
+          if (locMap.containsKey(key)) {
+            locationId = locMap[key];
+          } else {
+            final newLoc = await inv.addLocation(row.locationName!, resId, null);
+            locMap[key] = newLoc.id;
+            locationId = newLoc.id;
+          }
+        }
+
+        String? categoryId;
+        if (row.categoryName != null) {
+          final key = row.categoryName!.toLowerCase();
+          if (catMap.containsKey(key)) {
+            categoryId = catMap[key];
+          } else {
+            final newCat = await catalog.addCategory(
+              row.categoryName!,
+              resId,
+              null,
+              userEmail: user?.email,
+              userId: user?.uid,
+            );
+            catMap[key] = newCat.id;
+            categoryId = newCat.id;
+          }
+        }
+
+        final productId = const Uuid().v4();
+        final product = Product(
+          id: productId,
+          name: row.name,
+          categoryId: categoryId,
+          unit: row.unit,
+          isArchived: false,
+        );
+        await firestore.createProduct(product);
+
+        final item = InventoryItem(
+          id: const Uuid().v4(),
+          productId: productId,
+          productName: row.name,
+          productUnit: row.unit,
+          quantity: row.quantity,
+          inventoryUnit: row.unit,
+          minimumStockLevel: row.minStock,
+          averageCostPrice: row.cost,
+          locationId: locationId,
+          subLocation: row.subLocation,
+          station: row.station,
+          categoryId: categoryId,
+          itemType: row.itemType,
+          equipmentStatus:
+              row.itemType == ItemType.equipment || row.itemType == ItemType.utensil
+                  ? EquipmentStatus.available
+                  : null,
+          onShoppingList: false,
+          lastUpdated: Timestamp.now(),
+        );
+        await inv.addInventoryItem(
+          item,
+          resId,
+          userEmail: user?.email,
+          userId: user?.uid,
+        );
+        created++;
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('¡Se importaron $created artículos con éxito!')),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error durante la importación: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _importing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Importar desde CSV')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+        children: [
+          const SectionHeader(
+            title: 'Carga masiva de inventario',
+            subtitle:
+                'Pega filas CSV (Excel/Sheets) para cargar cientos de insumos, ollas o equipos en segundos.',
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.description_outlined, size: 18),
+            label: const Text('Cargar plantilla de ejemplo'),
+            onPressed: () {
+              _csvController.text = CsvInventoryParser.sampleTemplate;
+              _updatePreview();
+            },
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _csvController,
+            maxLines: 7,
+            style: const TextStyle(fontSize: 12.5, fontFamily: 'monospace'),
+            decoration: const InputDecoration(
+              labelText:
+                  'Nombre,Stock,Unidad,Minimo,Costo,Ubicacion,Categoria,Tipo,Estacion,Sububicacion',
+              alignLabelWithHint: true,
+            ),
+            onChanged: (_) => _updatePreview(),
+          ),
+          const SizedBox(height: 14),
+          if (_preview.isNotEmpty) ...[
+            SectionHeader(
+              title: 'Vista previa (${_preview.length} artículos)',
+              subtitle:
+                  'Las ubicaciones y categorías nuevas se crearán automáticamente.',
+            ),
+            ..._preview.take(10).map((p) => Card(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  child: ListTile(
+                    dense: true,
+                    title: Text(p.name,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(
+                      '${p.quantity} ${p.unit} · mín ${p.minStock}'
+                      '${p.locationName != null ? ' · ${p.locationName}' : ''}'
+                      '${p.station != null ? ' · ${p.station}' : ''}',
+                    ),
+                  ),
+                )),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52)),
+              onPressed: _importing ? null : _importAll,
+              icon: _importing
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.upload_file_rounded),
+              label: Text('Importar ${_preview.length} artículos'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

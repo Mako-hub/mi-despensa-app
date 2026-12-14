@@ -1,0 +1,32 @@
+{
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "mi-despensa-app",
+          "appId": "1:830425064631:android:1c4b8297c1b828b3c2d932",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "mi-despensa-app",
+          "configurations": {
+            "android": "1:830425064631:android:1c4b8297c1b828b3c2d932",
+            "ios": "1:830425064631:ios:f2bd7d31e19743b2c2d932",
+            "macos": "1:830425064631:ios:f2bd7d31e19743b2c2d932",
+            "web": "1:830425064631:web:289356c86eb186bec2d932",
+            "windows": "1:830425064631:web:10cebe8896133e6bc2d932"
+          }
+        }
+      }
+    }
+  }
+}

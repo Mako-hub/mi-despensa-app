@@ -1,0 +1,71 @@
+name: mi_despensa_app
+description: A Flutter application for restaurant inventory management using Firebase
+
+publish_to: 'none'
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # Firebase Core - Versiones v5 (Resuelven el bug de PigeonUserDetails)
+  firebase_core: ^3.1.1
+  firebase_auth: ^5.1.2
+  firebase_storage: ^12.1.1
+  cloud_firestore: ^5.0.2
+
+  # State Management & Networking
+  provider: ^6.1.1
+  http: ^1.1.0
+
+  # UI & Utilities
+  cupertino_icons: ^1.0.2
+  intl: ^0.18.1
+  image_picker: ^1.0.4
+  qr_flutter: ^4.1.0
+
+  # PDF Generation
+  printing: ^5.11.1
+  pdf: ^3.10.2
+
+  # CSV Generation
+  csv: ^5.0.3
+
+  # Sharing & Preferences
+  share_plus: ^12.0.1
+  shared_preferences: ^2.2.0
+
+  # UUID Generation
+  uuid: ^4.3.0
+
+  # File Handling
+  path_provider: ^2.1.1
+
+  # AI & Scanning
+  google_mlkit_image_labeling: ^0.13.0
+  google_mlkit_text_recognition: ^0.14.0
+  google_mlkit_barcode_scanning: ^0.13.0
+  mobile_scanner: ^5.2.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^3.0.0
+  flutter_launcher_icons: ^0.13.1
+
+flutter_launcher_icons:
+  android: "ic_launcher"
+  ios: true
+  image_path: "assets/icons/app_icon.png"
+  adaptive_icon_background: "#1B4332"
+  adaptive_icon_foreground: "assets/icons/app_icon_foreground.png"
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/icons/

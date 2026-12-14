@@ -1,0 +1,1246 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
+import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
+import 'package:mi_despensa_app/screens/inventory/shopping_list_screen.dart';
+import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
+import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/widgets/inventory_item_card.dart';
+import 'package:mi_despensa_app/widgets/simple_scanner_screen.dart';
+import 'package:mi_despensa_app/widgets/ui_kit.dart';
+import 'package:mi_despensa_app/services/firestore_service.dart';
+
+enum _StockStatusFilter { all, lowStock, outOfStock, expiringSoon }
+
+class InventoryListScreen extends StatefulWidget {
+  const InventoryListScreen({super.key});
+
+  @override
+  State<InventoryListScreen> createState() => _InventoryListScreenState();
+}
+
+class _InventoryListScreenState extends State<InventoryListScreen> {
+  final _searchController = TextEditingController();
+  String _filter = '';
+  _StockStatusFilter _statusFilter = _StockStatusFilter.all;
+  ItemType? _selectedItemType;
+  String? _selectedLocationId;
+  String? _selectedCategoryId;
+  bool _onlyMyStation = false;
+  String? _loadedRestaurantId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadData());
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
+    final inventoryProvider =
+        Provider.of<InventoryManagementProvider>(context, listen: false);
+    final catalogProvider =
+        Provider.of<ProductCatalogProvider>(context, listen: false);
+
+    final restaurantId = appConfig.selectedRestaurant?.id;
+    if (restaurantId != null) {
+      _loadedRestaurantId = restaurantId;
+      inventoryProvider.startWatchingInventory(restaurantId);
+      await Future.wait([
+        inventoryProvider.loadLocationsForRestaurant(restaurantId),
+        inventoryProvider.loadSuppliers(restaurantId),
+        catalogProvider.loadCategories(restaurantId),
+      ]);
+    }
+  }
+
+  Future<void> _refreshData() async {
+    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
+    final inventoryProvider =
+        Provider.of<InventoryManagementProvider>(context, listen: false);
+    final catalogProvider =
+        Provider.of<ProductCatalogProvider>(context, listen: false);
+    final restaurantId = appConfig.selectedRestaurant?.id;
+    if (restaurantId != null) {
+      await Future.wait([
+        inventoryProvider.loadInventoryItems(restaurantId),
+        inventoryProvider.loadLocationsForRestaurant(restaurantId),
+        inventoryProvider.loadSuppliers(restaurantId),
+        catalogProvider.loadCategories(restaurantId),
+      ]);
+    }
+  }
+
+  bool get _hasActiveFilters =>
+      _filter.isNotEmpty ||
+      _statusFilter != _StockStatusFilter.all ||
+      _selectedItemType != null ||
+      _selectedLocationId != null ||
+      _selectedCategoryId != null ||
+      _onlyMyStation;
+
+  void _clearAllFilters() {
+    _searchController.clear();
+    setState(() {
+      _filter = '';
+      _statusFilter = _StockStatusFilter.all;
+      _selectedItemType = null;
+      _selectedLocationId = null;
+      _selectedCategoryId = null;
+      _onlyMyStation = false;
+    });
+  }
+
+  /// Escáner inteligente: reconoce QR de ubicación (`LOC:<id>`), QR de equipo
+  /// o utensilio (`ITEM:<id>`), o código de barras comercial.
+  Future<void> _smartQrOrBarcodeScan(
+    String restaurantId,
+    List<InventoryItem> allItems,
+    List<InventoryLocation> locations,
+    bool canManage,
+  ) async {
+    final scanned = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (context) => const SimpleScannerScreen()),
+    );
+    if (scanned == null || scanned.trim().isEmpty || !mounted) return;
+    final code = scanned.trim();
+
+    // 1. QR de ubicación (ej. pegado en una heladera o estantería)
+    if (code.startsWith('LOC:')) {
+      final locId = code.substring(4);
+      final matchedLoc = locations.where((l) => l.id == locId).toList();
+      if (matchedLoc.isNotEmpty) {
+        setState(() {
+          _clearAllFilters();
+          _selectedLocationId = locId;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content:
+                  Text('Mostrando contenido de: ${matchedLoc.first.name}')),
+        );
+        return;
+      }
+    }
+
+    // 2. QR de artículo / utensilio / equipo ("¿Dónde va esto?")
+    if (code.startsWith('ITEM:')) {
+      final itemId = code.substring(5);
+      final matched = allItems.where((i) => i.id == itemId).toList();
+      if (matched.isNotEmpty) {
+        _showWhereItBelongsSheet(matched.first, locations);
+        return;
+      }
+    }
+
+    // 3. Código de barras estándar
+    final matches = allItems
+        .where((i) => i.productBarcode != null && i.productBarcode!.trim() == code)
+        .toList();
+
+    if (matches.isNotEmpty) {
+      setState(() {
+        _searchController.text = matches.first.productName;
+        _filter = matches.first.productName;
+        _statusFilter = _StockStatusFilter.all;
+        _selectedLocationId = null;
+        _selectedCategoryId = null;
+        _selectedItemType = null;
+        _onlyMyStation = false;
+      });
+      return;
+    }
+
+    if (!canManage) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content:
+                Text('No encontramos ningún artículo con el código $code.')),
+      );
+      return;
+    }
+
+    final shouldCreate = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Artículo no encontrado'),
+        content: Text(
+          'El código "$code" no está en tu inventario. ¿Quieres crearlo ahora?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancelar'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Crear artículo'),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldCreate == true && mounted) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => AddEditProductScreen(
+            restaurantId: restaurantId,
+            initialBarcode: code,
+          ),
+        ),
+      );
+    }
+  }
+
+  void _showWhereItBelongsSheet(
+    InventoryItem item,
+    List<InventoryLocation> locations,
+  ) {
+    String locName = 'Sin ubicación asignada';
+    for (final l in locations) {
+      if (l.id == item.locationId) locName = l.name;
+    }
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const TintedIcon(icon: Icons.place_rounded, size: 48),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          item.productName,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          HospitalityPresets.itemTypeLabel(item.itemType),
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'UBICACIÓN DE GUARDADO',
+                      style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      item.subLocation != null && item.subLocation!.isNotEmpty
+                          ? '$locName → ${item.subLocation}'
+                          : locName,
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w700),
+                    ),
+                    if (item.station != null && item.station!.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Text('Puesto: ${item.station}'),
+                    ],
+                  ],
+                ),
+              ),
+              if (item.technicalNotes != null &&
+                  item.technicalNotes!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Text(
+                  item.technicalNotes!,
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ],
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('Entendido'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<InventoryItem> _applyFilters(
+    List<InventoryItem> allItems,
+    String? preferredStation,
+  ) {
+    final now = DateTime.now();
+    final soonThreshold = now.add(const Duration(days: 7));
+    final lowerQuery = _filter.trim().toLowerCase();
+
+    return allItems.where((item) {
+      if (lowerQuery.isNotEmpty) {
+        final matchesName = item.productName.toLowerCase().contains(lowerQuery);
+        final matchesBarcode =
+            (item.productBarcode ?? '').toLowerCase().contains(lowerQuery);
+        final matchesSubLoc =
+            (item.subLocation ?? '').toLowerCase().contains(lowerQuery);
+        final matchesStation =
+            (item.station ?? '').toLowerCase().contains(lowerQuery);
+        if (!matchesName &&
+            !matchesBarcode &&
+            !matchesSubLoc &&
+            !matchesStation) {
+          return false;
+        }
+      }
+
+      if (_onlyMyStation &&
+          preferredStation != null &&
+          item.station != preferredStation) {
+        return false;
+      }
+
+      if (_selectedItemType != null && item.itemType != _selectedItemType) {
+        return false;
+      }
+
+      if (_selectedLocationId != null && item.locationId != _selectedLocationId) {
+        return false;
+      }
+
+      if (_selectedCategoryId != null && item.categoryId != _selectedCategoryId) {
+        return false;
+      }
+
+      switch (_statusFilter) {
+        case _StockStatusFilter.all:
+          return true;
+        case _StockStatusFilter.outOfStock:
+          return item.quantity <= 0 || item.isOutOfService86;
+        case _StockStatusFilter.lowStock:
+          return item.quantity > 0 && item.quantity < item.minimumStockLevel;
+        case _StockStatusFilter.expiringSoon:
+          return item.expiryDate != null &&
+              !item.expiryDate!.toDate().isAfter(soonThreshold);
+      }
+    }).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer3<AppConfigProvider, InventoryManagementProvider,
+        ProductCatalogProvider>(
+      builder: (context, appConfig, inventoryProvider, catalogProvider, child) {
+        final restaurant = appConfig.selectedRestaurant;
+
+        if (restaurant != null && restaurant.id != _loadedRestaurantId) {
+          _loadedRestaurantId = restaurant.id;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) {
+              setState(() {
+                _selectedLocationId = null;
+                _selectedCategoryId = null;
+              });
+              _loadData();
+            }
+          });
+        }
+
+        final locationNames = {
+          for (final l in inventoryProvider.locations) l.id: l.name
+        };
+        final categoryNames = {
+          for (final c in catalogProvider.categories) c.id: c.name
+        };
+
+        final allItems = inventoryProvider.inventoryItems;
+        final items = _applyFilters(allItems, appConfig.preferredStation);
+        final canManage = appConfig.canManageRestaurant(restaurant?.id ?? '');
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Mi Despensa',
+                  style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: -0.4,
+                  ),
+                ),
+                if (restaurant != null)
+                  Text(
+                    restaurant.name,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+              ],
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.checklist_rounded),
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const OperationsHubScreen()),
+                ),
+                tooltip: 'Operaciones (86, Conteo, HACCP, Limpieza, Equipos)',
+              ),
+              IconButton(
+                icon: const Icon(Icons.bar_chart_rounded),
+                onPressed: () => Navigator.pushNamed(context, '/reports'),
+                tooltip: 'Reportes y Panel Ejecutivo',
+              ),
+              IconButton(
+                icon: const Icon(Icons.shopping_bag_outlined),
+                onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (context) => const ShoppingListScreen()))
+                    .then((_) => _refreshData()),
+                tooltip: 'Lista de compras',
+              ),
+              IconButton(
+                icon: const Icon(Icons.storefront_outlined),
+                onPressed: () => _showRestaurantSelector(appConfig),
+                tooltip: 'Cambiar Establecimiento',
+              ),
+              IconButton(
+                icon: const Icon(Icons.tune_rounded),
+                onPressed: () => Navigator.pushNamed(context, '/settings')
+                    .then((_) => _refreshData()),
+                tooltip: 'Ajustes',
+              ),
+            ],
+          ),
+          body: restaurant == null
+              ? _buildNoRestaurantSelected(appConfig)
+              : Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                      child: TextField(
+                        controller: _searchController,
+                        decoration: InputDecoration(
+                          hintText: 'Buscar insumo, olla, estante o código...',
+                          prefixIcon:
+                              const Icon(Icons.search_rounded, size: 20),
+                          suffixIcon: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_filter.isNotEmpty)
+                                IconButton(
+                                  icon: const Icon(Icons.clear, size: 18),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _filter = '');
+                                  },
+                                ),
+                              IconButton(
+                                tooltip: 'Escanear QR de zona, equipo o barras',
+                                icon: const Icon(
+                                    Icons.qr_code_scanner_rounded,
+                                    size: 20),
+                                onPressed: () => _smartQrOrBarcodeScan(
+                                  restaurant.id,
+                                  allItems,
+                                  inventoryProvider.locations,
+                                  canManage,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        onChanged: (value) => setState(() => _filter = value),
+                      ),
+                    ),
+                    _buildShiftSummaryStrip(allItems),
+                    _buildFilterBar(
+                      inventoryProvider.locations,
+                      catalogProvider.categories,
+                      appConfig.preferredStation,
+                    ),
+                    if (items.isNotEmpty || _hasActiveFilters)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 16, 6),
+                        child: Row(
+                          children: [
+                            Text(
+                              '${items.length} ${items.length == 1 ? 'artículo' : 'artículos'}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurface
+                                    .withValues(alpha: 0.5),
+                              ),
+                            ),
+                            const Spacer(),
+                            if (_hasActiveFilters)
+                              TextButton(
+                                style: TextButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 2),
+                                  minimumSize: Size.zero,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                onPressed: _clearAllFilters,
+                                child: const Text(
+                                  'Limpiar filtros',
+                                  style: TextStyle(fontSize: 11.5),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    Expanded(
+                      child: RefreshIndicator(
+                        onRefresh: _refreshData,
+                        child: inventoryProvider.isLoading && allItems.isEmpty
+                            ? const Center(child: CircularProgressIndicator())
+                            : items.isEmpty
+                                ? ListView(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    children: [
+                                      const SizedBox(height: 60),
+                                      EmptyState(
+                                        icon: !_hasActiveFilters
+                                            ? Icons.inventory_2_outlined
+                                            : Icons.search_off_rounded,
+                                        title: !_hasActiveFilters
+                                            ? 'Tu inventario está vacío'
+                                            : 'Sin resultados',
+                                        message: !_hasActiveFilters
+                                            ? 'Añade tu primer insumo, utensilio o equipo con el botón +.'
+                                            : 'Ningún artículo coincide con los filtros actuales.',
+                                        action: _hasActiveFilters
+                                            ? OutlinedButton(
+                                                onPressed: _clearAllFilters,
+                                                child: const Text(
+                                                    'Limpiar filtros'),
+                                              )
+                                            : null,
+                                      ),
+                                    ],
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.only(bottom: 90),
+                                    itemCount: items.length,
+                                    itemBuilder: (context, index) {
+                                      final item = items[index];
+                                      return InventoryItemCard(
+                                        item: item,
+                                        restaurantId: restaurant.id,
+                                        locationName:
+                                            locationNames[item.locationId],
+                                        categoryName:
+                                            categoryNames[item.categoryId],
+                                        onUpdate: () {},
+                                      );
+                                    },
+                                  ),
+                      ),
+                    ),
+                  ],
+                ),
+          floatingActionButton: (restaurant != null && canManage)
+              ? FloatingActionButton(
+                  onPressed: () => _addNewItem(restaurant.id),
+                  child: const Icon(Icons.add),
+                )
+              : null,
+        );
+      },
+    );
+  }
+
+  /// Barra compacta de resumen de turno tocable: alertas críticas al instante.
+  Widget _buildShiftSummaryStrip(List<InventoryItem> allItems) {
+    final now = DateTime.now();
+    final soonThreshold = now.add(const Duration(days: 7));
+    final count86 =
+        allItems.where((i) => i.quantity <= 0 || i.isOutOfService86).length;
+    final countLow = allItems
+        .where((i) => i.quantity > 0 && i.quantity < i.minimumStockLevel)
+        .length;
+    final countExp = allItems
+        .where((i) =>
+            i.expiryDate != null &&
+            !i.expiryDate!.toDate().isAfter(soonThreshold))
+        .length;
+    final countMaint = allItems
+        .where((i) => i.equipmentStatus == EquipmentStatus.maintenance)
+        .length;
+
+    if (count86 == 0 && countLow == 0 && countExp == 0 && countMaint == 0) {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            if (count86 > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const OperationsHubScreen(initialTab: 0)),
+                ),
+                child: StatusPill(
+                  label: '$count86 en 86 / Agotados',
+                  color: AppColors.danger,
+                  icon: Icons.block_rounded,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (countLow > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => setState(
+                    () => _statusFilter = _StockStatusFilter.lowStock),
+                child: StatusPill(
+                  label: '$countLow stock bajo',
+                  color: AppColors.amber,
+                  icon: Icons.warning_amber_rounded,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (countExp > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => setState(
+                    () => _statusFilter = _StockStatusFilter.expiringSoon),
+                child: StatusPill(
+                  label: '$countExp por vencer',
+                  color: AppColors.danger,
+                  icon: Icons.schedule_rounded,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (countMaint > 0)
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const OperationsHubScreen(initialTab: 4)),
+                ),
+                child: StatusPill(
+                  label: '$countMaint en taller',
+                  color: AppColors.info,
+                  icon: Icons.build_outlined,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFilterBar(
+    List<InventoryLocation> locations,
+    List<ProductCategory> categories,
+    String? preferredStation,
+  ) {
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        children: [
+          if (preferredStation != null) ...[
+            FilterChip(
+              avatar: const Icon(Icons.badge_outlined, size: 15),
+              label: Text('Mi puesto: $preferredStation'),
+              selected: _onlyMyStation,
+              onSelected: (v) => setState(() => _onlyMyStation = v),
+            ),
+            const SizedBox(width: 6),
+          ],
+          ChoiceChip(
+            label: const Text('Todos'),
+            selected: _statusFilter == _StockStatusFilter.all &&
+                _selectedItemType == null,
+            onSelected: (_) => setState(() {
+              _statusFilter = _StockStatusFilter.all;
+              _selectedItemType = null;
+            }),
+          ),
+          const SizedBox(width: 6),
+          FilterChip(
+            avatar: const Icon(Icons.layers_outlined, size: 15),
+            label: Text(_selectedItemType == null
+                ? 'Tipo'
+                : HospitalityPresets.itemTypeLabel(_selectedItemType!)),
+            selected: _selectedItemType != null,
+            onSelected: (_) => _pickItemTypeFilter(),
+          ),
+          const SizedBox(width: 6),
+          ChoiceChip(
+            label: const Text('Stock bajo'),
+            selected: _statusFilter == _StockStatusFilter.lowStock,
+            onSelected: (_) => setState(() => _statusFilter =
+                _statusFilter == _StockStatusFilter.lowStock
+                    ? _StockStatusFilter.all
+                    : _StockStatusFilter.lowStock),
+          ),
+          const SizedBox(width: 6),
+          ChoiceChip(
+            label: const Text('Agotados'),
+            selected: _statusFilter == _StockStatusFilter.outOfStock,
+            onSelected: (_) => setState(() => _statusFilter =
+                _statusFilter == _StockStatusFilter.outOfStock
+                    ? _StockStatusFilter.all
+                    : _StockStatusFilter.outOfStock),
+          ),
+          if (locations.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            FilterChip(
+              avatar: const Icon(Icons.kitchen_outlined, size: 15),
+              label: Text(
+                _selectedLocationId == null
+                    ? 'Ubicación'
+                    : locations
+                        .firstWhere(
+                          (l) => l.id == _selectedLocationId,
+                          orElse: () => InventoryLocation(
+                              id: '', name: 'Ubicación', restaurantId: ''),
+                        )
+                        .name,
+              ),
+              selected: _selectedLocationId != null,
+              onSelected: (_) => _pickLocationFilter(locations),
+            ),
+          ],
+          if (categories.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            FilterChip(
+              avatar: const Icon(Icons.category_outlined, size: 15),
+              label: Text(
+                _selectedCategoryId == null
+                    ? 'Categoría'
+                    : categories
+                        .firstWhere(
+                          (c) => c.id == _selectedCategoryId,
+                          orElse: () =>
+                              ProductCategory(id: '', name: 'Categoría'),
+                        )
+                        .name,
+              ),
+              selected: _selectedCategoryId != null,
+              onSelected: (_) => _pickCategoryFilter(categories),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  void _pickItemTypeFilter() {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Text(
+                'Filtrar por tipo de artículo',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            ListTile(
+              title: const Text('Todos los tipos'),
+              trailing: _selectedItemType == null
+                  ? Icon(Icons.check_rounded,
+                      color: Theme.of(context).colorScheme.primary)
+                  : null,
+              onTap: () {
+                setState(() => _selectedItemType = null);
+                Navigator.pop(ctx);
+              },
+            ),
+            ...ItemType.values.map(
+              (t) => ListTile(
+                title: Text(HospitalityPresets.itemTypeLabel(t)),
+                trailing: _selectedItemType == t
+                    ? Icon(Icons.check_rounded,
+                        color: Theme.of(context).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  setState(() => _selectedItemType = t);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickLocationFilter(List<InventoryLocation> locations) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Text(
+                'Filtrar por ubicación',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            ListTile(
+              title: const Text('Todas las ubicaciones'),
+              trailing: _selectedLocationId == null
+                  ? Icon(Icons.check_rounded,
+                      color: Theme.of(context).colorScheme.primary)
+                  : null,
+              onTap: () {
+                setState(() => _selectedLocationId = null);
+                Navigator.pop(ctx);
+              },
+            ),
+            ...locations.map(
+              (l) => ListTile(
+                title: Text(l.name),
+                trailing: _selectedLocationId == l.id
+                    ? Icon(Icons.check_rounded,
+                        color: Theme.of(context).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  setState(() => _selectedLocationId = l.id);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _pickCategoryFilter(List<ProductCategory> categories) {
+    showModalBottomSheet(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+              child: Text(
+                'Filtrar por categoría',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            ListTile(
+              title: const Text('Todas las categorías'),
+              trailing: _selectedCategoryId == null
+                  ? Icon(Icons.check_rounded,
+                      color: Theme.of(context).colorScheme.primary)
+                  : null,
+              onTap: () {
+                setState(() => _selectedCategoryId = null);
+                Navigator.pop(ctx);
+              },
+            ),
+            ...categories.map(
+              (c) => ListTile(
+                title: Text(c.name),
+                trailing: _selectedCategoryId == c.id
+                    ? Icon(Icons.check_rounded,
+                        color: Theme.of(context).colorScheme.primary)
+                    : null,
+                onTap: () {
+                  setState(() => _selectedCategoryId = c.id);
+                  Navigator.pop(ctx);
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoRestaurantSelected(AppConfigProvider appConfig) {
+    final user = appConfig.currentUser;
+    final hasRestaurants = user?.assignedRestaurants.isNotEmpty ?? false;
+
+    return EmptyState(
+      icon: Icons.storefront_outlined,
+      title: hasRestaurants
+          ? 'Selecciona un establecimiento'
+          : 'Aún no tienes establecimientos',
+      message: hasRestaurants
+          ? 'Elige el restaurante cuyo inventario quieres gestionar.'
+          : 'Declara tu restaurante o únete al equipo con un código de invitación.',
+      action: hasRestaurants
+          ? ElevatedButton.icon(
+              icon: const Icon(Icons.storefront_outlined, size: 19),
+              label: const Text('Ver mis establecimientos'),
+              onPressed: () => _showRestaurantSelector(appConfig),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (appConfig.canCreateRestaurant)
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.add_business_outlined, size: 19),
+                    label: const Text('Declarar mi restaurante'),
+                    onPressed: () => _showCreateRestaurantDialog(appConfig),
+                  ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
+                  label: const Text('Unirme con código'),
+                  onPressed: () => _showJoinByCodeDialog(appConfig),
+                ),
+              ],
+            ),
+    );
+  }
+
+  void _showRestaurantSelector(AppConfigProvider appConfig) {
+    final user = appConfig.currentUser;
+    final hasRestaurants = user?.assignedRestaurants.isNotEmpty ?? false;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Mis Establecimientos'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasRestaurants)
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: user!.assignedRestaurants.length,
+                    itemBuilder: (context, index) {
+                      final restaurantId = user.assignedRestaurants[index];
+                      return FutureBuilder<Restaurant?>(
+                        future: Provider.of<FirestoreService>(context,
+                                listen: false)
+                            .getRestaurant(restaurantId),
+                        builder: (context, snapshot) {
+                          if (!snapshot.hasData) {
+                            return const ListTile(title: Text('Cargando...'));
+                          }
+                          final restaurant = snapshot.data!;
+                          final isSelected =
+                              appConfig.selectedRestaurant?.id == restaurant.id;
+                          return ListTile(
+                            leading: Icon(Icons.business_outlined,
+                                color: isSelected
+                                    ? Theme.of(context).colorScheme.primary
+                                    : null),
+                            title: Text(restaurant.name,
+                                style: TextStyle(
+                                    fontWeight:
+                                        isSelected ? FontWeight.bold : null)),
+                            subtitle: Text('Token: ${restaurant.joinCode}'),
+                            trailing: isSelected
+                                ? Icon(Icons.check_circle_rounded,
+                                    size: 18,
+                                    color:
+                                        Theme.of(context).colorScheme.primary)
+                                : null,
+                            onTap: () {
+                              appConfig.setSelectedRestaurant(restaurant);
+                              Navigator.pop(context);
+                            },
+                          );
+                        },
+                      );
+                    },
+                  ),
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 20),
+                  child: Text('No hay nada configurado aún.'),
+                ),
+              const Divider(),
+              if (appConfig.canCreateRestaurant)
+                ListTile(
+                  leading: TintedIcon(
+                    icon: Icons.add_business_outlined,
+                    color: Theme.of(context).colorScheme.primary,
+                    size: 38,
+                    iconSize: 19,
+                  ),
+                  title: const Text('Declarar nuevo establecimiento'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showCreateRestaurantDialog(appConfig);
+                  },
+                ),
+              ListTile(
+                leading: TintedIcon(
+                  icon: Icons.qr_code_scanner_rounded,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 38,
+                  iconSize: 19,
+                ),
+                title: const Text('Unirse con código'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _showJoinByCodeDialog(appConfig);
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showJoinByCodeDialog(AppConfigProvider appConfig) {
+    final codeController = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Unirse a un Establecimiento'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: codeController,
+              decoration: InputDecoration(
+                labelText: 'Token de Unión',
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.camera_alt),
+                  onPressed: () async {
+                    if (!mounted) return;
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (context) => const SimpleScannerScreen()),
+                    );
+                    if (result != null) {
+                      codeController.text = result.toString();
+                    }
+                  },
+                ),
+              ),
+              textCapitalization: TextCapitalization.characters,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
+          ElevatedButton(
+            onPressed: () async {
+              if (codeController.text.trim().isNotEmpty) {
+                final navigator = Navigator.of(context);
+                final messenger = ScaffoldMessenger.of(context);
+                try {
+                  await appConfig
+                      .joinRestaurantByCode(codeController.text.trim());
+                  navigator.pop();
+                } catch (e) {
+                  messenger.showSnackBar(SnackBar(content: Text(e.toString())));
+                }
+              }
+            },
+            child: const Text('Unirse'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showCreateRestaurantDialog(AppConfigProvider appConfig) {
+    final nameController = TextEditingController();
+    final addressController = TextEditingController();
+    bool isCreating = false;
+    String? errorMsg;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setLocal) => AlertDialog(
+          title: const Text('Declarar Establecimiento'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                  controller: nameController,
+                  enabled: !isCreating,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: const InputDecoration(labelText: 'Nombre *')),
+              const SizedBox(height: 12),
+              TextField(
+                  controller: addressController,
+                  enabled: !isCreating,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(labelText: 'Dirección *')),
+              if (errorMsg != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  errorMsg!,
+                  style: TextStyle(
+                    color: Theme.of(dialogCtx).colorScheme.error,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: isCreating ? null : () => Navigator.pop(dialogCtx),
+                child: const Text('Cancelar')),
+            ElevatedButton(
+              onPressed: isCreating
+                  ? null
+                  : () async {
+                      final name = nameController.text.trim();
+                      final address = addressController.text.trim();
+                      if (name.isEmpty || address.isEmpty) {
+                        setLocal(() => errorMsg =
+                            'Completa el nombre y la dirección del establecimiento.');
+                        return;
+                      }
+                      setLocal(() {
+                        isCreating = true;
+                        errorMsg = null;
+                      });
+                      try {
+                        final firestore = Provider.of<FirestoreService>(context,
+                            listen: false);
+                        final currentUser = appConfig.currentUser!;
+                        final joinCode =
+                            await appConfig.generateGlobalUniqueToken();
+                        final newRes = Restaurant(
+                          id: FirebaseFirestore.instance
+                              .collection('restaurants')
+                              .doc()
+                              .id,
+                          name: name,
+                          address: address,
+                          assignedUsers: [currentUser.uid],
+                          ownerId: currentUser.uid,
+                          userRoles: {
+                            currentUser.uid: UserRole.owner.toString()
+                          },
+                          joinCode: joinCode,
+                          locationsInitialized: true,
+                        );
+                        await firestore.createRestaurant(newRes);
+                        final updatedUser = AppUser(
+                          uid: currentUser.uid,
+                          email: currentUser.email,
+                          name: currentUser.name,
+                          role: currentUser.role == UserRole.admin
+                              ? UserRole.admin
+                              : UserRole.owner,
+                          assignedRestaurants: [
+                            ...currentUser.assignedRestaurants,
+                            newRes.id
+                          ],
+                        );
+                        await appConfig.updateUserProfile(updatedUser);
+                        await appConfig.setSelectedRestaurant(newRes);
+                        if (dialogCtx.mounted) {
+                          Navigator.pop(dialogCtx);
+                        }
+                      } catch (e) {
+                        setLocal(() {
+                          isCreating = false;
+                          errorMsg = 'No se pudo crear: $e';
+                        });
+                      }
+                    },
+              child: isCreating
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Text('Crear'),
+            ),
+          ],
+        ),
+      ),
+    ).whenComplete(() {
+      nameController.dispose();
+      addressController.dispose();
+    });
+  }
+
+  void _addNewItem(String restaurantId) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (context) =>
+              AddEditProductScreen(restaurantId: restaurantId)),
+    );
+  }
+}

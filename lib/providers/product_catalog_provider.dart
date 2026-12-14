@@ -1,0 +1,166 @@
+import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:uuid/uuid.dart';
+
+class ProductCatalogProvider with ChangeNotifier {
+  final FirestoreService _firestoreService;
+
+  List<Product> _products = [];
+  final List<ProductCategory> _categories = [];
+  bool _isLoading = false;
+  String? _error;
+
+  List<Product> get products => _products;
+  List<ProductCategory> get categories => _categories;
+  bool get isLoading => _isLoading;
+  String? get error => _error;
+
+  ProductCatalogProvider(this._firestoreService);
+
+  Future<void> loadProducts() async {
+    _setLoading(true);
+    try {
+      _products = await _firestoreService.getAllProducts();
+      _error = null;
+    } catch (e) {
+      _error = 'Failed to load products: $e';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<void> loadCategories(String restaurantId) async {
+    _setLoading(true);
+    try {
+      _categories.clear();
+      final loadedCategories =
+          await _firestoreService.getAllCategories(restaurantId);
+      _categories.addAll(loadedCategories);
+      _error = null;
+    } catch (e) {
+      _error = 'Failed to load categories: $e';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  Future<ProductCategory> addCategory(
+    String name,
+    String? restaurantId,
+    String? description, {
+    String? userEmail,
+    String? userId,
+  }) async {
+    try {
+      final trimmedName = name.trim();
+      final newCategory = ProductCategory(
+        id: const Uuid().v4(),
+        name: trimmedName,
+        description: description,
+        restaurantId: restaurantId,
+      );
+      await _firestoreService.createCategory(newCategory);
+
+      // LOG DE AUDITORÍA
+      if (restaurantId != null) {
+        try {
+          await _firestoreService.logActivity(ActivityLogEntry(
+            id: const Uuid().v4(),
+            timestamp: Timestamp.now(),
+            eventType: 'CATEGORY_CREATED',
+            details: {'categoryName': trimmedName},
+            userId: userId,
+            userEmail: userEmail,
+            restaurantId: restaurantId,
+          ));
+        } catch (logError) {
+          debugPrint('Non-critical: Failed to log activity: $logError');
+        }
+      }
+
+      _categories.add(newCategory);
+      _categories.sort((a, b) => a.name.compareTo(b.name));
+      notifyListeners();
+      return newCategory;
+    } catch (e) {
+      throw Exception('Failed to add category: $e');
+    }
+  }
+
+  Future<void> deleteCategory(
+    String categoryId,
+    String restaurantId, {
+    String? userEmail,
+    String? userId,
+  }) async {
+    try {
+      final cat = _categories.firstWhere((c) => c.id == categoryId);
+      await _firestoreService.deleteCategory(categoryId, restaurantId);
+
+      // LOG DE AUDITORÍA
+      try {
+        await _firestoreService.logActivity(ActivityLogEntry(
+          id: const Uuid().v4(),
+          timestamp: Timestamp.now(),
+          eventType: 'CATEGORY_DELETED',
+          details: {'categoryName': cat.name},
+          userId: userId,
+          userEmail: userEmail,
+          restaurantId: restaurantId,
+        ));
+      } catch (logError) {
+        debugPrint('Non-critical: Failed to log activity: $logError');
+      }
+
+      _categories.removeWhere((c) => c.id == categoryId);
+      notifyListeners();
+    } catch (e) {
+      throw Exception('Failed to delete category: $e');
+    }
+  }
+
+  Future<void> addProduct(Product product) async {
+    try {
+      await _firestoreService.createProduct(product);
+      _products.add(product);
+      notifyListeners();
+    } catch (e) {
+      throw Exception('Failed to add product: $e');
+    }
+  }
+
+  Future<void> archiveProduct(String productId) async {
+    try {
+      final productIndex = _products.indexWhere((p) => p.id == productId);
+      if (productIndex != -1) {
+        final updatedProduct =
+            _products[productIndex].copyWith(isArchived: true);
+        await _firestoreService.createProduct(updatedProduct);
+        _products[productIndex] = updatedProduct;
+        notifyListeners();
+      }
+    } catch (e) {
+      throw Exception('Failed to archive product: $e');
+    }
+  }
+
+  Future<List<Product>> getProductsByCategory(
+      String categoryId, String restaurantId) async {
+    return await _firestoreService.getProductsByCategory(
+        categoryId, restaurantId);
+  }
+
+  void clear() {
+    _categories.clear();
+    _error = null;
+    _isLoading = false;
+    notifyListeners();
+  }
+
+  void _setLoading(bool loading) {
+    _isLoading = loading;
+    notifyListeners();
+  }
+}

@@ -1,0 +1,157 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isGlobalAdmin() {
+      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
+      return isSignedIn()
+        && exists(userPath)
+        && get(userPath).data.get('role', '') in [
+          'UserRole.admin',
+          'UserRole.globalManager'
+        ];
+    }
+
+    // Usa getAfter / existsAfter para soportar escrituras en el mismo batch
+    // donde se crea el restaurante junto con sus ubicaciones iniciales.
+    function hasRestaurantAfter(restaurantId) {
+      return existsAfter(/databases/$(database)/documents/restaurants/$(restaurantId));
+    }
+
+    function restaurantDataAfter(restaurantId) {
+      return getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)).data;
+    }
+
+    function isRestaurantMember(restaurantId) {
+      return isSignedIn() && (
+        isGlobalAdmin() || (
+          hasRestaurantAfter(restaurantId) && (
+            restaurantDataAfter(restaurantId).get('ownerId', '') == request.auth.uid ||
+            request.auth.uid in restaurantDataAfter(restaurantId).get('assignedUsers', [])
+          )
+        )
+      );
+    }
+
+    function roleInRestaurant(restaurantId) {
+      let res = restaurantDataAfter(restaurantId);
+      return res.get('ownerId', '') == request.auth.uid
+        ? 'UserRole.owner'
+        : res.get('userRoles', {}).get(request.auth.uid, '');
+    }
+
+    function canAdjustStock(restaurantId) {
+      return isGlobalAdmin() || (
+        isRestaurantMember(restaurantId) &&
+        roleInRestaurant(restaurantId) in [
+          'UserRole.owner',
+          'UserRole.restaurantManager',
+          'UserRole.employee'
+        ]
+      );
+    }
+
+    function canManageRestaurant(restaurantId) {
+      return isGlobalAdmin() || (
+        isRestaurantMember(restaurantId) &&
+        roleInRestaurant(restaurantId) in [
+          'UserRole.owner',
+          'UserRole.restaurantManager'
+        ]
+      );
+    }
+
+    function canManageStaff(restaurantId) {
+      return isGlobalAdmin() || (
+        isSignedIn() &&
+        hasRestaurantAfter(restaurantId) && (
+          restaurantDataAfter(restaurantId).get('ownerId', '') == request.auth.uid ||
+          roleInRestaurant(restaurantId) == 'UserRole.owner'
+        )
+      );
+    }
+
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if isSignedIn() && (
+        request.auth.uid == userId ||
+        isGlobalAdmin() ||
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRestaurants', 'role'])
+      );
+      allow delete: if isGlobalAdmin();
+    }
+
+    match /restaurants/{restaurantId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.get('ownerId', '') == request.auth.uid;
+      allow update: if isSignedIn() && (
+        canManageStaff(restaurantId) ||
+        (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedUsers', 'userRoles']) &&
+          request.auth.uid in request.resource.data.get('assignedUsers', [])
+        )
+      );
+      allow delete: if canManageStaff(restaurantId);
+
+      match /inventoryItems/{itemId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, delete: if canManageRestaurant(restaurantId);
+        allow update: if canAdjustStock(restaurantId);
+      }
+
+      match /locations/{locationId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, delete: if canManageRestaurant(restaurantId);
+        allow update: if canManageRestaurant(restaurantId) || (
+          canAdjustStock(restaurantId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastTempCelsius', 'lastTempAt'])
+        );
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /suppliers/{supplierId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /temperatureLogs/{logId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create: if canAdjustStock(restaurantId);
+        allow update: if false;
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      match /cleaningTasks/{taskId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, delete: if canManageRestaurant(restaurantId);
+        allow update: if canAdjustStock(restaurantId);
+      }
+    }
+
+    match /products/{productId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isGlobalAdmin();
+    }
+
+    match /activityLog/{logId} {
+      allow read: if isSignedIn() && (
+        isGlobalAdmin() ||
+        (resource.data.get('restaurantId', null) != null && isRestaurantMember(resource.data.restaurantId))
+      );
+      allow create: if isSignedIn() && (
+        request.resource.data.get('restaurantId', null) == null ||
+        canAdjustStock(request.resource.data.restaurantId)
+      );
+      allow update, delete: if false;
+    }
+  }
+}
