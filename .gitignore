@@ -50,3 +50,7 @@ android/key.properties
 android/app/google-services.json
 ios/Runner/GoogleService-Info.plist
 lib/firebase_options.dart
+
+# Google Cloud / OAuth local secrets (never commit)
+client_secret*.json
+*service-account*.json
