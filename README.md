@@ -103,4 +103,4 @@ flutter build apk --release --split-per-abi \
 
 ## Autor
 
-**MakoTech.ch** — [makotech.ch](https://makotech.ch)
+[makotech.ch](https://makotech.ch)
