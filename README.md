@@ -2,17 +2,6 @@
   <img src="assets/icons/app_icon.png" alt="Mi Despensa" width="112" />
 </p>
 
-<div align="center">
-  <br/>
-  <strong>Promotional Video</strong>
-  <br/>
-  <a href="https://github.com/Mako-hub/mi-despensa-app/raw/main/mi_despensa_promo_16x9.mp4" target="_blank">
-    <img src="https://github.com/Mako-hub/mi-despensa-app/raw/main/mi_despensa_thumb.png" alt="Mi Despensa Promo · 24s · 16:9" style="max-width: 720px; border: 1px solid #52B788; border-radius: 8px;">
-  </a>
-  <br/>
-  <sub>Haz clic para ver el video promocional de Mi Despensa v1.1.0 · 24s · 1920×1080 · 16:9 · French Touch soundtrack · Hospitality OS</sub>
-</div>
-
 <h1 align="center">Mi Despensa</h1>
 
 <p align="center">
