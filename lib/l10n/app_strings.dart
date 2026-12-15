@@ -6,7 +6,7 @@ import 'package:mi_despensa_app/providers/locale_provider.dart';
 class AppStrings {
   AppStrings._();
 
-  static const List<String> supportedCodes = ['es', 'en', 'de', 'it'];
+  static const List<String> supportedCodes = ['es', 'en', 'de', 'it', 'fr'];
 
   static String translate(String langCode, String key) {
     final map = _translations[langCode] ?? _translations['es']!;
@@ -322,6 +322,84 @@ class AppStrings {
       'order_btn': 'Ordina',
       'on_list_btn': 'In lista',
       'quick_adjust_hint': 'Tocca la quantità per modifica rapida, frazioni o scarti',
+    },
+    'fr': {
+      'app_subtitle': 'Gestion de inventario y OS de operaciones para hospitality',
+      'login_title': 'Iniciar sesión',
+      'login_subtitle': 'Accede con tu cuenta de trabajo',
+      'email': 'Correo electrónico',
+      'password': 'Contraseña',
+      'forgot_password': '¿Olvidaste tu contraseña?',
+      'sign_in': 'Entrar',
+      'create_account': 'Crear cuenta nueva',
+      'secure_footer': 'Tus datos se guardan de forma segura',
+      'register_title': 'Crear cuenta',
+      'register_heading': 'Únete a Mi Despensa',
+      'register_subtitle':
+          'Crea tu cuenta para gestionar el inventario y operaciones de tu establecimiento.',
+      'full_name': 'Nombre completo',
+      'confirm_password': 'Confirmar contraseña',
+      'already_account': 'Ya tengo una cuenta',
+      'verify_title': 'Verifica tu correo',
+      'verify_sent_to': 'Enviamos un enlace de verificación a:',
+      'verify_hint':
+          'Abre ese enlace desde tu bandeja de entrada (o Spam) para confirmar tu identidad y entrar a Mi Despensa.',
+      'verify_check_btn': 'Ya verifiqué mi correo',
+      'verify_resend_btn': 'Reenviar correo de verificación',
+      'verify_logout_btn': 'Usar otro correo / Cerrar sesión',
+      'search_hint': 'Buscar insumo, olla, estante o código...',
+      'filter_my_station': 'Mi puesto',
+      'filter_all': 'Todos',
+      'filter_type': 'Tipo',
+      'filter_low': 'Stock bajo',
+      'filter_out': 'Agotados',
+      'filter_location': 'Ubicación',
+      'filter_category': 'Categoría',
+      'clear_filters': 'Limpiar filtros',
+      'no_restaurants_title': 'Aún no tienes establecimientos',
+      'no_restaurants_msg':
+          'Declara tu restaurante, únete con un código QR o prueba al instante con datos demo.',
+      'declare_restaurant': 'Declarar mi restaurante',
+      'join_with_code': 'Unirme con código',
+      'try_demo': 'Probar con restaurante demo',
+      'load_demo_items': 'Cargar artículos de ejemplo',
+      'inventory_empty_title': 'Tu inventario está vacío',
+      'inventory_empty_msg':
+          'Añade tu primer artículo con + o carga un set de ejemplo para probar la app.',
+      'no_results_title': 'Sin resultados',
+      'no_results_msg': 'Ningún artículo coincide con los filtros actuales.',
+      'operations': 'Operaciones',
+      'tab_86': 'Tablero 86',
+      'tab_count': 'Conteo',
+      'tab_haccp': 'Frío HACCP',
+      'tab_cleaning': 'Limpieza',
+      'tab_equipment': 'Equipos',
+      'reports': 'Reportes',
+      'shopping_list': 'Lista de compras',
+      'receive': 'Recibir',
+      'settings': 'Ajustes',
+      'language': 'Idioma',
+      'language_subtitle': 'Elige el idioma de la interfaz en este dispositivo.',
+      'my_station_title': 'Mi puesto / Estación',
+      'my_station_subtitle':
+          'Fija tu sector habitual para filtrar rápido al abrir el inventario.',
+      'appearance': 'Apariencia',
+      'appearance_subtitle':
+          'Elige cómo se ve Mi Despensa en este dispositivo.',
+      'theme_system': 'Sistema',
+      'theme_light': 'Claro',
+      'theme_dark': 'Oscuro',
+      'account': 'Cuenta',
+      'logout': 'Cerrar sesión',
+      'locations': 'Ubicaciones',
+      'categories': 'Categorías',
+      'suppliers': 'Proveedores',
+      'csv_import': 'Importar inventario (CSV)',
+      'restaurant_data': 'Datos del establecimiento',
+      'staff_mgmt': 'Gestión de personal',
+      'order_btn': 'Pedir',
+      'on_list_btn': 'En lista',
+      'quick_adjust_hint': 'Toca la cantidad para ajuste rápido, fracciones o merma',
     },
   };
 }
