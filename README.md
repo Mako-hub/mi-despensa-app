@@ -5,8 +5,12 @@
 <h1 align="center">Mi Despensa</h1>
 
 <p align="center">
-  <strong>Sistema operativo móvil de inventario, equipamiento y operaciones de cocina para restaurantes y hoteles.</strong><br/>
-  Desarrollado por <a href="https://makotech.ch">makotech.ch</a> · Flutter + Firebase · Offline-first
+  🌐 <strong>English</strong> · <a href="README.es.md">Español</a> · <a href="README.de.md">Deutsch</a> · <a href="README.fr.md">Français</a> · <a href="README.it.md">Italiano</a>
+</p>
+
+<p align="center">
+  <strong>Mobile operating system for kitchen inventory, equipment, and hospitality operations in restaurants and hotels.</strong><br/>
+  Developed by <a href="https://makotech.ch">makotech.ch</a> · Flutter + Firebase · Offline-first
 </p>
 
 <p align="center">
@@ -18,69 +22,69 @@
 
 ---
 
-## Qué resuelve
+## What it solves
 
-En cocinas de alto volumen y hoteles con múltiples sectores, turnos y alta rotación de personal, el problema no es solo saber *cuánto queda*, sino **dónde está cada insumo u olla sin perder minutos en pleno servicio**, controlar vencimientos, registrar mermas reales, sostener la cadena de frío (HACCP) y coordinar compras con proveedores.
+In high-volume kitchens and hotels with multiple stations, shifts, and staff turnover, the challenge isn't just knowing *how much is left* — it's knowing **where every ingredient or pan belongs without losing minutes mid-service**, tracking expiry dates, logging real waste, maintaining the cold chain (HACCP), and coordinating supplier orders.
 
-**Mi Despensa** diseña flujos pensados para cada puesto de trabajo:
+**Mi Despensa** designs dedicated workflows for every role:
 
-| Puesto / Rol | Herramientas clave en la app |
+| Station / Role | Key tools in the app |
 |---|---|
-| **Limpieza / Bachero (Stewarding)** | Escáner QR *"¿Dónde va esto?"* para devolver ollas/utensilios a su estante exacto, fichas de dilución y seguridad química, checklist de limpieza por turno/diario/semanal y pedido rápido de reposición. |
-| **Ayudante / Nuevo ingreso** | Ubicación jerárquica (**Zona → Sub-ubicación/Estante**), foto de referencia y QR imprimibles en heladeras y estanterías (`LOC:<id>`). |
-| **Cocinero de partida** | Filtro persistente **"Mi Puesto"**, ajuste rápido con decimales y presets, registro de mermas/desperdicios con motivo y alertas **86** en tiempo real. |
-| **Barra / Café** | Selector rápido de fracciones de botella (`1/4`, `1/2`, `3/4`, `Llena`), control de vencimientos cortos y préstamos de cristalería entre sectores. |
-| **Salón / Mozos** | **Tablero 86 en vivo** (sincronizado en tiempo real) para ver agotados y últimas unidades sin interrumpir a cocina, más alérgenos importados desde Open Food Facts. |
-| **Depósito / Economato** | Catálogo de **Proveedores**, pedidos agrupados por proveedor (envío por **WhatsApp/texto** o **PDF**), recepción parcial con actualización de costo promedio ponderado, vencimiento y **factor de conversión de bulto/caja**. |
-| **Mantenimiento / Técnico** | Inventario de **Utensilios y Equipamiento** con estados (*Operativo / En uso / En taller / Baja*), registro de fallas, traslados entre sectores y control de **temperaturas HACCP** con alerta fuera de rango y reporte PDF. |
-| **Sous Chef / Gerencia / Owner** | **Conteo físico guiado (Stock-Take)** por ubicación, **Panel Ejecutivo** (valor por sector/categoría y costo real de mermas), reportes de valoración/stock bajo/vencimientos/movimientos (PDF, CSV, impresión), **importación masiva CSV** y gestión multi-establecimiento con roles por local e invitación por QR. |
+| **Stewarding / Dishwashing** | *"Where does this go?"* QR scanner to return pots and utensils to their exact shelf, chemical dilution & safety sheets, shift/daily/weekly cleaning checklists, and quick restock requests. |
+| **Commis / New hire** | Hierarchical storage (**Zone → Sub-location/Shelf**), reference photo, and printable QR labels on fridges and racks (`LOC:<id>`). |
+| **Line Cook** | Persistent **"My Station"** filter, rapid decimal/preset adjustments, waste/spoilage logging with reasons, and live **86** alerts. |
+| **Bar / Café** | Quick bottle-fraction picker (`1/4`, `1/2`, `3/4`, `Full`), short shelf-life tracking, and glassware loans across stations. |
+| **Floor / Servers** | **Live 86 Board** (synced in real time) to see out-of-stock and low-count items without interrupting the kitchen, plus allergens imported from Open Food Facts. |
+| **Storeroom / Purchasing** | **Supplier** catalog, orders grouped by supplier (sent via **WhatsApp/text** or **PDF**), partial receiving with weighted-average cost updates, expiry dates, and **case/pack conversion factors**. |
+| **Maintenance / Technician** | **Utensils & Equipment** inventory with statuses (*Operational / In use / In repair / Retired*), fault logs, cross-station transfers, and **HACCP temperature** checks with out-of-range alerts and PDF logs. |
+| **Sous Chef / Management / Owner** | Guided **Physical Stock-Take** by location, **Executive Dashboard** (value by station/category and real waste cost), valuation/low-stock/expiry/movement reports (PDF, CSV, print), **bulk CSV import**, and multi-venue RBAC management with QR invites. |
 
 ---
 
-## Stack y Arquitectura
+## Stack & Architecture
 
-- **Frontend:** Flutter (Material 3, tema propio *"Bistró Gourmet"* Claro / Oscuro / Sistema), gestión de estado con `Provider`.
-- **Backend & Offline-first:** Firebase Auth (con verificación obligatoria por correo electrónico), Cloud Firestore con persistencia local ilimitada y streams en tiempo real (`watchInventoryItems`), Firebase Storage para fotos.
-- **Visión e Inteligencia en dispositivo:** Google ML Kit (OCR de etiquetas, clasificación de imágenes, escaneo de códigos de barras) + consulta automática a **Open Food Facts API v2** (nombre, marca, foto, categoría y alérgenos).
-- **Documentación e Impresión:** Generación de PDFs (órdenes de compra, reportes, registro HACCP, **planchas A4 de etiquetas QR**), exportación CSV e impresión nativa.
-- **Seguridad:** Reglas declarativas de Firestore (`firestore.rules`), Storage (`storage.rules`) e índices compuestos (`firestore.indexes.json`) con RBAC por establecimiento (`owner`, `restaurantManager`, `employee`, `viewer`).
+- **Frontend:** Flutter (Material 3, custom *"Bistró Gourmet"* Light / Dark / System theme), state management with `Provider`.
+- **Backend & Offline-first:** Firebase Auth (mandatory email verification), Cloud Firestore with unlimited local persistence and live streams (`watchInventoryItems`), Firebase Storage for photos.
+- **On-device Vision & AI:** Google ML Kit (label OCR, image labeling, barcode scanning) + automatic **Open Food Facts API v2** lookup (name, brand, photo, category, and allergens).
+- **Documents & Printing:** PDF generation (purchase orders, reports, HACCP logs, **A4 QR label sheets**), CSV export, and native printing.
+- **Security:** Declarative Firestore rules (`firestore.rules`), Storage rules (`storage.rules`), and composite indexes (`firestore.indexes.json`) with per-venue RBAC (`owner`, `restaurantManager`, `employee`, `viewer`).
 
 ```text
 lib/
-├── main.dart                     # Bootstrap, MultiProvider, AuthGate y rutas
-├── models/data_models.dart       # Entidades de dominio y serialización Firestore
+├── main.dart                     # Bootstrap, MultiProvider, AuthGate & routes
+├── models/data_models.dart       # Domain entities & Firestore serialization
 ├── providers/                    # AppConfig, Inventory, Catalog, Reporting, Theme
-├── services/                     # Interfaces + implementaciones Firebase, ML Kit, Open Food Facts, PDF/CSV
+├── services/                     # Interfaces + Firebase, ML Kit, Open Food Facts, PDF/CSV
 ├── screens/
-│   ├── auth/                     # Login, Registro y Verificación de correo
-│   ├── inventory/                # Inventario en vivo, Alta/Edición (Manual/Código/IA), Compras, Import CSV
-│   ├── operations/               # Hub Operativo (86, Conteo, Frío HACCP, Limpieza, Equipos)
-│   ├── reports/                  # Panel Ejecutivo, Valoración, Stock Bajo, Vencimientos, Movimientos
-│   └── settings/                 # Ajustes, Ubicaciones, Categorías, Proveedores, Personal/QR
-├── theme/app_theme.dart          # Design system Bistró Gourmet (Light & Dark)
-├── utils/                        # Validadores localizados, presets gastronómicos y ubicaciones por defecto
-└── widgets/                      # Tarjetas de inventario, escáner QR/barras, UI kit
+│   ├── auth/                     # Login, Sign up & Email Verification
+│   ├── inventory/                # Live Inventory, Add/Edit (Manual/Barcode/AI), Purchasing, CSV Import
+│   ├── operations/               # Operations Hub (86, Stock-Take, HACCP Cold Chain, Cleaning, Equipment)
+│   ├── reports/                  # Executive Dashboard, Valuation, Low Stock, Expiries, Movements
+│   └── settings/                 # Settings, Locations, Categories, Suppliers, Staff/QR
+├── theme/app_theme.dart          # Bistró Gourmet design system (Light & Dark)
+├── utils/                        # Localized validators, culinary presets & default locations
+└── widgets/                      # Inventory cards, QR/barcode scanner, UI kit
 ```
 
 ---
 
-## Configuración local
+## Local setup
 
-1. **Requisitos:** Flutter SDK `>=3.0.0`, Firebase CLI y FlutterFire CLI.
-2. **Instalar dependencias:**
+1. **Requirements:** Flutter SDK `>=3.0.0`, Firebase CLI, and FlutterFire CLI.
+2. **Install dependencies:**
    ```bash
    flutter pub get
    ```
-3. **Configurar tu proyecto Firebase** *(los archivos de credenciales reales están excluidos en `.gitignore`)*:
+3. **Configure your Firebase project** *(real credential files are excluded in `.gitignore`)*:
    ```bash
    flutterfire configure
    ```
-   *(Para correr solo análisis estático y tests unitarios sin Firebase, podés copiar `lib/firebase_options.example.dart` a `lib/firebase_options.dart`.)*
-4. **Desplegar reglas e índices de Firebase:**
+   *(To run static analysis and unit tests without Firebase, copy `lib/firebase_options.example.dart` to `lib/firebase_options.dart`.)*
+4. **Deploy Firebase rules and indexes:**
    ```bash
    firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
-5. **Ejecutar verificación y tests:**
+5. **Run verification and tests:**
    ```bash
    flutter analyze
    flutter test
@@ -88,12 +92,12 @@ lib/
 
 ---
 
-## Build y Deploy a Producción
+## Production Build & Deploy
 
-La guía completa de firma de release (`key.properties`), cambio de `applicationId`, compilación de APK optimizado (`--split-per-abi`, R8, shrinkResources) y publicación en Google Play Console (`.aab`) está documentada en **[DEPLOY.md](DEPLOY.md)**.
+The full release signing guide (`key.properties`), `applicationId` setup, optimized APK builds (`--split-per-abi`, R8, shrinkResources), and Google Play Console (`.aab`) publishing steps are documented in **[DEPLOY.md](DEPLOY.md)**.
 
 ```bash
-# APK Release optimizado solo para dispositivos Android 64-bit (~53 MB con ML Kit offline)
+# Optimized 64-bit Android release APK (~53 MB with offline ML Kit)
 flutter build apk --release --split-per-abi \
   --target-platform android-arm64 \
   --obfuscate --split-debug-info=build/debug-info
@@ -101,6 +105,6 @@ flutter build apk --release --split-per-abi \
 
 ---
 
-## Autor
+## Author
 
 [makotech.ch](https://makotech.ch)
