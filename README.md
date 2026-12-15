@@ -103,4 +103,4 @@ flutter build apk --release --split-per-abi \
 
 ## Autor
 
-**Miguel Vicente Luciano** — [makotech.ch](https://makotech.ch)
+**MakoTech.ch** — [makotech.ch](https://makotech.ch)
