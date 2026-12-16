@@ -2,21 +2,6 @@
   <img src="assets/icons/app_icon.png" alt="Mi Despensa" width="112" />
 </p>
 
-<div align="center">
-  <br/>
-  <strong>Promotional Video</strong>
-  <br/>
-  <iframe width="100%" height="315" 
-          src="https://www.youtube.com/embed/P-QKwWMqCjc" 
-          title="Mi Despensa Promo v1.1.0" 
-          frameborder="0" 
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
-          allowfullscreen>
-  </iframe>
-  <br/>
-  <sub>Mi Despensa v1.1.0 · 24s · 1920×1080 · OS pour l'hôtellerie</sub>
-</div>
-
 <h1 align="center">Mi Despensa</h1>
 
 <p align="center">
