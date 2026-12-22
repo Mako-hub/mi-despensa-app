@@ -73,7 +73,25 @@ Sube `build/app/outputs/bundle/release/app-release.aab` a **Google Play Console*
 
 ---
 
-## 5. Checklist de Seguridad y Operación en Producción
+## 5. Desplegar la consola web (Hostinger)
+
+La consola web de escritorio es el mismo proyecto Flutter compilado para web (`kIsWeb` → `WebDashboardScreen`) y comparte Firebase con la app Android.
+
+```bash
+# Build release servido desde la raíz del dominio
+flutter build web --release --base-href /
+```
+
+1. El ZIP debe contener **directamente en la raíz** todo el contenido de `build/web/`, incluido `.htaccess` (no dentro de una carpeta `web/`).
+2. Mantener `build/web/.htaccess` en la raíz del sitio: declara el MIME de `.wasm`, envía cabeceras `no-cache` para `index.html`, `main.dart.js`, `flutter_bootstrap.js`, `flutter_service_worker.js` y assets de versión, y añade cabeceras de seguridad (`X-Content-Type-Options`, `Referrer-Policy`).
+3. Generar el archivo listo para subir (contenido de `build/web/` en la raíz) como `build/mi_despensa_web_hostinger.zip` y subirlo/descomprimirlo en el directorio público del dominio en Hostinger (`public_html` del sitio correspondiente).
+4. Verificar tras desplegar que los hashes de `main.dart.js`, `flutter_bootstrap.js` y `flutter_service_worker.js` en producción coinciden con `build/web/` y que la consola carga sin errores de consola en navegador.
+
+Producción actual: **https://midespensa.makotech.ch/**
+
+---
+
+## 6. Checklist de Seguridad y Operación en Producción
 
 - [ ] **Firebase App Check** activado (Play Integrity en Android) para proteger Firestore y Storage.
 - [ ] **Alertas de presupuesto** configuradas en Google Cloud Billing.

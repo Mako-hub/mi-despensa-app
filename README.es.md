@@ -9,16 +9,30 @@
 </p>
 
 <p align="center">
-  <strong>Sistema operativo móvil de inventario, equipamiento y operaciones de cocina para restaurantes y hoteles.</strong><br/>
-  Desarrollado por <a href="https://makotech.ch">makotech.ch</a> · Flutter + Firebase · Offline-first
+  <strong>Inventario, equipamiento y operaciones de cocina para restaurantes y hoteles — app nativa Android + dashboard web de escritorio.</strong><br/>
+  Desarrollado por <a href="https://makotech.ch">makotech.ch</a> · Flutter + Firebase · Android offline-first + Consola web
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Flutter-3.x-02569B?logo=flutter&logoColor=white" alt="Flutter" />
+  <img src="https://img.shields.io/badge/Platform-Android%20%7C%20Web-2D6A4F" alt="Android y Web" />
   <img src="https://img.shields.io/badge/Firebase-Auth%20%7C%20Firestore%20%7C%20Storage-FFCA28?logo=firebase&logoColor=black" alt="Firebase" />
   <img src="https://img.shields.io/badge/ML%20Kit-OCR%20%7C%20Labels%20%7C%20Barcode-4285F4?logo=google&logoColor=white" alt="Google ML Kit" />
-  <img src="https://img.shields.io/badge/Tests-26%20passing-2D6A4F" alt="Tests" />
+  <img src="https://img.shields.io/badge/Tests-29%20passing-2D6A4F" alt="Tests" />
 </p>
+
+---
+
+## De app solo Android a Android + Consola web
+
+Mi Despensa nació como una **app exclusivamente Android y offline-first** pensada para las brigadas de cocina en pleno servicio. Hoy, desde el mismo código Flutter, ofrece **dos superficies complementarias** que comparten Firebase Auth, los datos de Firestore, los roles y la sincronización en tiempo real:
+
+| Superficie | Público | Qué es |
+|---|---|---|
+| **App Android** | Cocina, barra, depósito, mantenimiento, salón | La herramienta de campo: escaneo con cámara (ML Kit OCR / etiquetas / código de barras), Firestore offline-first, planchas de QR, envío por WhatsApp/texto e impresión nativa. |
+| **Consola web (dashboard de escritorio)** | Dueños, gerencia, compras, administración | Consola de gestión responsive en [midespensa.makotech.ch](https://midespensa.makotech.ch/): sidebar de trabajo, panel ejecutivo con mucha información, inventario en vivo, compras, operaciones, reportes y ajustes. |
+
+La consola web está en **expansión activa**: ya centraliza una vista ejecutiva densa y los principales flujos de gestión, y se irá completando con más métricas, dashboards y módulos de escritorio sobre los mismos datos compartidos. Android sigue siendo el compañero de captura para el piso.
 
 ---
 
@@ -37,30 +51,47 @@ En cocinas de alto volumen y hoteles con múltiples sectores, turnos y alta rota
 | **Salón / Mozos** | **Tablero 86 en vivo** (sincronizado en tiempo real) para ver agotados y últimas unidades sin interrumpir a cocina, más alérgenos importados desde Open Food Facts. |
 | **Depósito / Economato** | Catálogo de **Proveedores**, pedidos agrupados por proveedor (envío por **WhatsApp/texto** o **PDF**), recepción parcial con actualización de costo promedio ponderado, vencimiento y **factor de conversión de bulto/caja**. |
 | **Mantenimiento / Técnico** | Inventario de **Utensilios y Equipamiento** con estados (*Operativo / En uso / En taller / Baja*), registro de fallas, traslados entre sectores y control de **temperaturas HACCP** con alerta fuera de rango y reporte PDF. |
-| **Sous Chef / Gerencia / Owner** | **Conteo físico guiado (Stock-Take)** por ubicación, **Panel Ejecutivo** (valor por sector/categoría y costo real de mermas), reportes de valoración/stock bajo/vencimientos/movimientos (PDF, CSV, impresión), **importación masiva CSV** y gestión multi-establecimiento con roles por local e invitación por QR. |
+| **Sous Chef / Gerencia / Owner** | **Conteo físico guiado (Stock-Take)** por ubicación, **Panel Ejecutivo** (valor por sector/categoría y costo real de mermas), reportes de valoración/stock bajo/vencimientos/movimientos (PDF, CSV, impresión), **importación masiva CSV**, gestión multi-establecimiento con roles por local e invitación por QR, y la **consola web de escritorio** para supervisión consolidada. |
+
+---
+
+## Consola web (dashboard de escritorio)
+
+Construida con Flutter Web (`kIsWeb`) y una capa web dedicada en `lib/screens/web/`. Reutiliza las pantallas móviles donde tiene sentido y las adapta progresivamente al escritorio, siempre sobre el mismo backend Firebase.
+
+- **Shell de aplicación responsive** — sidebar completa con etiqueta de espacio de trabajo y estado activo en píldora (≥1180 px), riel de iconos colapsable (900–1180 px) y navegación inferior compacta (<900 px). Transiciones de página con fade/slide animado y una barra de contexto con establecimiento activo, indicador de conexión con Firebase, selector de idioma, toggle de tema claro/oscuro y tarjeta de usuario con logout.
+- **Panel Ejecutivo** — tarjetas KPI de valor en stock, costo/eventos de mermas (selector de período 7 / 30 / 90 días), stock bajo, 86 / agotados y equipos en taller; desgloses de valor por ubicación y categoría más mermas por motivo con barras animadas. Incluye skeletons de carga, estados vacíos, CTA directo al inventario y refresco manual.
+- **Módulos de gestión integrados al shell** — Inventario (búsqueda, filtros por puesto/tipo/stock bajo/agotados/86/ubicación y acción de añadir producto), Compras (agrupación por proveedor, compartir texto, PDF de pedido), Operaciones (tablero 86, conteo, frío HACCP, limpieza y equipos en pestañas tipo píldora), Reportes (panel ejecutivo, valoración, stock bajo, vencimientos, movimientos y exportación rápida CSV/PDF en grilla de dos columnas) y Ajustes (espacio centrado y enfocado).
+- **Adaptaciones seguras para web** — los PDF y CSV se generan en memoria (`bytes`) para descargar desde el navegador; el escáner por cámara, el OCR/IA de etiquetas de ML Kit y el compartir nativo siguen siendo exclusivos de Android. Las pantallas secundarias abiertas con `Navigator.push` conservan su AppBar y botón de volver, y el layout móvil no se altera fuera del shell de escritorio.
+- **UI kit y sistema de diseño** — tema Bistró Gourmet compartido (claro/oscuro) más componentes web en `lib/screens/web/web_ui.dart`: estados hover/press/focus, áreas táctiles ≥40 px, bordes y sombras suaves en capas, cifras tabulares para números, skeletons de carga, paneles vacíos e indicadores con pulso.
+- **Datos compartidos y localización completa** — mismo proyecto Firebase Auth y Firestore que Android, con toda la interfaz en **español, inglés, alemán, italiano y francés** mediante diccionarios centralizados (`lib/l10n/strings_*.dart`, ~750 claves por idioma), preferencia de idioma persistida y PDFs, CSV y validadores localizados.
+- **Actualmente solo Android (hoja de ruta web)** — la captura por cámara/ML Kit en dispositivo, la foto de Open Food Facts desde cámara, el compartir nativo y la persistencia local offline-first siguen siendo funciones móviles. La consola web seguirá creciendo con más analítica, dashboards y flujos de administración masiva en las próximas iteraciones.
 
 ---
 
 ## Stack y Arquitectura
 
-- **Frontend:** Flutter (Material 3, tema propio *"Bistró Gourmet"* Claro / Oscuro / Sistema), gestión de estado con `Provider`.
-- **Backend & Offline-first:** Firebase Auth (con verificación obligatoria por correo electrónico), Cloud Firestore con persistencia local ilimitada y streams en tiempo real (`watchInventoryItems`), Firebase Storage para fotos.
-- **Visión e Inteligencia en dispositivo:** Google ML Kit (OCR de etiquetas, clasificación de imágenes, escaneo de códigos de barras) + consulta automática a **Open Food Facts API v2** (nombre, marca, foto, categoría y alérgenos).
-- **Documentación e Impresión:** Generación de PDFs (órdenes de compra, reportes, registro HACCP, **planchas A4 de etiquetas QR**), exportación CSV e impresión nativa.
+- **Frontend:** Flutter para Android y Flutter Web (Material 3, tema propio *"Bistró Gourmet"* Claro / Oscuro / Sistema, kit web de escritorio), gestión de estado con `Provider`.
+- **Backend & Offline-first:** Firebase Auth (con verificación obligatoria por correo electrónico), Cloud Firestore con persistencia local y streams en tiempo real (`watchInventoryItems`), Firebase Storage para fotos. Android funciona offline-first; la consola web comparte los mismos datos en tiempo real.
+- **Visión e Inteligencia en dispositivo (Android):** Google ML Kit (OCR de etiquetas, clasificación de imágenes, escaneo de códigos de barras) + consulta automática a **Open Food Facts API v2** (nombre, marca, foto, categoría y alérgenos).
+- **Documentación e Impresión:** Generación de PDFs (órdenes de compra, reportes, registro HACCP, **planchas A4 de etiquetas QR**), exportación CSV, impresión nativa en Android y exportación en memoria (bytes) en la web.
+- **Localización:** Diccionarios centralizados ES / EN / DE / IT / FR en `lib/l10n/` con tests de paridad de claves, formato localizado (`Intl`) e idioma persistido.
 - **Seguridad:** Reglas declarativas de Firestore (`firestore.rules`), Storage (`storage.rules`) e índices compuestos (`firestore.indexes.json`) con RBAC por establecimiento (`owner`, `restaurantManager`, `employee`, `viewer`).
 
 ```text
 lib/
-├── main.dart                     # Bootstrap, MultiProvider, AuthGate y rutas
+├── main.dart                     # Bootstrap, MultiProvider, AuthGate y rutas (kIsWeb → WebDashboardScreen)
 ├── models/data_models.dart       # Entidades de dominio y serialización Firestore
-├── providers/                    # AppConfig, Inventory, Catalog, Reporting, Theme
+├── providers/                    # AppConfig, Inventory, Catalog, Reporting, Theme, Locale
 ├── services/                     # Interfaces + implementaciones Firebase, ML Kit, Open Food Facts, PDF/CSV
+├── l10n/                         # Diccionarios centralizados ES/EN/DE/IT/FR + API AppStrings
 ├── screens/
 │   ├── auth/                     # Login, Registro y Verificación de correo
 │   ├── inventory/                # Inventario en vivo, Alta/Edición (Manual/Código/IA), Compras, Import CSV
 │   ├── operations/               # Hub Operativo (86, Conteo, Frío HACCP, Limpieza, Equipos)
 │   ├── reports/                  # Panel Ejecutivo, Valoración, Stock Bajo, Vencimientos, Movimientos
-│   └── settings/                 # Ajustes, Ubicaciones, Categorías, Proveedores, Personal/QR
+│   ├── settings/                 # Ajustes, Ubicaciones, Categorías, Proveedores, Personal/QR
+│   └── web/                      # Shell de escritorio, barra de contexto y UI kit web (web_ui.dart)
 ├── theme/app_theme.dart          # Design system Bistró Gourmet (Light & Dark)
 ├── utils/                        # Validadores localizados, presets gastronómicos y ubicaciones por defecto
 └── widgets/                      # Tarjetas de inventario, escáner QR/barras, UI kit
@@ -84,7 +115,12 @@ lib/
    ```bash
    firebase deploy --only firestore:rules,firestore:indexes,storage
    ```
-5. **Ejecutar verificación y tests:**
+5. **Ejecutar la app Android o la consola web en local:**
+   ```bash
+   flutter run                 # Dispositivo / emulador Android
+   flutter run -d chrome       # Consola web
+   ```
+6. **Ejecutar verificación y tests:**
    ```bash
    flutter analyze
    flutter test
@@ -102,6 +138,21 @@ flutter build apk --release --split-per-abi \
   --target-platform android-arm64 \
   --obfuscate --split-debug-info=build/debug-info
 ```
+
+### Consola web (Hostinger)
+
+```bash
+# Build release servido desde la raíz del dominio (base-href /)
+flutter build web --release --base-href /
+```
+
+Se despliega el **contenido de `build/web/` directamente en la raíz del sitio**, incluido `.htaccess` (tipo MIME para WASM, cabeceras `no-cache` para los entry points de Flutter y cabeceras de seguridad). El ZIP listo para subir, con todo en la raíz, se genera en `build/mi_despensa_web_hostinger.zip` y se sirve en **https://midespensa.makotech.ch/**.
+
+---
+
+## Hoja de ruta de la consola web
+
+El dashboard de escritorio es un producto en crecimiento intencional. Las próximas iteraciones sumarán más métricas y comparativas ejecutivas, vistas de reportes más profundas, administración masiva/multi-establecimiento y más flujos pensados para escritorio sobre los módulos actuales — siempre compartiendo los mismos datos en tiempo real de Firebase con la app Android.
 
 ---
 
