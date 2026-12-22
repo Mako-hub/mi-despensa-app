@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
 
@@ -37,7 +38,8 @@ class ExternalProduct {
           product['generic_name_es'],
           product['generic_name'],
         ]) ??
-        'Producto Desconocido';
+        AppStrings.translate(
+            AppStrings.currentLocaleCode, 'unknown_product_fallback');
 
     final rawBrands = _firstNonEmpty([product['brands']]);
     final brand = rawBrands?.split(',').first.trim();
@@ -99,8 +101,10 @@ class ProductLookupService {
     try {
       final response = await _client.get(
         Uri.parse('$_baseUrl/$trimmed.json'),
-        headers: const {
-          'User-Agent': 'MiDespensaApp/1.0 (Flutter Restaurant Inventory)',
+        // Los navegadores no permiten enviar User-Agent manualmente.
+        headers: {
+          if (!kIsWeb)
+            'User-Agent': 'MiDespensaApp/1.0 (Flutter Restaurant Inventory)',
         },
       ).timeout(const Duration(seconds: 10));
 

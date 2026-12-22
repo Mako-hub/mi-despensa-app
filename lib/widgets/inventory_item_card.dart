@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
-import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
@@ -39,14 +39,15 @@ class InventoryItemCard extends StatelessWidget {
         item.id,
         restaurantId,
         newQuantity,
-        user?.email ?? 'Desconocido',
+        user?.email ?? context.trRead('unknown'),
         userId: user?.uid,
       );
       onUpdate();
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
+        SnackBar(
+            content: Text(context.trRead('error_with_detail', {'error': e}))),
       );
     }
   }
@@ -69,21 +70,26 @@ class InventoryItemCard extends StatelessWidget {
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al actualizar lista de compras: $e')),
+        SnackBar(
+          content:
+              Text(context.trRead('shopping_list_update_error', {'error': e})),
+        ),
       );
     }
   }
 
   Future<void> _printQr(BuildContext context) async {
     final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
+    final lang = context.langCodeRead;
     final subtitle = [
       if (locationName != null && locationName!.isNotEmpty) locationName!,
       if (item.subLocation != null && item.subLocation!.isNotEmpty)
         item.subLocation!,
-      if (item.station != null && item.station!.isNotEmpty) item.station!,
+      if (item.station != null && item.station!.isNotEmpty)
+        HospitalityPresets.stationLabel(item.station!, lang),
     ].join(' · ');
 
-    final file = await PdfService.generateQrLabelsPdf(
+    final pdfBytes = await PdfService.generateQrLabelsPdf(
       [
         QrLabelSpec(
           code: 'ITEM:${item.id}',
@@ -91,11 +97,13 @@ class InventoryItemCard extends StatelessWidget {
           subtitle: subtitle,
         ),
       ],
-      'Etiqueta QR - ${item.productName}',
-      appConfig.selectedRestaurant?.name ?? 'Mi Despensa',
+      AppStrings.translate(lang, 'qr_label_title', {'name': item.productName}),
+      appConfig.selectedRestaurant?.name ??
+          AppStrings.translate(lang, 'app_name'),
+      lang: lang,
     );
     await Printing.sharePdf(
-      bytes: await file.readAsBytes(),
+      bytes: pdfBytes,
       filename: 'qr_${item.id}.pdf',
     );
   }
@@ -116,14 +124,14 @@ class InventoryItemCard extends StatelessWidget {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('¿Eliminar producto?'),
+        title: Text(ctx.tr('delete_product_title')),
         content: Text(
-          'Se eliminará "${item.productName}" del inventario de este establecimiento.',
+          ctx.tr('delete_product_msg', {'name': item.productName}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(ctx.tr('cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -131,7 +139,7 @@ class InventoryItemCard extends StatelessWidget {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Eliminar'),
+            child: Text(ctx.tr('delete')),
           ),
         ],
       ),
@@ -154,24 +162,26 @@ class InventoryItemCard extends StatelessWidget {
       onUpdate();
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Producto "${item.productName}" eliminado.')),
+        SnackBar(
+          content: Text(context
+              .trRead('product_deleted_msg', {'name': item.productName})),
+        ),
       );
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo eliminar: $e')),
+        SnackBar(content: Text(context.trRead('delete_error', {'error': e}))),
       );
     }
   }
 
-  /// Ajuste rápido al tocar el número de stock: ingreso directo, presets
-  /// fraccionados (botellas/kilos) y registro de merma o rotura.
   void _showQuickAdjustSheet(BuildContext context) {
     final qtyCtrl = TextEditingController(text: _formatQuantity(item.quantity));
     final unitLower = item.inventoryUnit.toLowerCase();
     final isBottleLike = unitLower.contains('bot') ||
         unitLower == 'l' ||
-        unitLower.contains('litro');
+        unitLower.contains('litro') ||
+        unitLower.contains('liter');
 
     showModalBottomSheet(
       context: context,
@@ -188,7 +198,7 @@ class InventoryItemCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              'Ajuste rápido · ${item.productName}',
+              ctx.tr('quick_adjust_title', {'name': item.productName}),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
@@ -200,7 +210,8 @@ class InventoryItemCard extends StatelessWidget {
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               decoration: InputDecoration(
-                labelText: 'Nueva cantidad (${item.inventoryUnit})',
+                labelText:
+                    ctx.tr('new_quantity_label', {'unit': item.inventoryUnit}),
               ),
             ),
             const SizedBox(height: 10),
@@ -213,18 +224,17 @@ class InventoryItemCard extends StatelessWidget {
                         ActionChip(
                           label: Text(
                             f == 1.0
-                                ? 'Llena (1)'
+                                ? ctx.tr('bottle_full')
                                 : f == 0.75
-                                    ? '3/4 (0.75)'
+                                    ? ctx.tr('bottle_3_4')
                                     : f == 0.5
-                                        ? 'Media (0.5)'
-                                        : '1/4 (0.25)',
+                                        ? ctx.tr('bottle_half')
+                                        : ctx.tr('bottle_1_4'),
                           ),
                           onPressed: () {
                             final whole = item.quantity.floorToDouble();
-                            final target = whole > 0 && f < 1.0
-                                ? (whole - 1) + f
-                                : f;
+                            final target =
+                                whole > 0 && f < 1.0 ? (whole - 1) + f : f;
                             qtyCtrl.text = target.toString();
                           },
                         ),
@@ -235,10 +245,9 @@ class InventoryItemCard extends StatelessWidget {
                           label: Text(
                               '${delta > 0 ? '+' : ''}${_formatQuantity(delta)}'),
                           onPressed: () {
-                            final current =
-                                FormValidators.parseLocalizedDouble(
-                                        qtyCtrl.text) ??
-                                    item.quantity;
+                            final current = FormValidators.parseLocalizedDouble(
+                                    qtyCtrl.text) ??
+                                item.quantity;
                             final next =
                                 (current + delta).clamp(0.0, double.infinity);
                             qtyCtrl.text = _formatQuantity(next);
@@ -253,9 +262,9 @@ class InventoryItemCard extends StatelessWidget {
                   child: OutlinedButton.icon(
                     icon: const Icon(Icons.delete_sweep_outlined,
                         size: 18, color: AppColors.danger),
-                    label: const Text(
-                      'Merma / Rotura',
-                      style: TextStyle(color: AppColors.danger),
+                    label: Text(
+                      ctx.tr('waste_breakage_btn'),
+                      style: const TextStyle(color: AppColors.danger),
                     ),
                     onPressed: () {
                       Navigator.pop(ctx);
@@ -274,7 +283,7 @@ class InventoryItemCard extends StatelessWidget {
                         _updateQuantity(context, parsed);
                       }
                     },
-                    child: const Text('Aplicar'),
+                    child: Text(ctx.tr('apply')),
                   ),
                 ),
               ],
@@ -296,13 +305,17 @@ class InventoryItemCard extends StatelessWidget {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Registrar merma / rotura'),
+          title: Text(ctx.tr('record_waste_title')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  '${item.productName} (Stock actual: ${_formatQuantity(item.quantity)} ${item.inventoryUnit})',
+                  ctx.tr('current_stock_summary', {
+                    'name': item.productName,
+                    'qty': _formatQuantity(item.quantity),
+                    'unit': item.inventoryUnit,
+                  }),
                   style: const TextStyle(fontSize: 13),
                 ),
                 const SizedBox(height: 12),
@@ -311,23 +324,29 @@ class InventoryItemCard extends StatelessWidget {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: 'Cantidad perdida (${item.inventoryUnit})',
+                    labelText: ctx.tr(
+                        'lost_quantity_label', {'unit': item.inventoryUnit}),
                   ),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: reason,
-                  decoration: const InputDecoration(labelText: 'Motivo'),
+                  decoration:
+                      InputDecoration(labelText: ctx.tr('reason_label')),
                   items: HospitalityPresets.wasteReasons
-                      .map((r) => DropdownMenuItem(value: r, child: Text(r)))
+                      .map((r) => DropdownMenuItem(
+                            value: r,
+                            child: Text(HospitalityPresets.wasteReasonLabel(
+                                r, ctx.langCode)),
+                          ))
                       .toList(),
                   onChanged: (v) => setLocal(() => reason = v ?? reason),
                 ),
                 const SizedBox(height: 10),
                 TextField(
                   controller: notesCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Observación (opcional)',
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('observation_optional'),
                   ),
                 ),
               ],
@@ -336,7 +355,7 @@ class InventoryItemCard extends StatelessWidget {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
+              child: Text(ctx.tr('cancel')),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
@@ -344,7 +363,7 @@ class InventoryItemCard extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Registrar baja'),
+              child: Text(ctx.tr('record_loss_btn')),
             ),
           ],
         ),
@@ -363,16 +382,21 @@ class InventoryItemCard extends StatelessWidget {
           restaurantId: restaurantId,
           lostQuantity: lost,
           reason: reason,
-          userEmail: user?.email ?? 'Desconocido',
+          userEmail: user?.email ?? context.trRead('unknown'),
           userId: user?.uid,
           notes: notesCtrl.text,
         );
         onUpdate();
         if (context.mounted) {
+          final reasonLabel =
+              HospitalityPresets.wasteReasonLabel(reason, context.langCodeRead);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: Text(
-                  'Baja registrada (-${_formatQuantity(lost)} ${item.inventoryUnit} · $reason).'),
+              content: Text(context.trRead('loss_recorded_msg', {
+                'qty': _formatQuantity(lost),
+                'unit': item.inventoryUnit,
+                'reason': reasonLabel,
+              })),
             ),
           );
         }
@@ -400,198 +424,207 @@ class InventoryItemCard extends StatelessWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetCtx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.white24 : Colors.black12,
-                    borderRadius: BorderRadius.circular(2),
+      builder: (sheetCtx) {
+        final lang = sheetCtx.langCode;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark ? Colors.white24 : Colors.black12,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                children: [
-                  _buildProductAvatar(sheetCtx, size: 54),
-                  const SizedBox(width: 16),
-                  Expanded(
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    _buildProductAvatar(sheetCtx, size: 54),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.productName,
+                            style: const TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -0.3,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            sheetCtx.tr('card_updated_meta', {
+                              'type': HospitalityPresets.itemTypeLabel(
+                                  item.itemType, lang),
+                              'date': DateFormat.Md(lang)
+                                  .add_Hm()
+                                  .format(item.lastUpdated.toDate()),
+                            }),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: isDark ? Colors.white60 : Colors.black54,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 18),
+                const Divider(height: 1),
+                const SizedBox(height: 14),
+                if (fullLocation.isNotEmpty)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.place_outlined,
+                    label: sheetCtx.tr('where_stored'),
+                    value: fullLocation,
+                  ),
+                if (item.station != null && item.station!.isNotEmpty)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.badge_outlined,
+                    label: sheetCtx.tr('station_sector'),
+                    value: HospitalityPresets.stationLabel(item.station!, lang),
+                  ),
+                _buildDetailRow(
+                  sheetCtx,
+                  icon: Icons.inventory_2_outlined,
+                  label: sheetCtx.tr('current_stock'),
+                  value:
+                      '${_formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                ),
+                _buildDetailRow(
+                  sheetCtx,
+                  icon: Icons.notifications_active_outlined,
+                  label: sheetCtx.tr('min_stock'),
+                  value:
+                      '${_formatQuantity(item.minimumStockLevel)} ${item.inventoryUnit}',
+                ),
+                if (item.equipmentStatus != null)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.build_outlined,
+                    label: sheetCtx.tr('technical_status'),
+                    value: HospitalityPresets.equipmentStatusLabel(
+                        item.equipmentStatus!, lang),
+                  ),
+                if (categoryName != null && categoryName!.isNotEmpty)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.category_outlined,
+                    label: sheetCtx.tr('category_label'),
+                    value: categoryName!,
+                  ),
+                if (item.productBarcode != null &&
+                    item.productBarcode!.isNotEmpty)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.qr_code_2_rounded,
+                    label: sheetCtx.tr('barcode_label'),
+                    value: item.productBarcode!,
+                  ),
+                if (item.expiryDate != null)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.event_outlined,
+                    label: sheetCtx.tr('expiry_date_label'),
+                    value:
+                        DateFormat.yMd(lang).format(item.expiryDate!.toDate()),
+                  ),
+                if (item.technicalNotes != null &&
+                    item.technicalNotes!.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.info.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          item.productName,
+                          item.itemType == ItemType.cleaning
+                              ? sheetCtx.tr('chemical_safety_label')
+                              : item.isAsset
+                                  ? sheetCtx.tr('technical_sheet_label')
+                                  : sheetCtx.tr('allergens_label'),
                           style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: -0.3,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.info,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${HospitalityPresets.itemTypeLabel(item.itemType)} · Act. ${DateFormat('dd/MM HH:mm').format(item.lastUpdated.toDate())}',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: isDark ? Colors.white60 : Colors.black54,
-                          ),
+                          item.technicalNotes!,
+                          style: const TextStyle(fontSize: 13, height: 1.35),
                         ),
                       ],
                     ),
                   ),
                 ],
-              ),
-              const SizedBox(height: 18),
-              const Divider(height: 1),
-              const SizedBox(height: 14),
-              if (fullLocation.isNotEmpty)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.place_outlined,
-                  label: 'Dónde va guardado',
-                  value: fullLocation,
-                ),
-              if (item.station != null && item.station!.isNotEmpty)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.badge_outlined,
-                  label: 'Puesto / Estación',
-                  value: item.station!,
-                ),
-              _buildDetailRow(
-                sheetCtx,
-                icon: Icons.inventory_2_outlined,
-                label: 'Stock actual',
-                value:
-                    '${_formatQuantity(item.quantity)} ${item.inventoryUnit}',
-              ),
-              _buildDetailRow(
-                sheetCtx,
-                icon: Icons.notifications_active_outlined,
-                label: 'Stock mínimo',
-                value:
-                    '${_formatQuantity(item.minimumStockLevel)} ${item.inventoryUnit}',
-              ),
-              if (item.equipmentStatus != null)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.build_outlined,
-                  label: 'Estado técnico',
-                  value: HospitalityPresets.equipmentStatusLabel(
-                      item.equipmentStatus!),
-                ),
-              if (categoryName != null && categoryName!.isNotEmpty)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.category_outlined,
-                  label: 'Categoría',
-                  value: categoryName!,
-                ),
-              if (item.productBarcode != null &&
-                  item.productBarcode!.isNotEmpty)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.qr_code_2_rounded,
-                  label: 'Código de barras',
-                  value: item.productBarcode!,
-                ),
-              if (item.expiryDate != null)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.event_outlined,
-                  label: 'Vencimiento',
-                  value: DateFormat('dd/MM/yyyy')
-                      .format(item.expiryDate!.toDate()),
-                ),
-              if (item.technicalNotes != null &&
-                  item.technicalNotes!.isNotEmpty) ...[
-                const SizedBox(height: 10),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.info.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(12),
+                if (item.inventoryNotes != null &&
+                    item.inventoryNotes!.isNotEmpty)
+                  _buildDetailRow(
+                    sheetCtx,
+                    icon: Icons.notes_outlined,
+                    label: sheetCtx.tr('notes'),
+                    value: item.inventoryNotes!,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.itemType == ItemType.cleaning
-                            ? 'Dilución y seguridad química'
-                            : item.isAsset
-                                ? 'Ficha técnica / Cuidados'
-                                : 'Alérgenos / Conservación',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.info,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item.technicalNotes!,
-                        style: const TextStyle(fontSize: 13, height: 1.35),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-              if (item.inventoryNotes != null &&
-                  item.inventoryNotes!.isNotEmpty)
-                _buildDetailRow(
-                  sheetCtx,
-                  icon: Icons.notes_outlined,
-                  label: 'Notas',
-                  value: item.inventoryNotes!,
-                ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.qr_code_2_rounded, size: 18),
-                      label: const Text('QR'),
-                      onPressed: () {
-                        Navigator.pop(sheetCtx);
-                        _printQr(context);
-                      },
-                    ),
-                  ),
-                  if (canAdjust) ...[
-                    const SizedBox(width: 8),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
                     Expanded(
                       child: OutlinedButton.icon(
-                        icon: const Icon(Icons.delete_sweep_outlined,
-                            size: 18, color: AppColors.danger),
-                        label: const Text('Merma',
-                            style: TextStyle(color: AppColors.danger)),
+                        icon: const Icon(Icons.qr_code_2_rounded, size: 18),
+                        label: const Text('QR'),
                         onPressed: () {
                           Navigator.pop(sheetCtx);
-                          _showWasteDialog(context);
+                          _printQr(context);
                         },
                       ),
                     ),
-                  ],
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () => Navigator.pop(sheetCtx),
-                      child: const Text('Cerrar'),
+                    if (canAdjust) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.delete_sweep_outlined,
+                              size: 18, color: AppColors.danger),
+                          label: Text(sheetCtx.tr('waste_short'),
+                              style: const TextStyle(color: AppColors.danger)),
+                          onPressed: () {
+                            Navigator.pop(sheetCtx);
+                            _showWasteDialog(context);
+                          },
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.pop(sheetCtx),
+                        child: Text(sheetCtx.tr('close')),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -680,7 +713,7 @@ class InventoryItemCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusBadge(bool isDark) {
+  Widget _buildStatusBadge(BuildContext context, bool isDark) {
     final bool isMaint = item.equipmentStatus == EquipmentStatus.maintenance;
     final bool is86 = item.isOutOfService86 || item.quantity <= 0;
     final bool isLowStock = !is86 && (item.quantity < item.minimumStockLevel);
@@ -692,19 +725,23 @@ class InventoryItemCard extends StatelessWidget {
     if (isMaint) {
       bgColor = isDark ? const Color(0xFF3E1A1B) : const Color(0xFFFEE2E2);
       textColor = isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
-      label = 'En taller';
+      label = context.tr('status_in_maintenance');
     } else if (is86) {
       bgColor = isDark ? const Color(0xFF3E1A1B) : const Color(0xFFFEE2E2);
       textColor = isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
-      label = item.isOutOfService86 && item.quantity > 0 ? '86' : 'Agotado';
+      label = item.isOutOfService86 && item.quantity > 0
+          ? '86'
+          : context.tr('status_out_of_stock');
     } else if (isLowStock) {
       bgColor = isDark ? const Color(0xFF382C13) : const Color(0xFFFEF3C7);
       textColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
-      label = 'Stock bajo';
+      label = context.tr('status_low_stock');
     } else {
       bgColor = isDark ? const Color(0xFF1B3827) : const Color(0xFFDCFCE7);
       textColor = isDark ? const Color(0xFF86EFAC) : const Color(0xFF15803D);
-      label = item.isAsset ? 'Operativo' : 'En stock';
+      label = item.isAsset
+          ? context.tr('status_operational')
+          : context.tr('status_in_stock');
     }
 
     return Container(
@@ -736,7 +773,7 @@ class InventoryItemCard extends StatelessWidget {
     );
   }
 
-  Widget? _buildExpiryPill(bool isDark) {
+  Widget? _buildExpiryPill(BuildContext context, bool isDark) {
     if (item.expiryDate == null) return null;
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
@@ -753,10 +790,10 @@ class InventoryItemCard extends StatelessWidget {
         : (isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309));
 
     final label = isExpired
-        ? 'Vencido'
+        ? context.tr('status_expired')
         : days == 0
-            ? 'Vence hoy'
-            : 'Vence ${days}d';
+            ? context.tr('status_expires_today')
+            : context.tr('status_expires_in_days', {'days': days});
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
@@ -782,13 +819,15 @@ class InventoryItemCard extends StatelessWidget {
     final bool canManage = appConfig.canManageRestaurant(restaurantId);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final expiryPill = _buildExpiryPill(isDark);
+    final expiryPill = _buildExpiryPill(context, isDark);
+    final lang = context.langCode;
 
     final locatorParts = <String>[
       if (locationName != null && locationName!.isNotEmpty) locationName!,
       if (item.subLocation != null && item.subLocation!.isNotEmpty)
         item.subLocation!,
-      if (item.station != null && item.station!.isNotEmpty) item.station!,
+      if (item.station != null && item.station!.isNotEmpty)
+        HospitalityPresets.stationLabel(item.station!, lang),
       if (categoryName != null && categoryName!.isNotEmpty) categoryName!,
     ];
 
@@ -826,10 +865,13 @@ class InventoryItemCard extends StatelessWidget {
                           runSpacing: 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            _buildStatusBadge(isDark),
+                            _buildStatusBadge(context, isDark),
                             if (expiryPill != null) expiryPill,
                             Text(
-                              'Mín: ${_formatQuantity(item.minimumStockLevel)} ${item.inventoryUnit}',
+                              context.tr('min_short', {
+                                'qty': _formatQuantity(item.minimumStockLevel),
+                                'unit': item.inventoryUnit,
+                              }),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: isDark ? Colors.white60 : Colors.black54,
@@ -877,34 +919,36 @@ class InventoryItemCard extends StatelessWidget {
                       if (value == 'edit') _editItem(context);
                       if (value == 'delete') _deleteItem(context);
                     },
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
+                    itemBuilder: (menuCtx) => [
+                      PopupMenuItem(
                           value: 'details',
-                          child: Text('Ver ficha y ubicación')),
+                          child: Text(menuCtx.tr('action_view_details'))),
                       if (canAdjust) ...[
-                        const PopupMenuItem(
+                        PopupMenuItem(
                             value: 'adjust',
-                            child: Text('Ajustar cantidad / Fracciones')),
-                        const PopupMenuItem(
+                            child: Text(menuCtx.tr('action_adjust_qty'))),
+                        PopupMenuItem(
                             value: 'waste',
-                            child: Text('Registrar merma / rotura')),
+                            child: Text(menuCtx.tr('action_record_waste'))),
                         PopupMenuItem(
                           value: 'toggle86',
                           child: Text(item.isOutOfService86
-                              ? 'Quitar alerta 86'
-                              : 'Marcar 86 (agotado servicio)'),
+                              ? menuCtx.tr('action_unmark_86')
+                              : menuCtx.tr('action_mark_86')),
                         ),
                       ],
-                      const PopupMenuItem(
-                          value: 'qr', child: Text('Imprimir etiqueta QR')),
+                      PopupMenuItem(
+                          value: 'qr',
+                          child: Text(menuCtx.tr('action_print_qr'))),
                       if (canManage) ...[
-                        const PopupMenuItem(
-                            value: 'edit', child: Text('Editar artículo')),
-                        const PopupMenuItem(
+                        PopupMenuItem(
+                            value: 'edit',
+                            child: Text(menuCtx.tr('action_edit_item'))),
+                        PopupMenuItem(
                           value: 'delete',
                           child: Text(
-                            'Eliminar artículo',
-                            style: TextStyle(color: AppColors.danger),
+                            menuCtx.tr('action_delete_item'),
+                            style: const TextStyle(color: AppColors.danger),
                           ),
                         ),
                       ],
@@ -984,8 +1028,6 @@ class InventoryItemCard extends StatelessWidget {
                       ),
                     ),
                   ),
-
-                  // Cápsula de stock: [ - | tocar para ajuste rápido | + ]
                   Container(
                     decoration: BoxDecoration(
                       color: isDark

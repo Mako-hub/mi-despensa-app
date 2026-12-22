@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -45,7 +46,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Nuevo proveedor' : 'Editar proveedor'),
+        title: Text(existing == null
+            ? ctx.tr('new_supplier_title')
+            : ctx.tr('edit_supplier_title')),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -54,33 +57,35 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                 controller: nameCtrl,
                 autofocus: true,
                 textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(labelText: 'Nombre *'),
+                decoration:
+                    InputDecoration(labelText: ctx.tr('name_required_label')),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: catCtrl,
                 textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                    labelText: 'Rubro (ej. Verdulería, Carnes, Limpieza)'),
+                decoration: InputDecoration(
+                    labelText: ctx.tr('supplier_category_label')),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Teléfono / WhatsApp'),
+                decoration:
+                    InputDecoration(labelText: ctx.tr('supplier_phone_label')),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: emailCtrl,
                 keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(labelText: 'Correo electrónico'),
+                decoration: InputDecoration(labelText: ctx.tr('email')),
               ),
               const SizedBox(height: 10),
               TextField(
                 controller: notesCtrl,
                 maxLines: 2,
                 decoration:
-                    const InputDecoration(labelText: 'Días de entrega / Notas'),
+                    InputDecoration(labelText: ctx.tr('supplier_notes_label')),
               ),
             ],
           ),
@@ -88,12 +93,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
+              child: Text(ctx.tr('cancel'))),
           ElevatedButton(
             onPressed: () {
               if (nameCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
             },
-            child: const Text('Guardar'),
+            child: Text(ctx.tr('save')),
           ),
         ],
       ),
@@ -129,10 +134,10 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
     if (restaurant == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Proveedores')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.tr('suppliers'))),
+        body: EmptyState(
           icon: Icons.local_shipping_outlined,
-          title: 'Selecciona un establecimiento',
+          title: context.tr('select_restaurant_title'),
         ),
       );
     }
@@ -141,12 +146,12 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Proveedores'),
+        title: Text(context.tr('suppliers')),
         actions: [
           if (canManage)
             IconButton(
               icon: const Icon(Icons.add_rounded),
-              tooltip: 'Nuevo proveedor',
+              tooltip: context.tr('new_supplier_title'),
               onPressed: () => _openSupplierDialog(restaurant.id),
             ),
         ],
@@ -159,15 +164,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                 if (suppliers.isEmpty) {
                   return EmptyState(
                     icon: Icons.local_shipping_outlined,
-                    title: 'Sin proveedores cargados',
-                    message:
-                        'Agrega tus proveedores para agrupar la lista de compras y enviar pedidos por WhatsApp o PDF.',
+                    title: context.tr('no_suppliers_title'),
+                    message: context.tr('no_suppliers_msg'),
                     action: canManage
                         ? ElevatedButton.icon(
                             icon: const Icon(Icons.add_rounded),
-                            label: const Text('Agregar proveedor'),
-                            onPressed: () =>
-                                _openSupplierDialog(restaurant.id),
+                            label: Text(context.tr('add_supplier_btn')),
+                            onPressed: () => _openSupplierDialog(restaurant.id),
                           )
                         : null,
                   );
@@ -196,8 +199,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                           style: TextStyle(fontSize: 12, color: muted),
                         ),
                         onTap: canManage
-                            ? () => _openSupplierDialog(restaurant.id,
-                                existing: s)
+                            ? () =>
+                                _openSupplierDialog(restaurant.id, existing: s)
                             : null,
                         trailing: canManage
                             ? IconButton(

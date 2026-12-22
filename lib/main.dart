@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -30,6 +31,7 @@ import 'package:mi_despensa_app/screens/settings/categories_screen.dart';
 import 'package:mi_despensa_app/screens/settings/suppliers_screen.dart';
 import 'package:mi_despensa_app/screens/settings/restaurant_settings_screen.dart';
 import 'package:mi_despensa_app/screens/settings/user_management_screen.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'firebase_options.dart';
 
@@ -93,6 +95,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final themeProvider = Provider.of<ThemeProvider>(context);
+    final localeProvider = Provider.of<LocaleProvider>(context);
 
     return MaterialApp(
       title: 'Mi Despensa',
@@ -100,6 +103,15 @@ class MyApp extends StatelessWidget {
       themeMode: themeProvider.themeMode,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
+      locale: localeProvider.locale,
+      supportedLocales: [
+        for (final code in AppStrings.supportedCodes) Locale(code),
+      ],
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
       home: const AuthGate(),
       routes: {
         '/login': (context) => const AuthGate(),
@@ -174,12 +186,12 @@ class SplashScreen extends StatelessWidget {
             ),
             const SizedBox(height: 22),
             Text(
-              'Mi Despensa',
+              context.tr('app_name'),
               style: theme.textTheme.titleLarge?.copyWith(fontSize: 26),
             ),
             const SizedBox(height: 6),
             Text(
-              'Gestión inteligente de inventario',
+              context.tr('splash_subtitle'),
               style: theme.textTheme.bodySmall?.copyWith(fontSize: 13),
             ),
             const SizedBox(height: 32),

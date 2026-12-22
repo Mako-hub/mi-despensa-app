@@ -226,9 +226,8 @@ class Product {
       brand: map['brand'],
       supplierId: map['supplierId'],
       tags: List<String>.from(map['tags'] ?? []),
-      allergens: map['allergens'] != null
-          ? List<String>.from(map['allergens'])
-          : null,
+      allergens:
+          map['allergens'] != null ? List<String>.from(map['allergens']) : null,
       categoryId: map['categoryId'],
       unit: map['unit'] ?? 'Unidades',
       isArchived: map['isArchived'] ?? false,
@@ -462,8 +461,7 @@ class InventoryItem {
       categoryId: map['categoryId'],
       supplierId: map['supplierId'],
       itemType: parseItemType(map['itemType']?.toString()),
-      equipmentStatus:
-          parseEquipmentStatus(map['equipmentStatus']?.toString()),
+      equipmentStatus: parseEquipmentStatus(map['equipmentStatus']?.toString()),
       technicalNotes: map['technicalNotes'],
       isOutOfService86: map['isOutOfService86'] ?? false,
       inventoryNotes: map['inventoryNotes'],
@@ -604,10 +602,8 @@ class InventoryLocation {
       description: map['description'],
       restaurantId: map['restaurantId'] ?? '',
       isColdStorage: isCold,
-      minTempCelsius:
-          (map['minTempCelsius'] as num?)?.toDouble() ?? defaultMin,
-      maxTempCelsius:
-          (map['maxTempCelsius'] as num?)?.toDouble() ?? defaultMax,
+      minTempCelsius: (map['minTempCelsius'] as num?)?.toDouble() ?? defaultMin,
+      maxTempCelsius: (map['maxTempCelsius'] as num?)?.toDouble() ?? defaultMax,
       lastTempCelsius: (map['lastTempCelsius'] as num?)?.toDouble(),
       lastTempAt: map['lastTempAt'],
     );

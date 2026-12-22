@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
@@ -49,7 +49,8 @@ class FirebaseFirestoreService implements FirestoreService {
       String userId, String restaurantId) async {
     final batch = _firestore.batch();
     final userRef = _firestore.collection('users').doc(userId);
-    final restaurantRef = _firestore.collection('restaurants').doc(restaurantId);
+    final restaurantRef =
+        _firestore.collection('restaurants').doc(restaurantId);
 
     batch.update(userRef, {
       'assignedRestaurants': FieldValue.arrayRemove([restaurantId]),
@@ -66,7 +67,8 @@ class FirebaseFirestoreService implements FirestoreService {
   Future<void> updateUserRoleInRestaurant(
       String userId, String restaurantId, UserRole newRole) async {
     final batch = _firestore.batch();
-    final restaurantRef = _firestore.collection('restaurants').doc(restaurantId);
+    final restaurantRef =
+        _firestore.collection('restaurants').doc(restaurantId);
     final userRef = _firestore.collection('users').doc(userId);
 
     batch.update(restaurantRef, {
@@ -177,7 +179,8 @@ class FirebaseFirestoreService implements FirestoreService {
 
   @override
   Future<void> deleteRestaurant(String restaurantId) async {
-    final restaurantRef = _firestore.collection('restaurants').doc(restaurantId);
+    final restaurantRef =
+        _firestore.collection('restaurants').doc(restaurantId);
 
     for (final sub in const [
       'inventoryItems',
@@ -554,11 +557,18 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<String> uploadImage(File image, String path) async {
+  Future<String> uploadImage(
+    Uint8List imageBytes,
+    String path, {
+    String contentType = 'image/jpeg',
+  }) async {
     try {
       final Reference storageReference =
           FirebaseStorage.instance.ref().child(path);
-      final UploadTask uploadTask = storageReference.putFile(image);
+      final UploadTask uploadTask = storageReference.putData(
+        imageBytes,
+        SettableMetadata(contentType: contentType),
+      );
       final TaskSnapshot taskSnapshot = await uploadTask;
       return await taskSnapshot.ref.getDownloadURL();
     } catch (e) {

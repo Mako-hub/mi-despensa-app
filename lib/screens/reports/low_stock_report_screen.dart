@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:mi_despensa_app/providers/reporting_provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
@@ -36,40 +37,43 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
     final sharingService = Provider.of<SharingService>(context, listen: false);
     final appConfigProvider =
         Provider.of<AppConfigProvider>(context, listen: false);
+    final lang = context.langCodeRead;
 
     final reportData = reportingProvider.lowStockReport;
     if (reportData == null || reportData.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay datos para compartir')),
+        SnackBar(content: Text(context.trRead('no_data_to_share'))),
       );
       return;
     }
 
-    final restaurantName =
-        appConfigProvider.selectedRestaurant?.name ?? 'Restaurante';
-    final title = 'Reporte de Stock Bajo - $restaurantName';
+    final restaurantName = appConfigProvider.selectedRestaurant?.name ??
+        context.trRead('restaurant_fallback');
+    final title = AppStrings.translate(
+        lang, 'low_stock_report_title', {'name': restaurantName});
 
     await showModalBottomSheet(
       context: context,
-      builder: (context) => SafeArea(
+      builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 4, 8, 10),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
                 child: Text(
-                  'Compartir reporte',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ctx.tr('share_report'),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.picture_as_pdf_outlined),
-                title: const Text('Compartir PDF'),
+                title: Text(ctx.tr('share_pdf')),
                 onTap: () async {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   await sharingService.sharePdf(
                     reportType: ReportType.lowStock,
                     title: title,
@@ -80,9 +84,9 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.table_chart_outlined),
-                title: const Text('Compartir CSV'),
+                title: Text(ctx.tr('share_csv')),
                 onTap: () async {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   await sharingService.shareCsv(
                     reportType: ReportType.lowStock,
                     title: title,
@@ -92,9 +96,9 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.print_outlined),
-                title: const Text('Imprimir'),
+                title: Text(ctx.tr('print')),
                 onTap: () async {
-                  Navigator.pop(context);
+                  Navigator.pop(ctx);
                   await sharingService.printDocument(
                     reportType: ReportType.lowStock,
                     title: title,
@@ -117,11 +121,11 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Stock bajo'),
+        title: Text(context.tr('low_stock_report')),
         actions: [
           IconButton(
             icon: const Icon(Icons.share_outlined),
-            tooltip: 'Compartir reporte',
+            tooltip: context.tr('share_report'),
             onPressed: _shareReport,
           ),
         ],
@@ -135,7 +139,7 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
           if (provider.currentError != null) {
             return EmptyState(
               icon: Icons.error_outline_rounded,
-              title: 'No se pudo generar el reporte',
+              title: context.tr('report_failed_title'),
               message: provider.currentError,
             );
           }
@@ -143,11 +147,10 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
           final items = provider.lowStockReport;
 
           if (items == null || items.isEmpty) {
-            return const EmptyState(
+            return EmptyState(
               icon: Icons.check_circle_outline_rounded,
-              title: 'Todo el stock está en orden',
-              message:
-                  'No hay productos por debajo de su nivel mínimo de existencias.',
+              title: context.tr('stock_all_good_title'),
+              message: context.tr('stock_all_good_msg'),
             );
           }
 
@@ -176,7 +179,7 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            '${items.length} ${items.length == 1 ? 'producto necesita' : 'productos necesitan'} reposición',
+                            context.trPlural('low_stock_banner', items.length),
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -185,7 +188,7 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
                           ),
                           const SizedBox(height: 3),
                           Text(
-                            'Revisa las cantidades antes de tu próxima compra.',
+                            context.tr('low_stock_banner_sub'),
                             style: TextStyle(fontSize: 12, color: muted),
                           ),
                         ],
@@ -240,7 +243,8 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
                                       ),
                                       const SizedBox(width: 8),
                                       Text(
-                                        'Mínimo ${item.minimumStockLevel}',
+                                        context.tr('min_level_label',
+                                            {'min': item.minimumStockLevel}),
                                         style: TextStyle(
                                             fontSize: 12, color: muted),
                                       ),
@@ -254,7 +258,7 @@ class _LowStockReportScreenState extends State<LowStockReportScreen> {
                               crossAxisAlignment: CrossAxisAlignment.end,
                               children: [
                                 Text(
-                                  'Faltan',
+                                  context.tr('missing_label'),
                                   style: TextStyle(fontSize: 10, color: muted),
                                 ),
                                 const SizedBox(height: 2),

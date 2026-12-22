@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class MovementReportScreen extends StatefulWidget {
@@ -44,22 +46,26 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
     final reportingProvider =
         Provider.of<ReportingProvider>(context, listen: false);
     final sharingService = Provider.of<SharingService>(context, listen: false);
+    final lang = context.langCodeRead;
     final restaurantName =
         Provider.of<AppConfigProvider>(context, listen: false)
                 .selectedRestaurant
                 ?.name ??
-            'Restaurante';
+            context.trRead('restaurant_fallback');
 
     final reportData = reportingProvider.inventoryMovementReport;
     if (reportData == null || (reportData['movementData'] as Map).isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay movimientos para compartir')),
+        SnackBar(content: Text(context.trRead('no_movements_to_share'))),
       );
       return;
     }
 
-    final title =
-        'Movimientos - $restaurantName - ${DateFormat('dd/MM/yyyy').format(_startDate)} al ${DateFormat('dd/MM/yyyy').format(_endDate)}';
+    final title = AppStrings.translate(lang, 'movements_report_title', {
+      'name': restaurantName,
+      'start': DateFormat.yMd(lang).format(_startDate),
+      'end': DateFormat.yMd(lang).format(_endDate),
+    });
 
     await showModalBottomSheet(
       context: context,
@@ -70,16 +76,17 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 4, 8, 10),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
                 child: Text(
-                  'Compartir reporte',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ctx.tr('share_report'),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.picture_as_pdf_outlined),
-                title: const Text('Compartir PDF'),
+                title: Text(ctx.tr('share_pdf')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.sharePdf(
@@ -92,7 +99,7 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.table_chart_outlined),
-                title: const Text('Compartir CSV'),
+                title: Text(ctx.tr('share_csv')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.shareCsv(
@@ -104,7 +111,7 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.print_outlined),
-                title: const Text('Imprimir'),
+                title: Text(ctx.tr('print')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.printDocument(
@@ -122,32 +129,54 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
     );
   }
 
-  String _getEventDescription(String eventType, Map<String, dynamic> details) {
+  String _getEventDescription(
+      String lang, String eventType, Map<String, dynamic> details) {
     switch (eventType) {
       case 'ITEM_CREATED':
-        return 'Producto creado con stock inicial de ${details['initialQuantity']}';
+        return AppStrings.translate(
+            lang, 'event_item_created', {'qty': details['initialQuantity']});
       case 'ITEM_EDITED':
-        return 'Se actualizaron los datos base del producto';
+        return AppStrings.translate(lang, 'event_item_edited');
       case 'ITEM_DELETED':
-        return 'Producto eliminado del inventario';
+        return AppStrings.translate(lang, 'event_item_deleted');
       case 'STOCK_CHANGE':
         final diff = (details['diff'] as num?) ?? 0;
         final sign = diff > 0 ? '+' : '';
-        return 'Movimiento de stock: $sign$diff (Final: ${details['final']})';
+        return AppStrings.translate(lang, 'event_stock_change', {
+          'diff': '$sign$diff',
+          'finalQty': details['final'],
+        });
       case 'STOCK_TAKE':
         final diff = (details['diff'] as num?) ?? 0;
         final sign = diff > 0 ? '+' : '';
-        return 'Conteo físico: $sign$diff (Real: ${details['final']})';
+        return AppStrings.translate(lang, 'event_stock_take', {
+          'diff': '$sign$diff',
+          'finalQty': details['final'],
+        });
       case 'WASTE_OR_BREAKAGE':
-        return 'Merma/Rotura: -${details['quantity']} (${details['reason'] ?? 'Sin motivo'})';
+        final rawReason = (details['reason'] ?? '').toString();
+        final reason = rawReason.isEmpty
+            ? AppStrings.translate(lang, 'no_reason')
+            : HospitalityPresets.wasteReasonLabel(rawReason, lang);
+        return AppStrings.translate(lang, 'event_waste', {
+          'qty': details['quantity'],
+          'reason': reason,
+        });
       case 'EQUIPMENT_TRANSFER':
-        return 'Traslado a ${details['toLocation'] ?? details['toStation'] ?? 'otro sector'}';
+        final target = details['toLocation'] ??
+            details['toStation'] ??
+            AppStrings.translate(lang, 'other_sector');
+        return AppStrings.translate(lang, 'event_transfer', {'target': target});
       case 'MAINTENANCE_REPORTED':
-        return 'Estado técnico: ${details['status'] ?? 'Mantenimiento'} ${details['notes'] ?? ''}';
+        return AppStrings.translate(lang, 'event_maintenance', {
+          'status': details['status'] ??
+              AppStrings.translate(lang, 'maintenance_default'),
+          'notes': details['notes'] ?? '',
+        });
       case 'INVENTORY_UPDATED':
-        return 'Inventario actualizado';
+        return AppStrings.translate(lang, 'event_inventory_updated');
       default:
-        return 'Acción: $eventType';
+        return AppStrings.translate(lang, 'event_other', {'type': eventType});
     }
   }
 
@@ -155,14 +184,15 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Movimientos'),
+        title: Text(context.tr('movements')),
         actions: [
           IconButton(
             icon: const Icon(Icons.share_outlined),
-            tooltip: 'Compartir reporte',
+            tooltip: context.tr('share_report'),
             onPressed: _shareReport,
           ),
         ],
@@ -204,16 +234,16 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'Rango de fechas',
-                              style: TextStyle(
+                            Text(
+                              context.tr('date_range'),
+                              style: const TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${DateFormat('dd/MM/yyyy').format(_startDate)}  ·  ${DateFormat('dd/MM/yyyy').format(_endDate)}',
+                              '${DateFormat.yMd(lang).format(_startDate)}  ·  ${DateFormat.yMd(lang).format(_endDate)}',
                               style: TextStyle(fontSize: 12, color: muted),
                             ),
                           ],
@@ -237,18 +267,17 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
                 if (provider.currentError != null) {
                   return EmptyState(
                     icon: Icons.error_outline_rounded,
-                    title: 'No se pudo generar el reporte',
+                    title: context.tr('report_failed_title'),
                     message: provider.currentError,
                   );
                 }
 
                 final data = provider.inventoryMovementReport;
                 if (data == null || (data['movementData'] as Map).isEmpty) {
-                  return const EmptyState(
+                  return EmptyState(
                     icon: Icons.history_toggle_off_rounded,
-                    title: 'Sin movimientos registrados',
-                    message:
-                        'Prueba con un rango de fechas diferente o realiza cambios en el inventario.',
+                    title: context.tr('no_movements_title'),
+                    message: context.tr('no_movements_msg'),
                   );
                 }
 
@@ -293,7 +322,8 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
                               ),
                             ),
                             subtitle: Text(
-                              '${productMovements.length} ${productMovements.length == 1 ? 'acción registrada' : 'acciones registradas'}',
+                              context.trPlural(
+                                  'actions_count', productMovements.length),
                               style: TextStyle(fontSize: 12, color: muted),
                             ),
                             childrenPadding:
@@ -352,7 +382,7 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
                                         children: [
                                           Text(
                                             _getEventDescription(
-                                                type, m['details']),
+                                                lang, type, m['details']),
                                             style: const TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w600,
@@ -361,7 +391,7 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
                                           ),
                                           const SizedBox(height: 3),
                                           Text(
-                                            '${m['user']}  ·  ${DateFormat('dd/MM HH:mm').format((m['timestamp'] as dynamic).toDate())}',
+                                            '${m['user']}  ·  ${DateFormat.Md(lang).add_Hm().format((m['timestamp'] as dynamic).toDate())}',
                                             style: TextStyle(
                                               fontSize: 11,
                                               color: muted,

@@ -39,7 +39,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     if (_passwordController.text != _confirmPasswordController.text) {
       setState(() {
-        _error = 'Las contraseñas no coinciden';
+        _error = context.trRead('passwords_not_match');
       });
       return;
     }
@@ -73,32 +73,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = _getErrorMessage(e);
+        _error = AppStrings.authErrorMessage(
+            context.langCodeRead, e.code, e.message);
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Ocurrió un error inesperado: $e';
+        _error = context.trRead('unexpected_error', {'error': e});
       });
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
-    }
-  }
-
-  String _getErrorMessage(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'email-already-in-use':
-        return 'El correo electrónico ya está en uso.';
-      case 'invalid-email':
-        return 'El correo electrónico no es válido.';
-      case 'operation-not-allowed':
-        return 'El registro con email/password no está habilitado.';
-      case 'weak-password':
-        return 'La contraseña es muy débil.';
-      default:
-        return 'Error de registro: ${e.message}';
     }
   }
 
@@ -173,31 +159,37 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             ],
                             TextFormField(
                               controller: _nameController,
-                              decoration: const InputDecoration(
-                                labelText: 'Nombre completo',
-                                prefixIcon: Icon(Icons.person_outline),
+                              decoration: InputDecoration(
+                                labelText: context.tr('full_name'),
+                                prefixIcon: const Icon(Icons.person_outline),
                               ),
                               textCapitalization: TextCapitalization.words,
                               validator: (value) =>
-                                  FormValidators.validateRequired(value,
-                                      fieldName: 'Nombre'),
+                                  FormValidators.validateRequired(
+                                value,
+                                fieldName: context.trRead('name'),
+                                lang: context.langCodeRead,
+                              ),
                             ),
                             const SizedBox(height: 14),
                             TextFormField(
                               controller: _emailController,
-                              decoration: const InputDecoration(
-                                labelText: 'Correo electrónico',
-                                prefixIcon: Icon(Icons.alternate_email),
+                              decoration: InputDecoration(
+                                labelText: context.tr('email'),
+                                prefixIcon: const Icon(Icons.alternate_email),
                               ),
                               keyboardType: TextInputType.emailAddress,
                               autofillHints: const [AutofillHints.email],
-                              validator: FormValidators.validateEmail,
+                              validator: (v) => FormValidators.validateEmail(
+                                v,
+                                lang: context.langCodeRead,
+                              ),
                             ),
                             const SizedBox(height: 14),
                             TextFormField(
                               controller: _passwordController,
                               decoration: InputDecoration(
-                                labelText: 'Contraseña',
+                                labelText: context.tr('password'),
                                 prefixIcon: const Icon(Icons.lock_outline),
                                 suffixIcon: IconButton(
                                   icon: Icon(
@@ -211,13 +203,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ),
                               ),
                               obscureText: _obscurePassword,
-                              validator: FormValidators.validatePassword,
+                              validator: (v) => FormValidators.validatePassword(
+                                v,
+                                lang: context.langCodeRead,
+                              ),
                             ),
                             const SizedBox(height: 14),
                             TextFormField(
                               controller: _confirmPasswordController,
                               decoration: InputDecoration(
-                                labelText: 'Confirmar contraseña',
+                                labelText: context.tr('confirm_password'),
                                 prefixIcon:
                                     const Icon(Icons.lock_reset_outlined),
                                 suffixIcon: IconButton(
@@ -235,10 +230,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               obscureText: _obscureConfirmPassword,
                               validator: (value) {
                                 if (value == null || value.isEmpty) {
-                                  return 'Por favor confirma tu contraseña';
+                                  return context
+                                      .trRead('confirm_password_required');
                                 }
                                 if (value != _passwordController.text) {
-                                  return 'Las contraseñas no coinciden';
+                                  return context.trRead('passwords_not_match');
                                 }
                                 return null;
                               },
@@ -255,14 +251,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         color: Colors.white,
                                       ),
                                     )
-                                  : const Text('Crear cuenta'),
+                                  : Text(context.tr('create_account_btn')),
                             ),
                             const SizedBox(height: 10),
                             TextButton(
                               onPressed: _isLoading
                                   ? null
                                   : () => Navigator.pop(context),
-                              child: const Text('Ya tengo una cuenta'),
+                              child: Text(context.tr('already_account')),
                             ),
                           ],
                         ),

@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class ExecutiveDashboardScreen extends StatefulWidget {
@@ -17,9 +20,32 @@ class ExecutiveDashboardScreen extends StatefulWidget {
       _ExecutiveDashboardScreenState();
 }
 
+class _DashboardStats {
+  final int itemCount;
+  final double totalValue;
+  final int lowStock;
+  final int outOfService;
+  final int maintenance;
+  final Map<String, double> byLocation;
+  final Map<String, double> byCategory;
+
+  const _DashboardStats({
+    required this.itemCount,
+    required this.totalValue,
+    required this.lowStock,
+    required this.outOfService,
+    required this.maintenance,
+    required this.byLocation,
+    required this.byCategory,
+  });
+}
+
 class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
   int _days = 30;
   bool _loading = true;
+  bool _hasLoaded = false;
+  bool _refreshing = false;
+  String? _error;
   double _wasteCost = 0;
   int _wasteEvents = 0;
   Map<String, double> _wasteByReason = {};
@@ -31,7 +57,13 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
   }
 
   Future<void> _loadMetrics() async {
-    setState(() => _loading = true);
+    final lang = context.langCodeRead;
+    final firstLoad = !_hasLoaded;
+    setState(() {
+      if (firstLoad) _loading = true;
+      _refreshing = true;
+      _error = null;
+    });
     try {
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       final inv =
@@ -61,7 +93,10 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
         if (log.eventType == 'WASTE_OR_BREAKAGE') {
           events++;
           final est = (log.details['estimatedLoss'] as num?)?.toDouble() ?? 0.0;
-          final reason = (log.details['reason'] ?? 'Otro').toString();
+          final rawReason = (log.details['reason'] ?? '').toString();
+          final reason = rawReason.isEmpty
+              ? AppStrings.translate(lang, 'other')
+              : HospitalityPresets.wasteReasonLabel(rawReason, lang);
           loss += est;
           byReason[reason] = (byReason[reason] ?? 0) + est;
         }
@@ -72,20 +107,143 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
         _wasteCost = loss;
         _wasteEvents = events;
         _wasteByReason = byReason;
+        final loadErrors = [inv.error, cat.error]
+            .whereType<String>()
+            .where((message) => message.isNotEmpty)
+            .toList();
+        if (loadErrors.isNotEmpty) _error = loadErrors.join('\n');
       });
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error =
+            AppStrings.translate(lang, 'metrics_load_error', {'error': e}));
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _hasLoaded = true;
+          _refreshing = false;
+        });
+      }
     }
+  }
+
+  _DashboardStats _computeStats(
+    BuildContext context,
+    InventoryManagementProvider inv,
+    ProductCatalogProvider cat,
+  ) {
+    final items = inv.inventoryItems;
+    final locNames = {for (final l in inv.locations) l.id: l.name};
+    final catNames = {for (final c in cat.categories) c.id: c.name};
+
+    double totalValue = 0;
+    int lowStock = 0;
+    int out86 = 0;
+    int maintenance = 0;
+    final valueByLocation = <String, double>{};
+    final valueByCategory = <String, double>{};
+
+    for (final item in items) {
+      final val = (item.averageCostPrice ?? item.lastPurchasePrice ?? 0) *
+          item.quantity;
+      totalValue += val;
+      if (item.quantity <= 0 || item.isOutOfService86) out86++;
+      if (item.quantity > 0 && item.quantity < item.minimumStockLevel) {
+        lowStock++;
+      }
+      if (item.equipmentStatus == EquipmentStatus.maintenance) {
+        maintenance++;
+      }
+      final locLabel =
+          locNames[item.locationId] ?? context.tr('no_location_short');
+      valueByLocation[locLabel] = (valueByLocation[locLabel] ?? 0) + val;
+      final catLabel =
+          catNames[item.categoryId] ?? context.tr('no_category_short');
+      valueByCategory[catLabel] = (valueByCategory[catLabel] ?? 0) + val;
+    }
+
+    return _DashboardStats(
+      itemCount: items.length,
+      totalValue: totalValue,
+      lowStock: lowStock,
+      outOfService: out86,
+      maintenance: maintenance,
+      byLocation: valueByLocation,
+      byCategory: valueByCategory,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final embedded = WebShellScope.isEmbedded(context);
+
+    if (embedded) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
+          children: [
+            WebPageHeader(
+              title: context.tr('dashboard_title'),
+              subtitle: context.tr('dashboard_subtitle'),
+              actions: [
+                Tooltip(
+                  message: context.tr('waste_period'),
+                  child: WebSegmentedControl<int>(
+                    segments: const [
+                      WebSegment(value: 7, label: '7d'),
+                      WebSegment(value: 30, label: '30d'),
+                      WebSegment(value: 90, label: '90d'),
+                    ],
+                    selected: _days,
+                    onChanged: (days) {
+                      setState(() => _days = days);
+                      _loadMetrics();
+                    },
+                  ),
+                ),
+                if (_refreshing)
+                  Container(
+                    width: 40,
+                    height: 40,
+                    alignment: Alignment.center,
+                    child: const SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  )
+                else
+                  WebIconButton(
+                    icon: Icons.refresh_rounded,
+                    tooltip: context.tr('refresh'),
+                    onPressed: _loadMetrics,
+                  ),
+              ],
+            ),
+            Expanded(
+              child: (_loading && !_hasLoaded)
+                  ? _buildWebSkeleton(context)
+                  : Consumer2<InventoryManagementProvider,
+                      ProductCatalogProvider>(
+                      builder: (context, inv, cat, _) {
+                        final stats = _computeStats(context, inv, cat);
+                        return _buildWebContent(context, stats);
+                      },
+                    ),
+            ),
+          ],
+        ),
+      );
+    }
+
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Panel Ejecutivo'),
+        title: Text(context.tr('dashboard_title')),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
@@ -97,128 +255,65 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
           ? const Center(child: CircularProgressIndicator())
           : Consumer2<InventoryManagementProvider, ProductCatalogProvider>(
               builder: (context, inv, cat, _) {
-                final items = inv.inventoryItems;
-                final locNames = {for (final l in inv.locations) l.id: l.name};
-                final catNames = {for (final c in cat.categories) c.id: c.name};
-
-                double totalValue = 0;
-                int lowStock = 0;
-                int out86 = 0;
-                int maintenance = 0;
-                final valueByLocation = <String, double>{};
-                final valueByCategory = <String, double>{};
-
-                for (final item in items) {
-                  final val =
-                      (item.averageCostPrice ?? item.lastPurchasePrice ?? 0) *
-                          item.quantity;
-                  totalValue += val;
-                  if (item.quantity <= 0 || item.isOutOfService86) out86++;
-                  if (item.quantity > 0 &&
-                      item.quantity < item.minimumStockLevel) {
-                    lowStock++;
-                  }
-                  if (item.equipmentStatus == EquipmentStatus.maintenance) {
-                    maintenance++;
-                  }
-                  final locLabel = locNames[item.locationId] ?? 'Sin ubicación';
-                  valueByLocation[locLabel] =
-                      (valueByLocation[locLabel] ?? 0) + val;
-                  final catLabel =
-                      catNames[item.categoryId] ?? 'Sin categoría';
-                  valueByCategory[catLabel] =
-                      (valueByCategory[catLabel] ?? 0) + val;
-                }
-
+                final stats = _computeStats(context, inv, cat);
                 return ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
                   children: [
+                    if (_error != null) ...[
+                      _buildErrorBanner(context),
+                      const SizedBox(height: 14),
+                    ],
                     Row(
                       children: [
-                        Text('Período de mermas:',
+                        Text(context.tr('waste_period'),
                             style: TextStyle(fontSize: 12, color: muted)),
                         const SizedBox(width: 8),
-                        for (final d in const [7, 30, 90])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text('${d}d'),
-                              selected: _days == d,
-                              onSelected: (_) {
-                                if (_days == d) return;
-                                setState(() => _days = d);
-                                _loadMetrics();
-                              },
-                            ),
-                          ),
+                        WebSegmentedControl<int>(
+                          segments: const [
+                            WebSegment(value: 7, label: '7d'),
+                            WebSegment(value: 30, label: '30d'),
+                            WebSegment(value: 90, label: '90d'),
+                          ],
+                          selected: _days,
+                          onChanged: (days) {
+                            setState(() => _days = days);
+                            _loadMetrics();
+                          },
+                        ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _kpiCard(
-                            context,
-                            title: 'Valor en stock',
-                            value: '\$${totalValue.toStringAsFixed(0)}',
-                            subtitle: '${items.length} artículos',
-                            color: theme.colorScheme.primary,
-                            icon: Icons.account_balance_wallet_outlined,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: _kpiCard(
-                            context,
-                            title: 'Mermas ($_days d)',
-                            value: '\$${_wasteCost.toStringAsFixed(0)}',
-                            subtitle: '$_wasteEvents eventos',
-                            color: AppColors.danger,
-                            icon: Icons.trending_down_rounded,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: _miniStat('86 / Agotados', out86.toString(),
-                              AppColors.danger),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _miniStat('Stock bajo', lowStock.toString(),
-                              AppColors.amber),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _miniStat('En taller', maintenance.toString(),
-                              AppColors.info),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
+                    _buildMetricsGrid(stats),
+                    const SizedBox(height: 18),
                     _buildBreakdownCard(
-                      'Valor por ubicación',
-                      valueByLocation,
-                      totalValue,
-                      theme.colorScheme.primary,
+                      context,
+                      title: context.tr('value_by_location'),
+                      icon: Icons.place_outlined,
+                      data: stats.byLocation,
+                      total: stats.totalValue,
+                      barColor: theme.colorScheme.primary,
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 12),
                     _buildBreakdownCard(
-                      'Valor por categoría',
-                      valueByCategory,
-                      totalValue,
-                      AppColors.forestMid,
+                      context,
+                      title: context.tr('value_by_category'),
+                      icon: Icons.category_outlined,
+                      data: stats.byCategory,
+                      total: stats.totalValue,
+                      barColor: AppColors.forestMid,
                     ),
                     if (_wasteByReason.isNotEmpty) ...[
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
                       _buildBreakdownCard(
-                        'Mermas y roturas por motivo ($_days d)',
-                        _wasteByReason,
-                        _wasteCost,
-                        AppColors.danger,
+                        context,
+                        title:
+                            '${context.tr('waste_by_reason')} (${context.tr('days_suffix', {
+                              'days': '$_days'
+                            })})',
+                        icon: Icons.trending_down_rounded,
+                        data: _wasteByReason,
+                        total: _wasteCost,
+                        barColor: AppColors.danger,
                       ),
                     ],
                   ],
@@ -228,133 +323,622 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     );
   }
 
-  Widget _kpiCard(
-    BuildContext context, {
-    required String title,
-    required String value,
-    required String subtitle,
-    required Color color,
-    required IconData icon,
-  }) {
-    final muted =
-        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            TintedIcon(icon: icon, color: color, size: 38, iconSize: 20),
-            const SizedBox(height: 10),
-            Text(title, style: TextStyle(fontSize: 12, color: muted)),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: color,
-                letterSpacing: -0.6,
+  Widget _buildWebContent(BuildContext context, _DashboardStats stats) {
+    final theme = Theme.of(context);
+    final shell = WebShellScope.maybeOf(context);
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(28, 0, 28, 32),
+      children: [
+        if (_error != null) ...[
+          _buildErrorBanner(context),
+          const SizedBox(height: 16),
+        ],
+        _buildWebMetricsGrid(stats),
+        const SizedBox(height: 18),
+        if (stats.itemCount == 0) ...[
+          _buildInventoryCta(context, shell),
+          const SizedBox(height: 18),
+        ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 16.0;
+            final columns = constraints.maxWidth >= 860 ? 2 : 1;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
+            final cards = <Widget>[
+              _buildBreakdownCard(
+                context,
+                title: context.tr('value_by_location'),
+                icon: Icons.place_outlined,
+                data: stats.byLocation,
+                total: stats.totalValue,
+                barColor: theme.colorScheme.primary,
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(subtitle, style: TextStyle(fontSize: 11, color: muted)),
+              _buildBreakdownCard(
+                context,
+                title: context.tr('value_by_category'),
+                icon: Icons.category_outlined,
+                data: stats.byCategory,
+                total: stats.totalValue,
+                barColor: AppColors.forestMid,
+              ),
+              if (_wasteByReason.isNotEmpty)
+                _buildBreakdownCard(
+                  context,
+                  title:
+                      '${context.tr('waste_by_reason')} (${context.tr('days_suffix', {
+                        'days': '$_days'
+                      })})',
+                  icon: Icons.trending_down_rounded,
+                  data: _wasteByReason,
+                  total: _wasteCost,
+                  barColor: AppColors.danger,
+                ),
+            ];
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (final card in cards) SizedBox(width: width, child: card),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInventoryCta(BuildContext context, WebShellScope? shell) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = webMuted(context);
+    final canNavigate = shell?.onNavigate != null;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            theme.colorScheme.primary.withValues(alpha: isDark ? 0.16 : 0.09),
+            theme.colorScheme.primary.withValues(alpha: isDark ? 0.06 : 0.025),
           ],
         ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color:
+              theme.colorScheme.primary.withValues(alpha: isDark ? 0.3 : 0.16),
+        ),
+      ),
+      child: Row(
+        children: [
+          const TintedIcon(
+            icon: Icons.inventory_2_outlined,
+            size: 42,
+            iconSize: 20,
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  context.tr('inventory_empty_title'),
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  context.tr('inventory_empty_msg'),
+                  style: TextStyle(fontSize: 12.5, color: muted, height: 1.35),
+                ),
+              ],
+            ),
+          ),
+          if (canNavigate) ...[
+            const SizedBox(width: 14),
+            FilledButton.icon(
+              onPressed: () => shell!.onNavigate!(1),
+              icon: const Icon(Icons.arrow_forward_rounded, size: 17),
+              label: Text(context.tr('web_go_inventory')),
+              style: FilledButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+                textStyle: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
 
-  Widget _miniStat(String label, String value, Color color) {
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w800, color: color),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11),
-            ),
-          ],
+  Widget _buildErrorBanner(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.danger.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: AppColors.danger.withValues(alpha: 0.25),
         ),
       ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.error_outline_rounded, color: AppColors.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(_error!, style: const TextStyle(fontSize: 12)),
+          ),
+          TextButton(
+            onPressed: _loadMetrics,
+            child: Text(context.tr('retry')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWebMetricsGrid(_DashboardStats stats) {
+    final cards = _buildKpiCards(stats);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 14.0;
+        final columns = constraints.maxWidth >= 1080
+            ? 5
+            : constraints.maxWidth >= 780
+                ? 3
+                : constraints.maxWidth >= 520
+                    ? 2
+                    : 1;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final card in cards) SizedBox(width: width, child: card),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildMetricsGrid(_DashboardStats stats) {
+    final cards = _buildKpiCards(stats);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 10.0;
+        final columns = constraints.maxWidth >= 700
+            ? 3
+            : constraints.maxWidth >= 460
+                ? 2
+                : 1;
+        final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: [
+            for (final card in cards) SizedBox(width: width, child: card),
+          ],
+        );
+      },
+    );
+  }
+
+  List<Widget> _buildKpiCards(_DashboardStats stats) {
+    final theme = Theme.of(context);
+    return [
+      _KpiCard(
+        title: context.tr('stock_value'),
+        value: '\$${stats.totalValue.toStringAsFixed(0)}',
+        subtitle: '${stats.itemCount} ${context.tr('items_count')}',
+        color: theme.colorScheme.primary,
+        icon: Icons.account_balance_wallet_outlined,
+        highlight: false,
+      ),
+      _KpiCard(
+        title: '${context.tr('waste')} (${context.tr('days_suffix', {
+              'days': '$_days'
+            })})',
+        value: '\$${_wasteCost.toStringAsFixed(0)}',
+        subtitle: '$_wasteEvents ${context.tr('events_count')}',
+        color: AppColors.danger,
+        icon: Icons.trending_down_rounded,
+        highlight: _wasteCost > 0,
+      ),
+      _KpiCard(
+        title: context.tr('filter_low'),
+        value: stats.lowStock.toString(),
+        subtitle: context.tr('low_stock_replenish'),
+        color: AppColors.amber,
+        icon: Icons.warning_amber_rounded,
+        highlight: stats.lowStock > 0,
+      ),
+      _KpiCard(
+        title: context.tr('out_of_service'),
+        value: stats.outOfService.toString(),
+        subtitle: context.tr('out_of_service_subtitle'),
+        color: AppColors.danger,
+        icon: Icons.remove_shopping_cart_outlined,
+        highlight: stats.outOfService > 0,
+      ),
+      _KpiCard(
+        title: context.tr('in_maintenance'),
+        value: stats.maintenance.toString(),
+        subtitle: context.tr('maintenance_subtitle'),
+        color: AppColors.info,
+        icon: Icons.build_outlined,
+        highlight: stats.maintenance > 0,
+      ),
+    ];
+  }
+
+  Widget _buildWebSkeleton(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(28, 0, 28, 32),
+      children: [
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 14.0;
+            final columns = constraints.maxWidth >= 1080
+                ? 5
+                : constraints.maxWidth >= 780
+                    ? 3
+                    : constraints.maxWidth >= 520
+                        ? 2
+                        : 1;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var i = 0; i < columns; i++)
+                  SizedBox(
+                    width: width,
+                    child: const WebHoverCard(
+                      lift: false,
+                      padding: EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          WebSkeleton(width: 38, height: 38, radius: 12),
+                          SizedBox(height: 14),
+                          WebSkeleton(width: 90, height: 12, radius: 6),
+                          SizedBox(height: 9),
+                          WebSkeleton(width: 110, height: 26, radius: 8),
+                          SizedBox(height: 9),
+                          WebSkeleton(width: 70, height: 10, radius: 5),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 18),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const gap = 16.0;
+            final columns = constraints.maxWidth >= 860 ? 2 : 1;
+            final width =
+                (constraints.maxWidth - gap * (columns - 1)) / columns;
+            return Wrap(
+              spacing: gap,
+              runSpacing: gap,
+              children: [
+                for (var i = 0; i < columns; i++)
+                  SizedBox(
+                    width: width,
+                    child: const WebHoverCard(
+                      lift: false,
+                      padding: EdgeInsets.all(18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              WebSkeleton(width: 42, height: 42, radius: 12),
+                              SizedBox(width: 12),
+                              WebSkeleton(width: 140, height: 14, radius: 6),
+                            ],
+                          ),
+                          SizedBox(height: 18),
+                          WebSkeleton(height: 14, radius: 6),
+                          SizedBox(height: 14),
+                          WebSkeleton(height: 8, radius: 5),
+                          SizedBox(height: 16),
+                          WebSkeleton(height: 14, radius: 6),
+                          SizedBox(height: 14),
+                          WebSkeleton(height: 8, radius: 5),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ],
     );
   }
 
   Widget _buildBreakdownCard(
-    String title,
-    Map<String, double> data,
-    double total,
-    Color barColor,
-  ) {
+    BuildContext context, {
+    required String title,
+    required IconData icon,
+    required Map<String, double> data,
+    required double total,
+    required Color barColor,
+  }) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = webMuted(context);
+
     final entries = data.entries.where((e) => e.value > 0).toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+    final visible = entries.take(6).toList();
 
-    return Card(
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title,
-                style:
-                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 12),
-            if (entries.isEmpty)
-              const Text('Sin datos valorados todavía.',
-                  style: TextStyle(fontSize: 12.5))
-            else
-              ...entries.take(6).map((e) {
-                final ratio = total > 0 ? (e.value / total).clamp(0.0, 1.0) : 0.0;
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              e.key,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 13, fontWeight: FontWeight.w600),
-                            ),
-                          ),
-                          Text(
-                            '\$${e.value.toStringAsFixed(0)} (${(ratio * 100).toStringAsFixed(0)}%)',
-                            style: const TextStyle(
-                                fontSize: 12.5, fontWeight: FontWeight.w700),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 5),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: LinearProgressIndicator(
-                          value: ratio,
-                          minHeight: 7,
-                          color: barColor,
-                        ),
-                      ),
-                    ],
+    return WebHoverCard(
+      padding: const EdgeInsets.all(18),
+      lift: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: barColor.withValues(alpha: isDark ? 0.2 : 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, size: 20, color: barColor),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.25,
+                    height: 1.2,
                   ),
-                );
-              }),
+                ),
+              ),
+              if (visible.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                Text(
+                  '\$${total.toStringAsFixed(0)}',
+                  style: webTabular(
+                    TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: muted,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 16),
+          if (visible.isEmpty)
+            WebEmptyPanel(
+              icon: Icons.insert_chart_outlined_rounded,
+              title: context.tr('no_valued_data'),
+              minHeight: 160,
+            )
+          else
+            for (var i = 0; i < visible.length; i++)
+              Padding(
+                padding: EdgeInsets.only(
+                  bottom: i == visible.length - 1 ? 0 : 15,
+                ),
+                child: _BreakdownRow(
+                  label: visible[i].key,
+                  value: visible[i].value,
+                  ratio: total > 0
+                      ? (visible[i].value / total).clamp(0.0, 1.0)
+                      : 0.0,
+                  color: barColor,
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KpiCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final String subtitle;
+  final Color color;
+  final IconData icon;
+  final bool highlight;
+
+  const _KpiCard({
+    required this.title,
+    required this.value,
+    required this.subtitle,
+    required this.color,
+    required this.icon,
+    required this.highlight,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final muted = webMuted(context);
+
+    return WebHoverCard(
+      padding: const EdgeInsets.all(16),
+      lift: false,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: isDark ? 0.2 : 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(icon, size: 19, color: color),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 31,
+            child: Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: muted,
+                height: 1.25,
+              ),
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: webTabular(
+              TextStyle(
+                fontSize: 27,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.9,
+                height: 1.12,
+                color: highlight ? color : theme.colorScheme.onSurface,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 11.5, color: muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BreakdownRow extends StatelessWidget {
+  final String label;
+  final double value;
+  final double ratio;
+  final Color color;
+
+  const _BreakdownRow({
+    required this.label,
+    required this.value,
+    required this.ratio,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final track =
+        theme.colorScheme.onSurface.withValues(alpha: isDark ? 0.1 : 0.07);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              '\$${value.toStringAsFixed(0)}',
+              style: webTabular(
+                const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              width: 46,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: isDark ? 0.18 : 0.1),
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Text(
+                '${(ratio * 100).toStringAsFixed(0)}%',
+                style: webTabular(
+                  TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
-      ),
+        const SizedBox(height: 7),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(5),
+          child: SizedBox(
+            height: 7,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0, end: ratio),
+              duration: const Duration(milliseconds: 650),
+              curve: Curves.easeOutCubic,
+              builder: (context, animated, _) => Stack(
+                children: [
+                  Positioned.fill(
+                    child: Container(color: track),
+                  ),
+                  FractionallySizedBox(
+                    widthFactor: animated,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

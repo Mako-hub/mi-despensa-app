@@ -1,6 +1,9 @@
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 
-/// Catálogos predeterminados orientados a cocinas de restaurantes y hoteles.
+/// Catálogos predeterminados orientados a cocinas de restaurantes y hoteles,
+/// con etiquetas traducibles a ES / EN / DE / IT / FR conservando las claves
+/// internas estables en Firestore.
 class HospitalityPresets {
   HospitalityPresets._();
 
@@ -16,6 +19,24 @@ class HospitalityPresets {
     'Banquetes / Eventos',
   ];
 
+  static const Map<String, String> _stationKeys = {
+    'Cocina caliente': 'station_hot_kitchen',
+    'Cuarto frío': 'station_cold_room',
+    'Parrilla / Fuegos': 'station_grill',
+    'Pastelería': 'station_pastry',
+    'Barra / Café': 'station_bar',
+    'Salón / Office': 'station_dining',
+    'Limpieza / Bacha': 'station_dishwashing',
+    'Depósito / Economato': 'station_storage',
+    'Banquetes / Eventos': 'station_events',
+  };
+
+  static String stationLabel(String station, [String? lang]) {
+    final key = _stationKeys[station];
+    if (key == null) return station;
+    return AppStrings.translate(lang ?? AppStrings.currentLocaleCode, key);
+  }
+
   static const List<String> wasteReasons = [
     'Vencido',
     'Quemado / Error de cocción',
@@ -25,12 +46,28 @@ class HospitalityPresets {
     'Consumo interno / Degustación',
   ];
 
+  static const Map<String, String> _wasteReasonKeys = {
+    'Vencido': 'waste_expired',
+    'Quemado / Error de cocción': 'waste_burnt',
+    'Caído / Derrame': 'waste_spill',
+    'Rotura de vajilla o equipo': 'waste_breakage',
+    'Devolución de cliente': 'waste_return',
+    'Consumo interno / Degustación': 'waste_tasting',
+  };
+
+  static String wasteReasonLabel(String reason, [String? lang]) {
+    final key = _wasteReasonKeys[reason];
+    if (key == null) return reason;
+    return AppStrings.translate(lang ?? AppStrings.currentLocaleCode, key);
+  }
+
   static const List<Map<String, String>> defaultCleaningTasks = [
     {
       'title': 'Lavado y sanitizado de bacha y mesadas',
       'zone': 'Limpieza / Bacha',
       'frequency': 'shift',
-      'chemicalNotes': 'Detergente neutro + sanitizante diluido (usar guantes).',
+      'chemicalNotes':
+          'Detergente neutro + sanitizante diluido (usar guantes).',
     },
     {
       'title': 'Limpieza de filtros de campana y planchas',
@@ -58,40 +95,79 @@ class HospitalityPresets {
     },
   ];
 
-  static String itemTypeLabel(ItemType type) {
+  static List<Map<String, String>> localizedCleaningTasks([String? lang]) {
+    final l = lang ?? AppStrings.currentLocaleCode;
+    return [
+      {
+        'title': AppStrings.translate(l, 'clean_task_1_title'),
+        'zone': 'Limpieza / Bacha',
+        'frequency': 'shift',
+        'chemicalNotes': AppStrings.translate(l, 'clean_task_1_notes'),
+      },
+      {
+        'title': AppStrings.translate(l, 'clean_task_2_title'),
+        'zone': 'Cocina caliente',
+        'frequency': 'daily',
+        'chemicalNotes': AppStrings.translate(l, 'clean_task_2_notes'),
+      },
+      {
+        'title': AppStrings.translate(l, 'clean_task_3_title'),
+        'zone': 'Cuarto frío',
+        'frequency': 'daily',
+        'chemicalNotes': AppStrings.translate(l, 'clean_task_3_notes'),
+      },
+      {
+        'title': AppStrings.translate(l, 'clean_task_4_title'),
+        'zone': 'Barra / Café',
+        'frequency': 'shift',
+        'chemicalNotes': AppStrings.translate(l, 'clean_task_4_notes'),
+      },
+      {
+        'title': AppStrings.translate(l, 'clean_task_5_title'),
+        'zone': 'Limpieza / Bacha',
+        'frequency': 'weekly',
+        'chemicalNotes': AppStrings.translate(l, 'clean_task_5_notes'),
+      },
+    ];
+  }
+
+  static String itemTypeLabel(ItemType type, [String? lang]) {
+    final l = lang ?? AppStrings.currentLocaleCode;
     switch (type) {
       case ItemType.consumable:
-        return 'Insumo';
+        return AppStrings.translate(l, 'type_consumable');
       case ItemType.utensil:
-        return 'Utensilio / Vajilla';
+        return AppStrings.translate(l, 'type_utensil');
       case ItemType.equipment:
-        return 'Equipamiento';
+        return AppStrings.translate(l, 'type_equipment');
       case ItemType.cleaning:
-        return 'Limpieza / Químico';
+        return AppStrings.translate(l, 'type_cleaning');
     }
   }
 
-  static String equipmentStatusLabel(EquipmentStatus status) {
+  static String equipmentStatusLabel(EquipmentStatus status, [String? lang]) {
+    final l = lang ?? AppStrings.currentLocaleCode;
     switch (status) {
       case EquipmentStatus.available:
-        return 'Operativo';
+        return AppStrings.translate(l, 'equip_available');
       case EquipmentStatus.inUse:
-        return 'En uso / Prestado';
+        return AppStrings.translate(l, 'equip_in_use');
       case EquipmentStatus.maintenance:
-        return 'En mantenimiento';
+        return AppStrings.translate(l, 'equip_maintenance');
       case EquipmentStatus.retired:
-        return 'Baja / Roto';
+        return AppStrings.translate(l, 'equip_retired');
     }
   }
 
-  static String cleaningFrequencyLabel(String frequency) {
+  static String cleaningFrequencyLabel(String frequency, [String? lang]) {
+    final l = lang ?? AppStrings.currentLocaleCode;
     switch (frequency) {
       case 'shift':
-        return 'Por turno';
+        return AppStrings.translate(l, 'freq_shift');
       case 'daily':
-        return 'Diario';
+        return AppStrings.translate(l, 'freq_daily');
       case 'weekly':
-        return 'Semanal';
+        return AppStrings.translate(l, 'freq_weekly');
       default:
         return frequency;
     }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
@@ -37,19 +38,22 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
     final sharingService = Provider.of<SharingService>(context, listen: false);
     final appConfigProvider =
         Provider.of<AppConfigProvider>(context, listen: false);
+    final lang = context.langCodeRead;
 
     final reportData = reportingProvider.expiryReport;
     if (reportData == null || reportData.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No hay datos para compartir')),
+        SnackBar(content: Text(context.trRead('no_data_to_share'))),
       );
       return;
     }
 
-    final restaurantName =
-        appConfigProvider.selectedRestaurant?.name ?? 'Restaurante';
-    final title =
-        'Reporte de Vencimientos (${_daysThreshold}d) - $restaurantName';
+    final restaurantName = appConfigProvider.selectedRestaurant?.name ??
+        context.trRead('restaurant_fallback');
+    final title = AppStrings.translate(lang, 'expiry_report_title', {
+      'days': _daysThreshold,
+      'name': restaurantName,
+    });
 
     await showModalBottomSheet(
       context: context,
@@ -60,16 +64,17 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 4, 8, 10),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
                 child: Text(
-                  'Compartir reporte',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ctx.tr('share_report'),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.picture_as_pdf_outlined),
-                title: const Text('Compartir PDF'),
+                title: Text(ctx.tr('share_pdf')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.sharePdf(
@@ -82,7 +87,7 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.table_chart_outlined),
-                title: const Text('Compartir CSV'),
+                title: Text(ctx.tr('share_csv')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.shareCsv(
@@ -94,7 +99,7 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.print_outlined),
-                title: const Text('Imprimir'),
+                title: Text(ctx.tr('print')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.printDocument(
@@ -116,19 +121,20 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Vencimientos'),
+        title: Text(context.tr('expiry')),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Actualizar',
+            tooltip: context.tr('refresh'),
             onPressed: _generateReport,
           ),
           IconButton(
             icon: const Icon(Icons.share_outlined),
-            tooltip: 'Compartir reporte',
+            tooltip: context.tr('share_report'),
             onPressed: _shareReport,
           ),
         ],
@@ -140,7 +146,7 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
             child: Row(
               children: [
                 Text(
-                  'Horizonte:',
+                  context.tr('horizon_label'),
                   style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
@@ -156,7 +162,8 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                         return Padding(
                           padding: const EdgeInsets.only(right: 6),
                           child: ChoiceChip(
-                            label: Text('$days días'),
+                            label:
+                                Text(context.tr('days_suffix', {'days': days})),
                             selected: _daysThreshold == days,
                             onSelected: (_) {
                               if (_daysThreshold == days) return;
@@ -182,7 +189,7 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                 if (provider.currentError != null) {
                   return EmptyState(
                     icon: Icons.error_outline_rounded,
-                    title: 'No se pudo generar el reporte',
+                    title: context.tr('report_failed_title'),
                     message: provider.currentError,
                   );
                 }
@@ -191,9 +198,9 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                 if (items == null || items.isEmpty) {
                   return EmptyState(
                     icon: Icons.event_available_outlined,
-                    title: 'Sin vencimientos próximos',
+                    title: context.tr('no_expiring_title'),
                     message:
-                        'No hay productos vencidos ni por vencer en los próximos $_daysThreshold días.',
+                        context.tr('no_expiring_msg', {'days': _daysThreshold}),
                   );
                 }
 
@@ -241,7 +248,10 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '$expiredCount vencidos · $soonCount por vencer',
+                                  context.tr('expiry_banner', {
+                                    'expired': expiredCount,
+                                    'soon': soonCount,
+                                  }),
                                   style: const TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
@@ -250,7 +260,7 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                                 ),
                                 const SizedBox(height: 3),
                                 Text(
-                                  'Ordenados desde la fecha de vencimiento más próxima.',
+                                  context.tr('expiry_banner_sub'),
                                   style: TextStyle(fontSize: 12, color: muted),
                                 ),
                               ],
@@ -271,10 +281,12 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                           final accent =
                               isExpired ? AppColors.danger : AppColors.amber;
                           final badgeText = isExpired
-                              ? 'Hace ${daysLeft.abs()} d'
+                              ? context.tr(
+                                  'expired_days_ago', {'days': daysLeft.abs()})
                               : daysLeft == 0
-                                  ? 'Vence hoy'
-                                  : 'En $daysLeft d';
+                                  ? context.tr('status_expires_today')
+                                  : context.tr(
+                                      'expires_in_days', {'days': daysLeft});
 
                           return Card(
                             margin: const EdgeInsets.symmetric(
@@ -308,7 +320,12 @@ class _ExpiryReportScreenState extends State<ExpiryReportScreen> {
                                         ),
                                         const SizedBox(height: 4),
                                         Text(
-                                          '${item.quantity} ${item.inventoryUnit}  ·  Vence ${DateFormat('dd/MM/yyyy').format(expDate)}',
+                                          context.tr('expiry_item_line', {
+                                            'qty': item.quantity,
+                                            'unit': item.inventoryUnit,
+                                            'date': DateFormat.yMd(lang)
+                                                .format(expDate),
+                                          }),
                                           style: TextStyle(
                                               fontSize: 12, color: muted),
                                         ),

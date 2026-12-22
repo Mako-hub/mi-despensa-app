@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -45,7 +46,9 @@ class _LocationsScreenState extends State<LocationsScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudieron cargar las ubicaciones: $e')),
+          SnackBar(
+            content: Text(context.trRead('locations_load_error', {'error': e})),
+          ),
         );
       }
     } finally {
@@ -57,19 +60,34 @@ class _LocationsScreenState extends State<LocationsScreen> {
     final n = name.toLowerCase();
     if (n.contains('heladera') ||
         n.contains('refriger') ||
-        n.contains('nevera')) {
+        n.contains('nevera') ||
+        n.contains('fridge') ||
+        n.contains('kühl') ||
+        n.contains('frigo')) {
       return Icons.kitchen_outlined;
     }
-    if (n.contains('freezer') || n.contains('congel')) {
+    if (n.contains('freezer') ||
+        n.contains('congel') ||
+        n.contains('tiefkühl')) {
       return Icons.ac_unit_rounded;
     }
-    if (n.contains('dep') || n.contains('almac') || n.contains('seco')) {
+    if (n.contains('dep') ||
+        n.contains('almac') ||
+        n.contains('seco') ||
+        n.contains('storage') ||
+        n.contains('lager') ||
+        n.contains('dispens') ||
+        n.contains('réserv')) {
       return Icons.warehouse_outlined;
     }
     if (n.contains('barra') || n.contains('bar')) {
       return Icons.local_bar_outlined;
     }
-    if (n.contains('cocina')) {
+    if (n.contains('cocina') ||
+        n.contains('kitchen') ||
+        n.contains('küche') ||
+        n.contains('cucin') ||
+        n.contains('cuisin')) {
       return Icons.restaurant_outlined;
     }
     return Icons.place_outlined;
@@ -80,11 +98,21 @@ class _LocationsScreenState extends State<LocationsScreen> {
     if (n.contains('heladera') ||
         n.contains('refriger') ||
         n.contains('nevera') ||
+        n.contains('fridge') ||
+        n.contains('kühl') ||
+        n.contains('frigo') ||
         n.contains('freezer') ||
-        n.contains('congel')) {
+        n.contains('congel') ||
+        n.contains('tiefkühl')) {
       return AppColors.info;
     }
-    if (n.contains('dep') || n.contains('almac') || n.contains('seco')) {
+    if (n.contains('dep') ||
+        n.contains('almac') ||
+        n.contains('seco') ||
+        n.contains('storage') ||
+        n.contains('lager') ||
+        n.contains('dispens') ||
+        n.contains('réserv')) {
       return AppColors.amber;
     }
     return Theme.of(context).colorScheme.primary;
@@ -100,15 +128,17 @@ class _LocationsScreenState extends State<LocationsScreen> {
         SnackBar(
           content: Text(
             added == 0
-                ? 'Las ubicaciones sugeridas ya existen.'
-                : 'Se añadieron $added ubicaciones sugeridas.',
+                ? context.trRead('suggested_locations_exist')
+                : context.trRead('suggested_locations_added', {'count': added}),
           ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al añadir ubicaciones: $e')),
+        SnackBar(
+          content: Text(context.trRead('locations_add_error', {'error': e})),
+        ),
       );
     }
   }
@@ -116,22 +146,27 @@ class _LocationsScreenState extends State<LocationsScreen> {
   Future<void> _printLocationQrs(
       List<InventoryLocation> locations, String restaurantName) async {
     if (locations.isEmpty) return;
+    final lang = context.langCodeRead;
     final labels = locations
         .map((l) => QrLabelSpec(
               code: 'LOC:${l.id}',
               title: l.name,
               subtitle: l.isColdStorage
-                  ? 'Frío HACCP (${l.minTempCelsius ?? 0} a ${l.maxTempCelsius ?? 4} °C)'
-                  : 'Escanear para ver artículos guardados aquí',
+                  ? AppStrings.translate(lang, 'qr_cold_subtitle', {
+                      'min': l.minTempCelsius ?? 0,
+                      'max': l.maxTempCelsius ?? 4,
+                    })
+                  : AppStrings.translate(lang, 'qr_loc_subtitle'),
             ))
         .toList();
-    final file = await PdfService.generateQrLabelsPdf(
+    final pdfBytes = await PdfService.generateQrLabelsPdf(
       labels,
-      'Etiquetas QR de Ubicaciones',
+      AppStrings.translate(lang, 'qr_locations_pdf_title'),
       restaurantName,
+      lang: lang,
     );
     await Printing.sharePdf(
-      bytes: await file.readAsBytes(),
+      bytes: pdfBytes,
       filename: 'qr_ubicaciones.pdf',
     );
   }
@@ -149,7 +184,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
-          title: const Text('Nueva ubicación'),
+          title: Text(ctx.tr('new_location_title')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -159,16 +194,16 @@ class _LocationsScreenState extends State<LocationsScreen> {
                   autofocus: true,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: InputDecoration(
-                    labelText: 'Nombre',
-                    hintText: 'Ej. Heladera 2, Depósito barra',
+                    labelText: ctx.tr('name'),
+                    hintText: ctx.tr('location_name_hint'),
                     errorText: error,
                   ),
                 ),
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Equipo de frío (control HACCP)',
-                      style: TextStyle(fontSize: 13.5)),
+                  title: Text(ctx.tr('cold_haccp_switch'),
+                      style: const TextStyle(fontSize: 13.5)),
                   value: isCold,
                   onChanged: (v) => setLocalState(() => isCold = v),
                 ),
@@ -180,8 +215,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           controller: minCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true, signed: true),
-                          decoration:
-                              const InputDecoration(labelText: 'Mín °C'),
+                          decoration: InputDecoration(
+                              labelText: ctx.tr('min_temp_label')),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -190,8 +225,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           controller: maxCtrl,
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true, signed: true),
-                          decoration:
-                              const InputDecoration(labelText: 'Máx °C'),
+                          decoration: InputDecoration(
+                              labelText: ctx.tr('max_temp_label')),
                         ),
                       ),
                     ],
@@ -202,25 +237,26 @@ class _LocationsScreenState extends State<LocationsScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar'),
+              child: Text(ctx.tr('cancel')),
             ),
             ElevatedButton(
               onPressed: () {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  setLocalState(() => error = 'Escribe un nombre');
+                  setLocalState(() => error = ctx.trRead('write_a_name'));
                   return;
                 }
                 final exists = inventory.locations.any(
                   (l) => l.name.trim().toLowerCase() == value.toLowerCase(),
                 );
                 if (exists) {
-                  setLocalState(() => error = 'Ya existe una ubicación así');
+                  setLocalState(
+                      () => error = ctx.trRead('duplicate_location_error'));
                   return;
                 }
                 Navigator.pop(ctx, true);
               },
-              child: const Text('Crear'),
+              child: Text(ctx.tr('create')),
             ),
           ],
         ),
@@ -248,12 +284,16 @@ class _LocationsScreenState extends State<LocationsScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ubicación "$name" creada.')),
+        SnackBar(
+          content: Text(context.trRead('location_created_msg', {'name': name})),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo crear la ubicación: $e')),
+        SnackBar(
+          content: Text(context.trRead('location_create_error', {'error': e})),
+        ),
       );
     }
   }
@@ -267,9 +307,9 @@ class _LocationsScreenState extends State<LocationsScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'No puedes eliminar "${location.name}": tiene $productCount '
-            '${productCount == 1 ? 'producto asignado' : 'productos asignados'}. '
-            'Reasígnalos primero.',
+            context.trPluralRead('location_has_products_msg', productCount, {
+              'name': location.name,
+            }),
           ),
         ),
       );
@@ -281,12 +321,12 @@ class _LocationsScreenState extends State<LocationsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('¿Eliminar ubicación?'),
-        content: Text('Se eliminará "${location.name}" del establecimiento.'),
+        title: Text(ctx.tr('delete_location_title')),
+        content: Text(ctx.tr('delete_location_msg', {'name': location.name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(ctx.tr('cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -294,7 +334,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Eliminar'),
+            child: Text(ctx.tr('delete')),
           ),
         ],
       ),
@@ -306,12 +346,15 @@ class _LocationsScreenState extends State<LocationsScreen> {
       await inventory.deleteLocation(location.id, restaurantId);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Ubicación "${location.name}" eliminada.')),
+        SnackBar(
+          content: Text(
+              context.trRead('location_deleted_msg', {'name': location.name})),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo eliminar: $e')),
+        SnackBar(content: Text(context.trRead('delete_error', {'error': e}))),
       );
     }
   }
@@ -325,12 +368,11 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
     if (restaurant == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Ubicaciones')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.tr('locations'))),
+        body: EmptyState(
           icon: Icons.storefront_outlined,
-          title: 'Selecciona un establecimiento',
-          message:
-              'Necesitas un establecimiento para gestionar sus ubicaciones.',
+          title: context.tr('select_restaurant_title'),
+          message: context.tr('locations_need_restaurant'),
         ),
       );
     }
@@ -339,13 +381,13 @@ class _LocationsScreenState extends State<LocationsScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Ubicaciones'),
+        title: Text(context.tr('locations')),
         actions: [
           Consumer<InventoryManagementProvider>(
             builder: (context, inv, _) => inv.locations.isNotEmpty
                 ? IconButton(
                     icon: const Icon(Icons.qr_code_2_rounded),
-                    tooltip: 'Imprimir QRs de ubicaciones',
+                    tooltip: context.tr('print_locations_qr_tooltip'),
                     onPressed: () =>
                         _printLocationQrs(inv.locations, restaurant.name),
                   )
@@ -354,7 +396,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
           if (canManage)
             IconButton(
               icon: const Icon(Icons.add_rounded),
-              tooltip: 'Nueva ubicación',
+              tooltip: context.tr('new_location_title'),
               onPressed: () => _showAddLocationDialog(restaurant.id),
             ),
         ],
@@ -393,9 +435,9 @@ class _LocationsScreenState extends State<LocationsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Dónde guardas cada producto',
-                                    style: TextStyle(
+                                  Text(
+                                    context.tr('locations_banner_title'),
+                                    style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: -0.2,
@@ -403,8 +445,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    'Heladeras, freezers, depósitos y más. '
-                                    'Así sabes dónde buscar cada artículo.',
+                                    context.tr('locations_banner_sub'),
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: muted,
@@ -425,7 +466,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                               child: OutlinedButton.icon(
                                 icon: const Icon(Icons.auto_awesome_outlined,
                                     size: 18),
-                                label: const Text('Añadir sugeridas'),
+                                label: Text(context.tr('add_suggested_btn')),
                                 onPressed: () =>
                                     _addSuggestedLocations(restaurant.id),
                               ),
@@ -434,7 +475,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
                             Expanded(
                               child: ElevatedButton.icon(
                                 icon: const Icon(Icons.add_rounded, size: 19),
-                                label: const Text('Nueva'),
+                                label: Text(context.tr('new_short_btn')),
                                 onPressed: () =>
                                     _showAddLocationDialog(restaurant.id),
                               ),
@@ -444,27 +485,26 @@ class _LocationsScreenState extends State<LocationsScreen> {
                       ],
                       const SizedBox(height: 20),
                       SectionHeader(
-                        title: 'Ubicaciones',
+                        title: context.tr('locations'),
                         subtitle: locations.isEmpty
-                            ? 'Aún no hay ubicaciones registradas.'
-                            : '${locations.length} ${locations.length == 1 ? 'ubicación disponible' : 'ubicaciones disponibles'}',
+                            ? context.tr('locations_empty_sub')
+                            : context.trPlural(
+                                'locations_count_sub', locations.length),
                       ),
                       if (locations.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
                           child: EmptyState(
                             icon: Icons.kitchen_outlined,
-                            title: 'No hay heladeras ni ubicaciones',
-                            message:
-                                'Añade las ubicaciones sugeridas (Heladera, Freezer, '
-                                'Depósito seco, Barra y Cocina) o crea las tuyas.',
+                            title: context.tr('no_fridges_title'),
+                            message: context.tr('no_fridges_msg'),
                             action: canManage
                                 ? ElevatedButton.icon(
                                     icon: const Icon(
                                         Icons.auto_awesome_outlined,
                                         size: 18),
-                                    label: const Text(
-                                        'Añadir ubicaciones sugeridas'),
+                                    label: Text(context
+                                        .tr('add_suggested_locations_btn')),
                                     onPressed: () =>
                                         _addSuggestedLocations(restaurant.id),
                                   )
@@ -508,8 +548,11 @@ class _LocationsScreenState extends State<LocationsScreen> {
                                         const SizedBox(height: 4),
                                         Text(
                                           productCount == 0
-                                              ? 'Sin productos asignados'
-                                              : '$productCount ${productCount == 1 ? 'producto' : 'productos'}',
+                                              ? context
+                                                  .tr('no_assigned_products')
+                                              : context.trPlural(
+                                                  'assigned_products_count',
+                                                  productCount),
                                           style: TextStyle(
                                               fontSize: 12, color: muted),
                                         ),
@@ -522,7 +565,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
                                           Icons.delete_outline_rounded,
                                           color: AppColors.danger,
                                           size: 21),
-                                      tooltip: 'Eliminar ubicación',
+                                      tooltip:
+                                          context.tr('delete_location_tooltip'),
                                       onPressed: () => _deleteLocation(
                                         location,
                                         productCount,

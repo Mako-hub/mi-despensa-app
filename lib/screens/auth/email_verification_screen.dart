@@ -53,17 +53,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       if (!mounted) return;
       if (!verified) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Todavía no figura verificado. Abre el enlace que enviamos a tu correo (revisa Spam) y vuelve a tocar aquí.',
-            ),
-          ),
+          SnackBar(content: Text(context.trRead('verify_not_yet'))),
         );
       }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo comprobar: $e')),
+        SnackBar(
+            content: Text(context.trRead('verify_check_error', {'error': e}))),
       );
     } finally {
       if (mounted) setState(() => _isChecking = false);
@@ -78,14 +75,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       if (!mounted) return;
       _startCooldown();
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Te reenviamos el correo de verificación.'),
-        ),
+        SnackBar(content: Text(context.trRead('verify_resent_ok'))),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo reenviar el correo: $e')),
+        SnackBar(
+            content: Text(context.trRead('verify_resend_error', {'error': e}))),
       );
     } finally {
       if (mounted) setState(() => _isResending = false);
@@ -147,8 +143,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       Text(
                         context.tr('verify_hint'),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 13, color: muted, height: 1.45),
+                        style:
+                            TextStyle(fontSize: 13, color: muted, height: 1.45),
                       ),
                       const SizedBox(height: 24),
                       ElevatedButton.icon(
@@ -171,7 +167,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         icon: const Icon(Icons.send_outlined, size: 18),
                         label: Text(
                           _cooldownSeconds > 0
-                              ? '${context.tr('verify_resend_btn')} (${_cooldownSeconds}s)'
+                              ? context.tr('verify_resend_wait',
+                                  {'seconds': _cooldownSeconds})
                               : context.tr('verify_resend_btn'),
                         ),
                       ),

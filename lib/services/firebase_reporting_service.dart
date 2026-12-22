@@ -1,3 +1,4 @@
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/reporting_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
@@ -31,8 +32,10 @@ class FirebaseReportingService implements ReportingService {
       }
 
       valuedItems.sort((a, b) {
-        final valA = (a.averageCostPrice ?? a.lastPurchasePrice ?? 0) * a.quantity;
-        final valB = (b.averageCostPrice ?? b.lastPurchasePrice ?? 0) * b.quantity;
+        final valA =
+            (a.averageCostPrice ?? a.lastPurchasePrice ?? 0) * a.quantity;
+        final valB =
+            (b.averageCostPrice ?? b.lastPurchasePrice ?? 0) * b.quantity;
         return valB.compareTo(valA);
       });
 
@@ -56,14 +59,13 @@ class FirebaseReportingService implements ReportingService {
     try {
       final List<InventoryItem> items =
           await _firestoreService.getInventoryItemsByRestaurant(restaurantId);
-      final lowStock = items
-          .where((item) => item.quantity < item.minimumStockLevel)
-          .toList()
-        ..sort((a, b) {
-          final deficitA = a.minimumStockLevel - a.quantity;
-          final deficitB = b.minimumStockLevel - b.quantity;
-          return deficitB.compareTo(deficitA);
-        });
+      final lowStock =
+          items.where((item) => item.quantity < item.minimumStockLevel).toList()
+            ..sort((a, b) {
+              final deficitA = a.minimumStockLevel - a.quantity;
+              final deficitB = b.minimumStockLevel - b.quantity;
+              return deficitB.compareTo(deficitA);
+            });
       return lowStock;
     } catch (e) {
       throw Exception('Failed to generate low stock report: $e');
@@ -98,8 +100,9 @@ class FirebaseReportingService implements ReportingService {
       final Map<String, List<Map<String, dynamic>>> movementData = {};
 
       for (final log in inventoryLogs) {
-        final String productName =
-            log.details['productName'] ?? 'Producto Desconocido';
+        final String productName = log.details['productName'] ??
+            AppStrings.translate(
+                AppStrings.currentLocaleCode, 'unknown_product_fallback');
         if (!movementData.containsKey(productName)) {
           movementData[productName] = [];
         }
@@ -108,7 +111,9 @@ class FirebaseReportingService implements ReportingService {
           'timestamp': log.timestamp,
           'eventType': log.eventType,
           'details': log.details,
-          'user': log.userEmail ?? 'Sistema',
+          'user': log.userEmail ??
+              AppStrings.translate(
+                  AppStrings.currentLocaleCode, 'pdf_system_user'),
         });
       }
 

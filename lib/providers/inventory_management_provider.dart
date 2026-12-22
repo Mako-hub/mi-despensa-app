@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
@@ -42,7 +43,8 @@ class InventoryManagementProvider with ChangeNotifier {
   /// los puestos (cocina, barra, salón, depósito) vean cambios y alertas 86
   /// al instante y con soporte de caché offline de Firestore.
   void startWatchingInventory(String restaurantId) {
-    if (_watchingRestaurantId == restaurantId && _inventorySubscription != null) {
+    if (_watchingRestaurantId == restaurantId &&
+        _inventorySubscription != null) {
       return;
     }
     _inventorySubscription?.cancel();
@@ -275,13 +277,16 @@ class InventoryManagementProvider with ChangeNotifier {
 
   // --- Limpieza / Stewarding ---
 
-  Future<int> seedDefaultCleaningTasks(String restaurantId) async {
+  Future<int> seedDefaultCleaningTasks(
+    String restaurantId, {
+    String? lang,
+  }) async {
     final existing = await _firestoreService.getCleaningTasks(restaurantId);
     final existingTitles =
         existing.map((t) => t.title.trim().toLowerCase()).toSet();
 
     var added = 0;
-    for (final raw in HospitalityPresets.defaultCleaningTasks) {
+    for (final raw in HospitalityPresets.localizedCleaningTasks(lang)) {
       final title = raw['title']!;
       if (existingTitles.contains(title.toLowerCase())) continue;
       final task = CleaningTask(
@@ -386,7 +391,8 @@ class InventoryManagementProvider with ChangeNotifier {
           details: {
             'productId': item.productId,
             'productName': item.productName,
-            'changes': 'Se actualizaron los datos base del producto',
+            'changes': AppStrings.translate(
+                AppStrings.currentLocaleCode, 'event_item_edited'),
           },
           userId: userId,
           userEmail: userEmail,
@@ -426,7 +432,9 @@ class InventoryManagementProvider with ChangeNotifier {
         eventType: 'ITEM_DELETED',
         details: {
           'productId': removedItem?.productId,
-          'productName': removedItem?.productName ?? 'Producto',
+          'productName': removedItem?.productName ??
+              AppStrings.translate(
+                  AppStrings.currentLocaleCode, 'unknown_product_fallback'),
           'lastQuantity': removedItem?.quantity,
         },
         userId: userId,
@@ -673,9 +681,9 @@ class InventoryManagementProvider with ChangeNotifier {
       newLastPrice = unitInventoryCost;
       final prevCost = item.averageCostPrice ?? item.lastPurchasePrice;
       if (prevCost != null && item.quantity > 0) {
-        newAvgCost = ((item.quantity * prevCost) +
-                (addedStock * unitInventoryCost)) /
-            newQuantity;
+        newAvgCost =
+            ((item.quantity * prevCost) + (addedStock * unitInventoryCost)) /
+                newQuantity;
       } else {
         newAvgCost = unitInventoryCost;
       }

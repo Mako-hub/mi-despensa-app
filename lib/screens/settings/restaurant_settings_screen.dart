@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
@@ -63,13 +64,13 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
       await appConfig.updateRestaurantDetails(updated);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Datos del establecimiento guardados.')),
+        SnackBar(content: Text(context.trRead('venue_saved_msg'))),
       );
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al guardar: $e')),
+        SnackBar(content: Text(context.trRead('save_error', {'error': e}))),
       );
     } finally {
       if (mounted) setState(() => _isSaving = false);
@@ -83,10 +84,10 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
 
     if (restaurant == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Establecimiento')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.tr('venue_short'))),
+        body: EmptyState(
           icon: Icons.storefront_outlined,
-          title: 'Sin establecimiento seleccionado',
+          title: context.tr('no_venue_selected_title'),
         ),
       );
     }
@@ -94,15 +95,15 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
     final canEdit = appConfig.canManageStaff(restaurant.id);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Datos del establecimiento')),
+      appBar: AppBar(title: Text(context.tr('restaurant_data'))),
       body: Form(
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
-            const SectionHeader(
-              title: 'Información general',
-              subtitle: 'Visible para los miembros de este establecimiento.',
+            SectionHeader(
+              title: context.tr('general_info_section'),
+              subtitle: context.tr('general_info_sub'),
             ),
             Card(
               margin: EdgeInsets.zero,
@@ -114,37 +115,46 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
                       controller: _nameController,
                       enabled: canEdit,
                       textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Nombre del establecimiento *',
-                        prefixIcon: Icon(Icons.storefront_outlined),
+                      decoration: InputDecoration(
+                        labelText: context.tr('venue_name_required'),
+                        prefixIcon: const Icon(Icons.storefront_outlined),
                       ),
-                      validator: (v) => FormValidators.validateRequired(v,
-                          fieldName: 'El nombre'),
+                      validator: (v) => FormValidators.validateRequired(
+                        v,
+                        fieldName: context.trRead('venue_name_field'),
+                        lang: context.langCodeRead,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _addressController,
                       enabled: canEdit,
                       textCapitalization: TextCapitalization.sentences,
-                      decoration: const InputDecoration(
-                        labelText: 'Dirección *',
-                        prefixIcon: Icon(Icons.location_on_outlined),
+                      decoration: InputDecoration(
+                        labelText: context.tr('address_required_label'),
+                        prefixIcon: const Icon(Icons.location_on_outlined),
                       ),
-                      validator: (v) => FormValidators.validateRequired(v,
-                          fieldName: 'La dirección'),
+                      validator: (v) => FormValidators.validateRequired(
+                        v,
+                        fieldName: context.trRead('venue_address_field'),
+                        lang: context.langCodeRead,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     TextFormField(
                       controller: _phoneController,
                       enabled: canEdit,
                       keyboardType: TextInputType.phone,
-                      decoration: const InputDecoration(
-                        labelText: 'Teléfono de contacto',
-                        prefixIcon: Icon(Icons.phone_outlined),
+                      decoration: InputDecoration(
+                        labelText: context.tr('contact_phone_label'),
+                        prefixIcon: const Icon(Icons.phone_outlined),
                       ),
                       validator: (v) {
                         if (v == null || v.trim().isEmpty) return null;
-                        return FormValidators.validatePhoneNumber(v.trim());
+                        return FormValidators.validatePhoneNumber(
+                          v.trim(),
+                          lang: context.langCodeRead,
+                        );
                       },
                     ),
                     const SizedBox(height: 12),
@@ -152,9 +162,9 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
                       controller: _notesController,
                       enabled: canEdit,
                       maxLines: 3,
-                      decoration: const InputDecoration(
-                        labelText: 'Notas del encargado',
-                        prefixIcon: Icon(Icons.notes_outlined),
+                      decoration: InputDecoration(
+                        labelText: context.tr('manager_notes_label'),
+                        prefixIcon: const Icon(Icons.notes_outlined),
                       ),
                     ),
                   ],
@@ -175,7 +185,7 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.save_outlined, size: 20),
-              label: const Text('Guardar cambios'),
+              label: Text(context.tr('save_changes')),
             ),
           ],
         ),

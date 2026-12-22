@@ -7,6 +7,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -72,16 +73,94 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
 
     if (restaurant == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Operaciones')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.tr('operations'))),
+        body: EmptyState(
           icon: Icons.storefront_outlined,
-          title: 'Selecciona un establecimiento',
+          title: context.tr('select_restaurant_title'),
         ),
       );
     }
 
     final canAdjust = appConfig.canAdjustStock(restaurant.id);
     final canManage = appConfig.canManageRestaurant(restaurant.id);
+    final embedded = WebShellScope.isEmbedded(context);
+    const tabSpecs = <(IconData, String)>[
+      (Icons.block_rounded, 'tab_86'),
+      (Icons.fact_check_outlined, 'tab_count'),
+      (Icons.thermostat_outlined, 'tab_haccp'),
+      (Icons.cleaning_services_outlined, 'tab_cleaning'),
+      (Icons.build_outlined, 'tab_equipment'),
+    ];
+
+    final body = Consumer<InventoryManagementProvider>(
+      builder: (context, inv, _) {
+        return TabBarView(
+          controller: _tabController,
+          children: [
+            _buildBoard86Tab(inv, restaurant, canAdjust),
+            _buildStockTakeTab(inv, restaurant, canAdjust),
+            _buildHaccpTab(inv, restaurant, canAdjust),
+            _buildCleaningTab(inv, restaurant, canAdjust, canManage),
+            _buildEquipmentTab(inv, restaurant, canAdjust),
+          ],
+        );
+      },
+    );
+
+    if (embedded) {
+      return Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            WebPageHeader(
+              title: context.tr('operations'),
+              subtitle: context.tr('web_operations_subtitle'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: AnimatedBuilder(
+                    animation: _tabController,
+                    builder: (context, _) {
+                      return Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: webSunken(context),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: webBorder(context)),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < tabSpecs.length; i++)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  right: i == tabSpecs.length - 1 ? 0 : 2,
+                                ),
+                                child: _WebTabPill(
+                                  icon: tabSpecs[i].$1,
+                                  label: context.tr(tabSpecs[i].$2),
+                                  active: _tabController.index == i,
+                                  onTap: () => _tabController.animateTo(i),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: body),
+          ],
+        ),
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -91,38 +170,15 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           isScrollable: true,
           tabAlignment: TabAlignment.start,
           tabs: [
-            Tab(
-                icon: const Icon(Icons.block_rounded, size: 18),
-                text: context.tr('tab_86')),
-            Tab(
-                icon: const Icon(Icons.fact_check_outlined, size: 18),
-                text: context.tr('tab_count')),
-            Tab(
-                icon: const Icon(Icons.thermostat_outlined, size: 18),
-                text: context.tr('tab_haccp')),
-            Tab(
-                icon: const Icon(Icons.cleaning_services_outlined, size: 18),
-                text: context.tr('tab_cleaning')),
-            Tab(
-                icon: const Icon(Icons.build_outlined, size: 18),
-                text: context.tr('tab_equipment')),
+            for (final spec in tabSpecs)
+              Tab(
+                icon: Icon(spec.$1, size: 18),
+                text: context.tr(spec.$2),
+              ),
           ],
         ),
       ),
-      body: Consumer<InventoryManagementProvider>(
-        builder: (context, inv, _) {
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              _buildBoard86Tab(inv, restaurant, canAdjust),
-              _buildStockTakeTab(inv, restaurant, canAdjust),
-              _buildHaccpTab(inv, restaurant, canAdjust),
-              _buildCleaningTab(inv, restaurant, canAdjust, canManage),
-              _buildEquipmentTab(inv, restaurant, canAdjust),
-            ],
-          );
-        },
-      ),
+      body: body,
     );
   }
 
@@ -144,13 +200,13 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         .toList();
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
 
     if (items86.isEmpty && lowItems.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.check_circle_outline_rounded,
-        title: 'Servicio completo · Sin 86',
-        message:
-            'Todos los insumos y platos clave tienen stock disponible en cocina y barra.',
+        title: context.tr('service_ok_title'),
+        message: context.tr('service_ok_msg'),
       );
     }
 
@@ -159,8 +215,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
       children: [
         if (items86.isNotEmpty) ...[
           SectionHeader(
-            title: 'Agotados / 86 (${items86.length})',
-            subtitle: 'No ofrecer en salón hasta reponer.',
+            title: context.tr('out_86_section', {'count': items86.length}),
+            subtitle: context.tr('out_86_subtitle'),
           ),
           ...items86.map((item) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -175,19 +231,23 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                   ),
                   subtitle: Text(
                     [
-                      'Stock: ${item.quantity} ${item.inventoryUnit}',
-                      if (item.station != null) item.station!,
+                      context.tr('stock_prefix',
+                          {'qty': item.quantity, 'unit': item.inventoryUnit}),
+                      if (item.station != null)
+                        HospitalityPresets.stationLabel(item.station!, lang),
                     ].join(' · '),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
-                  trailing: canAdjust && item.isOutOfService86 && item.quantity > 0
+                  trailing: canAdjust &&
+                          item.isOutOfService86 &&
+                          item.quantity > 0
                       ? TextButton(
                           onPressed: () => inv.toggleOutOfService86(
                             item: item,
                             restaurantId: restaurant.id,
                             is86: false,
                           ),
-                          child: const Text('Quitar 86'),
+                          child: Text(context.tr('remove_86_btn')),
                         )
                       : const StatusPill(label: '86', color: AppColors.danger),
                 ),
@@ -196,8 +256,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         ],
         if (lowItems.isNotEmpty) ...[
           SectionHeader(
-            title: 'Últimas unidades (${lowItems.length})',
-            subtitle: 'Avisar a cocina o barra antes de tomar pedidos grandes.',
+            title: context.tr('low_units_section', {'count': lowItems.length}),
+            subtitle: context.tr('low_units_subtitle'),
           ),
           ...lowItems.map((item) => Card(
                 margin: const EdgeInsets.only(bottom: 8),
@@ -211,7 +271,11 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
                   subtitle: Text(
-                    'Quedan ${item.quantity} ${item.inventoryUnit} (mín ${item.minimumStockLevel})',
+                    context.tr('remaining_stock_line', {
+                      'qty': item.quantity,
+                      'unit': item.inventoryUnit,
+                      'min': item.minimumStockLevel,
+                    }),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                   trailing: canAdjust
@@ -221,7 +285,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             restaurantId: restaurant.id,
                             is86: true,
                           ),
-                          child: const Text('Marcar 86'),
+                          child: Text(context.tr('mark_86_btn')),
                         )
                       : null,
                 ),
@@ -262,14 +326,14 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: DropdownButtonFormField<String?>(
             value: _stockTakeLocationId,
-            decoration: const InputDecoration(
-              labelText: 'Filtrar conteo por ubicación',
-              prefixIcon: Icon(Icons.kitchen_outlined),
+            decoration: InputDecoration(
+              labelText: context.tr('filter_count_by_location'),
+              prefixIcon: const Icon(Icons.kitchen_outlined),
             ),
             items: [
-              const DropdownMenuItem<String?>(
+              DropdownMenuItem<String?>(
                 value: null,
-                child: Text('Todo el establecimiento'),
+                child: Text(context.tr('whole_restaurant')),
               ),
               ...locations.map(
                 (l) => DropdownMenuItem<String?>(
@@ -283,9 +347,9 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         ),
         Expanded(
           child: filtered.isEmpty
-              ? const EmptyState(
+              ? EmptyState(
                   icon: Icons.fact_check_outlined,
-                  title: 'Sin productos en esta ubicación',
+                  title: context.tr('no_products_in_location'),
                 )
               : ListView.builder(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -314,8 +378,10 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
-                                    'Sistema: ${item.quantity} ${item.inventoryUnit}'
-                                    '${item.subLocation != null ? ' · ${item.subLocation}' : ''}',
+                                    '${context.tr('system_stock_line', {
+                                          'qty': item.quantity,
+                                          'unit': item.inventoryUnit,
+                                        })}${item.subLocation != null ? ' · ${item.subLocation}' : ''}',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: Theme.of(context)
@@ -326,7 +392,11 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                   ),
                                   if (diff != 0)
                                     Text(
-                                      'Diferencia: ${diff > 0 ? '+' : ''}${diff.toStringAsFixed(1)} ${item.inventoryUnit}',
+                                      context.tr('count_diff_line', {
+                                        'diff':
+                                            '${diff > 0 ? '+' : ''}${diff.toStringAsFixed(1)}',
+                                        'unit': item.inventoryUnit,
+                                      }),
                                       style: TextStyle(
                                         fontSize: 11.5,
                                         fontWeight: FontWeight.w700,
@@ -350,7 +420,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                         decimal: true),
                                 decoration: InputDecoration(
                                   isDense: true,
-                                  labelText: 'Real',
+                                  labelText: context.tr('real_qty_label'),
                                   suffixText: item.inventoryUnit.length <= 3
                                       ? item.inventoryUnit
                                       : null,
@@ -385,7 +455,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             strokeWidth: 2, color: Colors.white),
                       )
                     : const Icon(Icons.check_circle_outline_rounded),
-                label: Text('Guardar conteo (${filtered.length} ítems)'),
+                label: Text(
+                    context.tr('save_count_btn', {'count': filtered.length})),
               ),
             ),
           ),
@@ -400,6 +471,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
   ) async {
     final user =
         Provider.of<AppConfigProvider>(context, listen: false).currentUser;
+    final fallbackUser = context.trRead('unknown');
     final counts = <String, double>{};
     for (final item in items) {
       final parsed =
@@ -412,18 +484,19 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
       final count = await inv.applyStockTake(
         restaurantId: restaurantId,
         countedQuantities: counts,
-        userEmail: user?.email ?? 'Desconocido',
+        userEmail: user?.email ?? fallbackUser,
         userId: user?.uid,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Conteo registrado para $count productos.')),
+            content: Text(context.trRead('count_saved_msg', {'count': count}))),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al guardar conteo: $e')),
+        SnackBar(
+            content: Text(context.trRead('count_save_error', {'error': e}))),
       );
     } finally {
       if (mounted) setState(() => _savingStockTake = false);
@@ -437,35 +510,37 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     Restaurant restaurant,
     bool canAdjust,
   ) {
-    final coldLocations =
-        inv.locations.where((l) => l.isColdStorage).toList();
+    final coldLocations = inv.locations.where((l) => l.isColdStorage).toList();
     final logs = inv.temperatureLogs;
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
       children: [
         Row(
           children: [
-            const Expanded(
+            Expanded(
               child: SectionHeader(
-                title: 'Equipos de frío',
-                subtitle: 'Control bromatológico (HACCP).',
+                title: context.tr('cold_equipment_title'),
+                subtitle: context.tr('cold_equipment_subtitle'),
               ),
             ),
             if (logs.isNotEmpty)
               OutlinedButton.icon(
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
-                label: const Text('PDF HACCP'),
+                label: Text(context.tr('pdf_haccp_btn')),
                 onPressed: () async {
-                  final file = await PdfService.generateTemperatureHaccpPdf(
+                  final l = context.langCodeRead;
+                  final pdfBytes = await PdfService.generateTemperatureHaccpPdf(
                     logs,
-                    'Registro de Temperaturas HACCP',
+                    AppStrings.translate(l, 'pdf_haccp_title'),
                     restaurant.name,
+                    lang: l,
                   );
                   await Printing.sharePdf(
-                    bytes: await file.readAsBytes(),
+                    bytes: pdfBytes,
                     filename: 'temperaturas_haccp.pdf',
                   );
                 },
@@ -473,19 +548,32 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           ],
         ),
         if (coldLocations.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.ac_unit_rounded,
-            title: 'No hay heladeras ni freezers registrados',
-            message:
-                'Crea una ubicación con "Heladera", "Freezer" o "Cámara" en Ajustes → Ubicaciones.',
+            title: context.tr('no_cold_units_title'),
+            message: context.tr('no_cold_units_msg'),
           )
         else
           ...coldLocations.map((loc) {
             final last = loc.lastTempCelsius;
-            final inRange = last == null ? true : loc.isTemperatureInRange(last);
+            final inRange =
+                last == null ? true : loc.isTemperatureInRange(last);
             final accent = last == null
                 ? AppColors.info
                 : (inRange ? AppColors.forestMid : AppColors.danger);
+
+            final safeLine = context.tr('safe_range_line', {
+              'min': loc.minTempCelsius ?? '-',
+              'max': loc.maxTempCelsius ?? '-',
+            });
+            final lastLine = last != null
+                ? context.tr('last_temp_line', {
+                    'temp': last.toStringAsFixed(1),
+                    'date': DateFormat.Md(lang)
+                        .add_Hm()
+                        .format(loc.lastTempAt!.toDate()),
+                  })
+                : context.tr('no_records_yet');
 
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
@@ -499,15 +587,14 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
                 subtitle: Text(
-                  'Rango seguro: ${loc.minTempCelsius ?? '-'}°C a ${loc.maxTempCelsius ?? '-'}°C'
-                  '${last != null ? '\nÚltima: ${last.toStringAsFixed(1)} °C (${DateFormat('dd/MM HH:mm').format(loc.lastTempAt!.toDate())})' : '\nSin registros aún'}',
+                  '$safeLine\n$lastLine',
                   style: TextStyle(fontSize: 12, color: muted),
                 ),
                 isThreeLine: true,
                 trailing: canAdjust
                     ? ElevatedButton(
                         onPressed: () => _showRecordTempDialog(inv, loc),
-                        child: const Text('Medir'),
+                        child: Text(context.tr('measure_btn')),
                       )
                     : null,
               ),
@@ -515,7 +602,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           }),
         if (logs.isNotEmpty) ...[
           const SizedBox(height: 16),
-          const SectionHeader(title: 'Últimas mediciones'),
+          SectionHeader(title: context.tr('last_measurements')),
           ...logs.take(15).map((log) {
             final accent =
                 log.isInRange ? AppColors.forestMid : AppColors.danger;
@@ -532,7 +619,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: Text(
-                  '${log.recordedBy} · ${DateFormat('dd/MM HH:mm').format(log.timestamp.toDate())}'
+                  '${log.recordedBy} · ${DateFormat.Md(lang).add_Hm().format(log.timestamp.toDate())}'
                   '${log.notes != null ? ' · ${log.notes}' : ''}',
                   style: TextStyle(fontSize: 11.5, color: muted),
                 ),
@@ -561,7 +648,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('Temperatura · ${location.name}'),
+        title: Text(ctx.tr('temperature_modal_title', {'name': location.name})),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -571,26 +658,28 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               keyboardType: const TextInputType.numberWithOptions(
                   decimal: true, signed: true),
               decoration: InputDecoration(
-                labelText: 'Temperatura (°C)',
-                hintText:
-                    'Rango: ${location.minTempCelsius ?? 0} a ${location.maxTempCelsius ?? 4} °C',
+                labelText: ctx.tr('temperature_celsius_label'),
+                hintText: ctx.tr('range_hint', {
+                  'min': location.minTempCelsius ?? 0,
+                  'max': location.maxTempCelsius ?? 4,
+                }),
               ),
             ),
             const SizedBox(height: 10),
             TextField(
               controller: notesController,
               decoration:
-                  const InputDecoration(labelText: 'Observación (opcional)'),
+                  InputDecoration(labelText: ctx.tr('observation_optional')),
             ),
           ],
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
+              child: Text(ctx.tr('cancel'))),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Registrar'),
+            child: Text(ctx.tr('register_btn')),
           ),
         ],
       ),
@@ -604,7 +693,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           temperatureCelsius: temp,
           recordedBy: user?.name?.isNotEmpty == true
               ? user!.name!
-              : (user?.email ?? 'Personal'),
+              : (user?.email ?? context.trRead('staff_fallback')),
           notes: notesController.text,
         );
         if (!mounted) return;
@@ -612,8 +701,12 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           SnackBar(
             content: Text(
               log.isInRange
-                  ? 'Temperatura ${temp.toStringAsFixed(1)} °C registrada (en rango).'
-                  : 'ALERTA: ${temp.toStringAsFixed(1)} °C está FUERA DE RANGO en ${location.name}.',
+                  ? context.trRead(
+                      'temp_in_range_msg', {'temp': temp.toStringAsFixed(1)})
+                  : context.trRead('temp_out_range_msg', {
+                      'temp': temp.toStringAsFixed(1),
+                      'name': location.name,
+                    }),
             ),
           ),
         );
@@ -636,9 +729,10 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         Provider.of<AppConfigProvider>(context, listen: false).currentUser;
     final userName = user?.name?.isNotEmpty == true
         ? user!.name!
-        : (user?.email ?? 'Personal');
+        : (user?.email ?? context.tr('staff_fallback'));
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
@@ -649,16 +743,19 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.auto_awesome_outlined, size: 17),
-                  label: const Text('Cargar sugeridas'),
+                  label: Text(context.tr('load_suggested_tasks')),
                   onPressed: () async {
-                    final added =
-                        await inv.seedDefaultCleaningTasks(restaurant.id);
+                    final added = await inv.seedDefaultCleaningTasks(
+                      restaurant.id,
+                      lang: context.langCodeRead,
+                    );
                     if (!mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(added == 0
-                            ? 'Las tareas sugeridas ya existen.'
-                            : 'Se añadieron $added tareas de limpieza.'),
+                            ? context.trRead('suggested_tasks_exist')
+                            : context.trRead(
+                                'suggested_tasks_added', {'count': added})),
                       ),
                     );
                   },
@@ -668,7 +765,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               Expanded(
                 child: ElevatedButton.icon(
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Nueva tarea'),
+                  label: Text(context.tr('new_task_btn')),
                   onPressed: () => _showAddCleaningDialog(inv, restaurant.id),
                 ),
               ),
@@ -676,11 +773,10 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           ),
         const SizedBox(height: 12),
         if (tasks.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: Icons.cleaning_services_outlined,
-            title: 'Sin checklist de limpieza',
-            message:
-                'Carga las tareas sugeridas de cocina/bacha o crea las de tu establecimiento.',
+            title: context.tr('no_cleaning_tasks_title'),
+            message: context.tr('no_cleaning_tasks_msg'),
           )
         else
           ...tasks.map((task) {
@@ -713,9 +809,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                 task.title,
                                 style: TextStyle(
                                   fontWeight: FontWeight.w700,
-                                  decoration: done
-                                      ? TextDecoration.lineThrough
-                                      : null,
+                                  decoration:
+                                      done ? TextDecoration.lineThrough : null,
                                 ),
                               ),
                               const SizedBox(height: 3),
@@ -723,12 +818,14 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                 spacing: 6,
                                 children: [
                                   StatusPill(
-                                    label: task.zone,
+                                    label: HospitalityPresets.stationLabel(
+                                        task.zone, lang),
                                     color: AppColors.info,
                                   ),
                                   StatusPill(
                                     label: HospitalityPresets
-                                        .cleaningFrequencyLabel(task.frequency),
+                                        .cleaningFrequencyLabel(
+                                            task.frequency, lang),
                                     color: AppColors.forestMid,
                                   ),
                                 ],
@@ -756,7 +853,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Text(
-                          'Seguridad / Químico: ${task.chemicalNotes}',
+                          context.tr('chemical_notes_line',
+                              {'notes': task.chemicalNotes}),
                           style: const TextStyle(fontSize: 12),
                         ),
                       ),
@@ -764,7 +862,12 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                     if (task.lastCompletedAt != null) ...[
                       const SizedBox(height: 6),
                       Text(
-                        'Último cumplimiento: ${task.lastCompletedBy ?? ''} · ${DateFormat('dd/MM HH:mm').format(task.lastCompletedAt!.toDate())}',
+                        context.tr('last_completed_line', {
+                          'user': task.lastCompletedBy ?? '',
+                          'date': DateFormat.Md(lang)
+                              .add_Hm()
+                              .format(task.lastCompletedAt!.toDate()),
+                        }),
                         style: TextStyle(fontSize: 11, color: muted),
                       ),
                     ],
@@ -790,32 +893,41 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: const Text('Nueva tarea de limpieza'),
+          title: Text(ctx.tr('new_cleaning_task_title')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'Tarea *'),
+                  decoration:
+                      InputDecoration(labelText: ctx.tr('task_required_label')),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: zone,
-                  decoration: const InputDecoration(labelText: 'Sector / Zona'),
+                  decoration: InputDecoration(labelText: ctx.tr('zone_label')),
                   items: HospitalityPresets.stations
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                      .map((s) => DropdownMenuItem(
+                            value: s,
+                            child: Text(HospitalityPresets.stationLabel(
+                                s, ctx.langCode)),
+                          ))
                       .toList(),
                   onChanged: (v) => setLocal(() => zone = v ?? zone),
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   value: freq,
-                  decoration: const InputDecoration(labelText: 'Frecuencia'),
-                  items: const [
-                    DropdownMenuItem(value: 'shift', child: Text('Por turno')),
-                    DropdownMenuItem(value: 'daily', child: Text('Diario')),
-                    DropdownMenuItem(value: 'weekly', child: Text('Semanal')),
+                  decoration:
+                      InputDecoration(labelText: ctx.tr('frequency_label')),
+                  items: [
+                    DropdownMenuItem(
+                        value: 'shift', child: Text(ctx.tr('freq_shift'))),
+                    DropdownMenuItem(
+                        value: 'daily', child: Text(ctx.tr('freq_daily'))),
+                    DropdownMenuItem(
+                        value: 'weekly', child: Text(ctx.tr('freq_weekly'))),
                   ],
                   onChanged: (v) => setLocal(() => freq = v ?? freq),
                 ),
@@ -823,8 +935,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 TextField(
                   controller: chemCtrl,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Químico / Dilución / Seguridad',
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('chemical_safety_field'),
                   ),
                 ),
               ],
@@ -833,14 +945,14 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar')),
+                child: Text(ctx.tr('cancel'))),
             ElevatedButton(
               onPressed: () {
                 if (titleCtrl.text.trim().isNotEmpty) {
                   Navigator.pop(ctx, true);
                 }
               },
-              child: const Text('Crear'),
+              child: Text(ctx.tr('create')),
             ),
           ],
         ),
@@ -878,13 +990,13 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     final locNames = {for (final l in inv.locations) l.id: l.name};
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
 
     if (assets.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: Icons.build_outlined,
-        title: 'Sin utensilios ni equipamiento',
-        message:
-            'Al crear un artículo, elige tipo "Utensilio / Vajilla" o "Equipamiento" para rastrear ollas, placas GN, batidoras y hornos.',
+        title: context.tr('no_equipment_title'),
+        message: context.tr('no_equipment_msg'),
       );
     }
 
@@ -936,7 +1048,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                 item.subLocation!,
                               if (item.station != null &&
                                   item.station!.isNotEmpty)
-                                item.station!,
+                                HospitalityPresets.stationLabel(
+                                    item.station!, lang),
                             ].join(' · '),
                             style: TextStyle(fontSize: 12, color: muted),
                           ),
@@ -944,7 +1057,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                       ),
                     ),
                     StatusPill(
-                      label: HospitalityPresets.equipmentStatusLabel(status),
+                      label:
+                          HospitalityPresets.equipmentStatusLabel(status, lang),
                       color: color,
                     ),
                   ],
@@ -964,7 +1078,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                       Expanded(
                         child: OutlinedButton.icon(
                           icon: const Icon(Icons.swap_horiz_rounded, size: 17),
-                          label: const Text('Prestar / Mover'),
+                          label: Text(context.tr('transfer_move_btn')),
                           onPressed: () =>
                               _showTransferDialog(inv, item, restaurant.id),
                         ),
@@ -980,8 +1094,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                           ),
                           label: Text(
                             status == EquipmentStatus.maintenance
-                                ? 'Marcar OK'
-                                : 'Reportar falla',
+                                ? context.tr('mark_ok_btn')
+                                : context.tr('report_issue_btn'),
                           ),
                           onPressed: () =>
                               _showStatusDialog(inv, item, restaurant.id),
@@ -1008,12 +1122,13 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     final subCtrl = TextEditingController(text: item.subLocation ?? '');
     final user =
         Provider.of<AppConfigProvider>(context, listen: false).currentUser;
+    final fallbackUser = context.trRead('unknown');
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text('Trasladar · ${item.productName}'),
+          title: Text(ctx.tr('transfer_title', {'name': item.productName})),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -1022,7 +1137,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                   value: inv.locations.any((l) => l.id == toLocId)
                       ? toLocId
                       : null,
-                  decoration: const InputDecoration(labelText: 'Nueva ubicación'),
+                  decoration:
+                      InputDecoration(labelText: ctx.tr('new_location_label')),
                   items: inv.locations
                       .map((l) =>
                           DropdownMenuItem(value: l.id, child: Text(l.name)))
@@ -1032,8 +1148,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 const SizedBox(height: 10),
                 TextField(
                   controller: subCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Estante / Mesada / Sector exacto',
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('sub_location_transfer_label'),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -1041,10 +1157,14 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                   value: HospitalityPresets.stations.contains(toStation)
                       ? toStation
                       : null,
-                  decoration:
-                      const InputDecoration(labelText: 'Estación destino'),
+                  decoration: InputDecoration(
+                      labelText: ctx.tr('destination_station_label')),
                   items: HospitalityPresets.stations
-                      .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                      .map((s) => DropdownMenuItem(
+                            value: s,
+                            child: Text(HospitalityPresets.stationLabel(
+                                s, ctx.langCode)),
+                          ))
                       .toList(),
                   onChanged: (v) => setLocal(() => toStation = v),
                 ),
@@ -1054,10 +1174,10 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar')),
+                child: Text(ctx.tr('cancel'))),
             ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Confirmar traslado')),
+                child: Text(ctx.tr('confirm_transfer_btn'))),
           ],
         ),
       ),
@@ -1076,12 +1196,12 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         toSubLocation: subCtrl.text.trim(),
         toStation: toStation,
         newStatus: EquipmentStatus.inUse,
-        userEmail: user?.email ?? 'Desconocido',
+        userEmail: user?.email ?? fallbackUser,
         userId: user?.uid,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Traslado registrado en el historial.')),
+          SnackBar(content: Text(context.trRead('transfer_recorded_msg'))),
         );
       }
     }
@@ -1101,23 +1221,26 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     final notesCtrl = TextEditingController();
     final user =
         Provider.of<AppConfigProvider>(context, listen: false).currentUser;
+    final fallbackUser = context.trRead('unknown');
 
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text('Estado · ${item.productName}'),
+          title: Text(
+              ctx.tr('equipment_status_title', {'name': item.productName})),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<EquipmentStatus>(
                 value: nextStatus,
-                decoration: const InputDecoration(labelText: 'Nuevo estado'),
+                decoration:
+                    InputDecoration(labelText: ctx.tr('new_status_label')),
                 items: EquipmentStatus.values
                     .map((s) => DropdownMenuItem(
                           value: s,
-                          child: Text(
-                              HospitalityPresets.equipmentStatusLabel(s)),
+                          child: Text(HospitalityPresets.equipmentStatusLabel(
+                              s, ctx.langCode)),
                         ))
                     .toList(),
                 onChanged: (v) => setLocal(() => nextStatus = v ?? nextStatus),
@@ -1126,8 +1249,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               TextField(
                 controller: notesCtrl,
                 maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Detalle técnico / falla',
+                decoration: InputDecoration(
+                  labelText: ctx.tr('technical_issue_label'),
                 ),
               ),
             ],
@@ -1135,10 +1258,10 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar')),
+                child: Text(ctx.tr('cancel'))),
             ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Guardar')),
+                child: Text(ctx.tr('save'))),
           ],
         ),
       ),
@@ -1149,11 +1272,90 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         item: item,
         restaurantId: restaurantId,
         status: nextStatus,
-        userEmail: user?.email ?? 'Desconocido',
+        userEmail: user?.email ?? fallbackUser,
         userId: user?.uid,
         issueNotes: notesCtrl.text,
       );
     }
     notesCtrl.dispose();
+  }
+}
+
+class _WebTabPill extends StatefulWidget {
+  final IconData icon;
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _WebTabPill({
+    required this.icon,
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  State<_WebTabPill> createState() => _WebTabPillState();
+}
+
+class _WebTabPillState extends State<_WebTabPill> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final primary = theme.colorScheme.primary;
+    final active = widget.active;
+    final surface = theme.cardTheme.color ?? theme.colorScheme.surface;
+    final inactiveColor = theme.colorScheme.onSurface.withValues(alpha: 0.62);
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          curve: Curves.easeOut,
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: active
+                ? surface
+                : _hover
+                    ? theme.colorScheme.onSurface
+                        .withValues(alpha: isDark ? 0.07 : 0.045)
+                    : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: active ? webBorder(context) : Colors.transparent,
+            ),
+            boxShadow: active ? webRestShadow(context) : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                widget.icon,
+                size: 16,
+                color: active ? primary : inactiveColor,
+              ),
+              const SizedBox(width: 7),
+              Text(
+                widget.label,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+                  color: active ? primary : inactiveColor,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

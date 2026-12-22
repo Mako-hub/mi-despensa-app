@@ -23,8 +23,7 @@ class FirebaseAuthService implements AuthService {
     }
 
     if (userDoc.exists) {
-      return AppUser.fromMap(
-          userDoc.data() as Map<String, dynamic>, user.uid);
+      return AppUser.fromMap(userDoc.data() as Map<String, dynamic>, user.uid);
     }
 
     // Si existe la cuenta en Auth pero su perfil en Firestore fue borrado o

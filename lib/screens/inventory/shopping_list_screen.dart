@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
-import 'package:printing/printing.dart';
 
 class ShoppingListScreen extends StatefulWidget {
   const ShoppingListScreen({super.key});
@@ -47,15 +48,19 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     String groupTitle,
     List<InventoryItem> items,
   ) async {
+    final lang = context.langCodeRead;
     final restaurantName =
         Provider.of<AppConfigProvider>(context, listen: false)
                 .selectedRestaurant
                 ?.name ??
-            'Mi Despensa';
+            AppStrings.translate(lang, 'app_name');
     final buffer = StringBuffer()
-      ..writeln('Pedido de compra · $restaurantName')
-      ..writeln('Proveedor: $groupTitle')
-      ..writeln('Fecha: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}')
+      ..writeln(AppStrings.translate(
+          lang, 'purchase_order_share_header', {'restaurant': restaurantName}))
+      ..writeln(
+          AppStrings.translate(lang, 'supplier_line', {'name': groupTitle}))
+      ..writeln(AppStrings.translate(lang, 'date_line',
+          {'date': DateFormat.yMd(lang).format(DateTime.now())}))
       ..writeln('---');
     for (final item in items) {
       final qty = item.quantityToBuy ?? 0;
@@ -64,15 +69,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     await SharePlus.instance.share(ShareParams(text: buffer.toString()));
   }
 
-  /// Recepción individual con entrega parcial, precio de compra y vencimiento.
   Future<void> _receiveSingleItem(InventoryItem item) async {
     final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
     final resId = appConfig.selectedRestaurant?.id;
     if (resId == null || !appConfig.canAdjustStock(resId)) return;
 
     final qtyCtrl = TextEditingController(
-      text: ((item.quantityToBuy ?? 0) > 0 ? item.quantityToBuy! : 1)
-          .toString(),
+      text:
+          ((item.quantityToBuy ?? 0) > 0 ? item.quantityToBuy! : 1).toString(),
     );
     final priceCtrl = TextEditingController(
       text: item.lastPurchasePrice?.toString() ?? '',
@@ -84,7 +88,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocal) => AlertDialog(
-          title: Text('Recibir · ${item.productName}'),
+          title: Text(ctx.tr('receive_item_title', {'name': item.productName})),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -94,7 +98,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      'Conversión: 1 bulto = ${item.conversionFactorToProductUnit} ${item.inventoryUnit}',
+                      ctx.tr('conversion_hint', {
+                        'factor': item.conversionFactorToProductUnit,
+                        'unit': item.inventoryUnit,
+                      }),
                       style: const TextStyle(
                           fontSize: 12, fontWeight: FontWeight.w600),
                     ),
@@ -104,7 +111,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(
-                    labelText: 'Cantidad recibida (${item.inventoryUnit})',
+                    labelText: ctx
+                        .tr('received_qty_label', {'unit': item.inventoryUnit}),
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -112,24 +120,23 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   controller: priceCtrl,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'Precio unitario de compra (opcional)',
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('unit_purchase_price_optional'),
                   ),
                 ),
                 const SizedBox(height: 8),
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Nuevo vencimiento (opcional)',
-                      style: TextStyle(fontSize: 13.5)),
+                  title: Text(ctx.tr('new_expiry_optional'),
+                      style: const TextStyle(fontSize: 13.5)),
                   subtitle: Text(newExpiry == null
-                      ? 'Mantener actual'
-                      : DateFormat('dd/MM/yyyy').format(newExpiry!)),
+                      ? ctx.tr('keep_current')
+                      : DateFormat.yMd(ctx.langCode).format(newExpiry!)),
                   trailing: const Icon(Icons.calendar_today, size: 19),
                   onTap: () async {
                     final d = await showDatePicker(
                       context: ctx,
-                      initialDate:
-                          DateTime.now().add(const Duration(days: 30)),
+                      initialDate: DateTime.now().add(const Duration(days: 30)),
                       firstDate: DateTime.now(),
                       lastDate: DateTime(2100),
                     );
@@ -138,8 +145,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 ),
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Quitar de la lista (entrega completa)',
-                      style: TextStyle(fontSize: 13)),
+                  title: Text(ctx.tr('remove_from_list_full'),
+                      style: const TextStyle(fontSize: 13)),
                   value: clearList,
                   onChanged: (v) => setLocal(() => clearList = v ?? true),
                 ),
@@ -149,10 +156,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('Cancelar')),
+                child: Text(ctx.tr('cancel'))),
             ElevatedButton(
                 onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('Ingresar stock')),
+                child: Text(ctx.tr('stock_in_btn'))),
           ],
         ),
       ),
@@ -172,12 +179,15 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           unitPurchasePrice: price,
           newExpiryDate: newExpiry,
           clearFromShoppingList: clearList,
-          userEmail: user?.email ?? 'Desconocido',
+          userEmail: user?.email ?? context.trRead('unknown'),
           userId: user?.uid,
         );
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Ingreso registrado para ${item.productName}.')),
+            SnackBar(
+              content: Text(context
+                  .trRead('stock_in_recorded', {'name': item.productName})),
+            ),
           );
         }
       }
@@ -190,16 +200,17 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('¿Registrar toda la compra?'),
+        title: Text(ctx.tr('confirm_full_purchase_title')),
         content: Text(
-            'Se sumarán las cantidades al stock de ${items.length} productos (aplicando factores de conversión si existen) y se limpiará la lista.'),
+          ctx.tr('confirm_full_purchase_msg', {'count': items.length}),
+        ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
+              child: Text(ctx.tr('cancel'))),
           ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Confirmar')),
+              child: Text(ctx.tr('confirm'))),
         ],
       ),
     );
@@ -214,7 +225,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
       final restaurantId = appConfig.selectedRestaurant?.id;
       final user = appConfig.currentUser;
-      final userEmail = user?.email ?? 'Desconocido';
+      final userEmail = user?.email ?? context.trRead('unknown');
 
       if (restaurantId == null || !appConfig.canAdjustStock(restaurantId)) {
         return;
@@ -235,14 +246,19 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('¡Compra registrada y stock actualizado!')));
-        Navigator.pop(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.trRead('purchase_registered_ok'))),
+        );
+        if (Navigator.of(context).canPop()) {
+          Navigator.pop(context);
+        }
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text(context.trRead('error_with_detail', {'error': e}))),
+        );
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -252,17 +268,22 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
   Future<void> _generatePdf(List<InventoryItem> items) async {
     setState(() => _isProcessing = true);
     try {
+      final lang = context.langCodeRead;
       final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-      final restaurantName =
-          appConfig.selectedRestaurant?.name ?? 'Mi Despensa';
-      final pdfFile = await PdfService.generatePurchaseOrderPdf(
-          items, 'Orden de Compra', restaurantName);
-      await Printing.sharePdf(
-          bytes: await pdfFile.readAsBytes(), filename: 'orden_compra.pdf');
+      final restaurantName = appConfig.selectedRestaurant?.name ??
+          AppStrings.translate(lang, 'app_name');
+      final pdfBytes = await PdfService.generatePurchaseOrderPdf(
+        items,
+        AppStrings.translate(lang, 'purchase_order_pdf_title'),
+        restaurantName,
+        lang: lang,
+      );
+      await Printing.sharePdf(bytes: pdfBytes, filename: 'orden_compra.pdf');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error al generar PDF: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.trRead('pdf_error', {'error': e}))),
+        );
       }
     } finally {
       if (mounted) setState(() => _isProcessing = false);
@@ -280,64 +301,130 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           for (final s in inventoryProvider.suppliers) s.id: s.name
         };
 
+        final embedded = WebShellScope.isEmbedded(context);
+
+        final hasActions = shoppingListItems.isNotEmpty;
+        void toggleGroup() =>
+            setState(() => _groupBySupplier = !_groupBySupplier);
+        VoidCallback? shareAction = _isProcessing
+            ? null
+            : () =>
+                _shareAsTextOrder(context.trRead('general'), shoppingListItems);
+        VoidCallback? pdfAction =
+            _isProcessing ? null : () => _generatePdf(shoppingListItems);
+        final groupIcon = _groupBySupplier
+            ? Icons.view_list_rounded
+            : Icons.local_shipping_outlined;
+        final groupTooltip = _groupBySupplier
+            ? context.tr('view_simple_list')
+            : context.tr('group_by_supplier');
+
+        Widget bodyContent;
+        if (_isProcessing) {
+          bodyContent = const Center(child: CircularProgressIndicator());
+        } else if (shoppingListItems.isEmpty) {
+          bodyContent = embedded
+              ? Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 560),
+                      child: WebEmptyPanel(
+                        icon: Icons.shopping_basket_outlined,
+                        title: context.tr('shopping_empty_title'),
+                        message: context.tr('shopping_empty_msg'),
+                        minHeight: 220,
+                      ),
+                    ),
+                  ),
+                )
+              : EmptyState(
+                  icon: Icons.shopping_basket_outlined,
+                  title: context.tr('shopping_empty_title'),
+                  message: context.tr('shopping_empty_msg'),
+                );
+        } else {
+          bodyContent = Column(
+            children: [
+              Expanded(
+                child: _groupBySupplier && supplierNames.isNotEmpty
+                    ? _buildGroupedList(shoppingListItems, supplierNames)
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(top: 10),
+                        itemCount: shoppingListItems.length,
+                        itemBuilder: (context, index) =>
+                            _buildShoppingItem(shoppingListItems[index]),
+                      ),
+              ),
+              _buildBottomBar(shoppingListItems),
+            ],
+          );
+        }
+
+        if (embedded) {
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Column(
+              children: [
+                WebPageHeader(
+                  title: context.tr('shopping_list'),
+                  subtitle: context.tr('web_purchases_subtitle'),
+                  actions: [
+                    if (hasActions) ...[
+                      WebIconButton(
+                        icon: groupIcon,
+                        tooltip: groupTooltip,
+                        active: _groupBySupplier,
+                        onPressed: toggleGroup,
+                      ),
+                      WebIconButton(
+                        icon: Icons.share_outlined,
+                        tooltip: context.tr('send_whatsapp_text'),
+                        onPressed: shareAction,
+                      ),
+                      WebIconButton(
+                        icon: Icons.picture_as_pdf_outlined,
+                        tooltip: context.tr('generate_po_pdf'),
+                        onPressed: pdfAction,
+                      ),
+                    ],
+                  ],
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: bodyContent,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Lista de compras'),
+            title: Text(context.tr('shopping_list')),
             actions: [
-              if (shoppingListItems.isNotEmpty) ...[
+              if (hasActions) ...[
                 IconButton(
-                  icon: Icon(_groupBySupplier
-                      ? Icons.view_list_rounded
-                      : Icons.local_shipping_outlined),
-                  tooltip: _groupBySupplier
-                      ? 'Ver lista simple'
-                      : 'Agrupar por proveedor',
-                  onPressed: () =>
-                      setState(() => _groupBySupplier = !_groupBySupplier),
+                  icon: Icon(groupIcon),
+                  tooltip: groupTooltip,
+                  onPressed: toggleGroup,
                 ),
                 IconButton(
                   icon: const Icon(Icons.share_outlined),
-                  tooltip: 'Enviar pedido por WhatsApp / texto',
-                  onPressed: _isProcessing
-                      ? null
-                      : () => _shareAsTextOrder('General', shoppingListItems),
+                  tooltip: context.tr('send_whatsapp_text'),
+                  onPressed: shareAction,
                 ),
                 IconButton(
                   icon: const Icon(Icons.picture_as_pdf_outlined),
-                  tooltip: 'Generar orden de compra PDF',
-                  onPressed: _isProcessing
-                      ? null
-                      : () => _generatePdf(shoppingListItems),
+                  tooltip: context.tr('generate_po_pdf'),
+                  onPressed: pdfAction,
                 ),
               ],
             ],
           ),
-          body: _isProcessing
-              ? const Center(child: CircularProgressIndicator())
-              : shoppingListItems.isEmpty
-                  ? const EmptyState(
-                      icon: Icons.shopping_basket_outlined,
-                      title: 'Tu lista de compras está vacía',
-                      message:
-                          'Marca productos con el botón "Pedir" en el inventario para verlos aquí.',
-                    )
-                  : Column(
-                      children: [
-                        Expanded(
-                          child: _groupBySupplier && supplierNames.isNotEmpty
-                              ? _buildGroupedList(
-                                  shoppingListItems, supplierNames)
-                              : ListView.builder(
-                                  padding: const EdgeInsets.only(top: 10),
-                                  itemCount: shoppingListItems.length,
-                                  itemBuilder: (context, index) =>
-                                      _buildShoppingItem(
-                                          shoppingListItems[index]),
-                                ),
-                        ),
-                        _buildBottomBar(shoppingListItems),
-                      ],
-                    ),
+          body: bodyContent,
         );
       },
     );
@@ -348,8 +435,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     Map<String, String> supplierNames,
   ) {
     final grouped = <String, List<InventoryItem>>{};
+    final fallback = context.tr('unassigned_supplier');
     for (final item in items) {
-      final key = supplierNames[item.supplierId] ?? 'Sin proveedor asignado';
+      final key = supplierNames[item.supplierId] ?? fallback;
       grouped.putIfAbsent(key, () => []).add(item);
     }
 
@@ -374,9 +462,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.send_rounded, size: 15),
-                    label: const Text('Enviar'),
-                    onPressed: () =>
-                        _shareAsTextOrder(entry.key, entry.value),
+                    label: Text(context.tr('send')),
+                    onPressed: () => _shareAsTextOrder(entry.key, entry.value),
                   ),
                 ],
               ),
@@ -430,7 +517,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                       Row(
                         children: [
                           Text(
-                            'Stock: ${item.quantity} ${item.inventoryUnit}',
+                            context.tr('stock_prefix', {
+                              'qty': item.quantity,
+                              'unit': item.inventoryUnit,
+                            }),
                             style: TextStyle(
                               fontSize: 12,
                               color: isLow ? AppColors.amber : muted,
@@ -440,8 +530,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                           ),
                           if (isLow) ...[
                             const SizedBox(width: 8),
-                            const StatusPill(
-                              label: 'Bajo',
+                            StatusPill(
+                              label: context.tr('low_pill'),
                               color: AppColors.amber,
                             ),
                           ],
@@ -468,7 +558,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 if (canAdjust)
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 19),
-                    tooltip: 'Quitar de la lista',
+                    tooltip: context.tr('remove_from_list_tooltip'),
                     color: muted,
                     onPressed: () => _toggleShoppingList(item, false),
                   ),
@@ -482,7 +572,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    'Cantidad a comprar',
+                    context.tr('quantity_to_buy_label'),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ),
@@ -527,8 +617,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                           ),
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true),
-                          onFieldSubmitted: (v) => _updateQuantityToBuy(
-                              item,
+                          onFieldSubmitted: (v) => _updateQuantityToBuy(item,
                               FormValidators.parseLocalizedDouble(v) ?? 0),
                         ),
                       ),
@@ -588,7 +677,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
             Row(
               children: [
                 Text(
-                  '${items.length} ${items.length == 1 ? 'producto' : 'productos'}',
+                  context.trPlural('assigned_products_count', items.length),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -597,8 +686,8 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 const Spacer(),
                 Text(
                   canAdjust
-                      ? 'Se sumará al stock actual'
-                      : 'Modo solo lectura',
+                      ? context.tr('will_add_to_stock')
+                      : context.tr('read_only_mode'),
                   style: TextStyle(fontSize: 11, color: muted),
                 ),
               ],
@@ -613,8 +702,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                       ? Icons.check_circle_outline_rounded
                       : Icons.lock_outline_rounded,
                   size: 20),
-              label:
-                  Text(canAdjust ? 'Registrar compra completa' : 'Solo lectura'),
+              label: Text(canAdjust
+                  ? context.tr('register_full_purchase_btn')
+                  : context.tr('read_only_short')),
               onPressed: (_isProcessing || !canAdjust)
                   ? null
                   : () => _executePurchase(items),

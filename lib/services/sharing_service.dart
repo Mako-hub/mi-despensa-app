@@ -1,12 +1,13 @@
-import 'dart:io';
-import 'package:share_plus/share_plus.dart';
-import 'package:printing/printing.dart';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:csv/csv.dart';
-import 'package:mi_despensa_app/models/data_models.dart';
-import 'package:mi_despensa_app/services/pdf_service.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
+import 'package:printing/printing.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/services/pdf_service.dart';
 
 enum ReportType {
   inventory,
@@ -47,10 +48,14 @@ abstract class SharingService {
 class SharingServiceImpl implements SharingService {
   SharingServiceImpl();
 
-  Future<File> _buildPdfFile({
+  String _t(String lang, String key, [Map<String, Object?>? params]) =>
+      AppStrings.translate(lang, key, params);
+
+  Future<Uint8List> _buildPdfBytes({
     required ReportType reportType,
     required String title,
     required String restaurantName,
+    required String lang,
     List<InventoryItem>? inventoryItems,
     Map<String, dynamic>? valuationData,
     Map<String, dynamic>? movementData,
@@ -65,16 +70,17 @@ class SharingServiceImpl implements SharingService {
           valuationData,
           title,
           restaurantName,
+          lang: lang,
         );
       case ReportType.lowStock:
         if (inventoryItems == null) {
-          throw ArgumentError(
-              'inventoryItems is required for lowStock report');
+          throw ArgumentError('inventoryItems is required for lowStock report');
         }
         return PdfService.generateLowStockPdf(
           inventoryItems,
           title,
           restaurantName,
+          lang: lang,
         );
       case ReportType.expiry:
         if (inventoryItems == null) {
@@ -84,6 +90,7 @@ class SharingServiceImpl implements SharingService {
           inventoryItems,
           title,
           restaurantName,
+          lang: lang,
         );
       case ReportType.movements:
         if (movementData == null) {
@@ -93,6 +100,7 @@ class SharingServiceImpl implements SharingService {
           movementData,
           title,
           restaurantName,
+          lang: lang,
         );
       case ReportType.inventory:
         if (inventoryItems == null) {
@@ -103,6 +111,7 @@ class SharingServiceImpl implements SharingService {
           inventoryItems,
           title,
           restaurantName,
+          lang: lang,
         );
     }
   }
@@ -117,17 +126,29 @@ class SharingServiceImpl implements SharingService {
     Map<String, dynamic>? movementData,
   }) async {
     try {
-      final pdfFile = await _buildPdfFile(
+      final lang = AppStrings.currentLocaleCode;
+      final pdfBytes = await _buildPdfBytes(
         reportType: reportType,
         title: title,
         restaurantName: restaurantName,
+        lang: lang,
         inventoryItems: inventoryItems,
         valuationData: valuationData,
         movementData: movementData,
       );
 
       await SharePlus.instance.share(
-        ShareParams(files: [XFile(pdfFile.path)], text: title),
+        ShareParams(
+          files: [
+            XFile.fromData(
+              pdfBytes,
+              mimeType: 'application/pdf',
+              name: '${_getFileName(title)}.pdf',
+            ),
+          ],
+          text: title,
+          downloadFallbackEnabled: true,
+        ),
       );
     } catch (e) {
       throw Exception('Error sharing PDF: $e');
@@ -143,15 +164,27 @@ class SharingServiceImpl implements SharingService {
     Map<String, dynamic>? movementData,
   }) async {
     try {
-      final csvFile = await _generateCsv(
+      final lang = AppStrings.currentLocaleCode;
+      final csvBytes = await _generateCsv(
         reportType: reportType,
         title: title,
+        lang: lang,
         inventoryItems: inventoryItems,
         valuationData: valuationData,
         movementData: movementData,
       );
       await SharePlus.instance.share(
-        ShareParams(files: [XFile(csvFile.path)], text: title),
+        ShareParams(
+          files: [
+            XFile.fromData(
+              csvBytes,
+              mimeType: 'text/csv',
+              name: '${_getFileName(title)}.csv',
+            ),
+          ],
+          text: title,
+          downloadFallbackEnabled: true,
+        ),
       );
     } catch (e) {
       throw Exception('Error sharing CSV: $e');
@@ -168,18 +201,19 @@ class SharingServiceImpl implements SharingService {
     Map<String, dynamic>? movementData,
   }) async {
     try {
-      final pdfFile = await _buildPdfFile(
+      final lang = AppStrings.currentLocaleCode;
+      final pdfBytes = await _buildPdfBytes(
         reportType: reportType,
         title: title,
         restaurantName: restaurantName,
+        lang: lang,
         inventoryItems: inventoryItems,
         valuationData: valuationData,
         movementData: movementData,
       );
 
-      final bytes = await pdfFile.readAsBytes();
       await Printing.layoutPdf(
-        onLayout: (PdfPageFormat format) async => bytes,
+        onLayout: (PdfPageFormat format) async => pdfBytes,
         name: title,
       );
     } catch (e) {
@@ -187,9 +221,10 @@ class SharingServiceImpl implements SharingService {
     }
   }
 
-  Future<File> _generateCsv({
+  Future<Uint8List> _generateCsv({
     required ReportType reportType,
     required String title,
+    required String lang,
     List<InventoryItem>? inventoryItems,
     Map<String, dynamic>? valuationData,
     Map<String, dynamic>? movementData,
@@ -202,11 +237,11 @@ class SharingServiceImpl implements SharingService {
           throw ArgumentError('Valuation data missing');
         }
         rows.add([
-          'Producto',
-          'Cantidad',
-          'Unidad',
-          'Costo Unitario',
-          'Valor Total'
+          _t(lang, 'pdf_col_product'),
+          _t(lang, 'pdf_col_qty'),
+          _t(lang, 'pdf_col_unit'),
+          _t(lang, 'pdf_col_unit_cost'),
+          _t(lang, 'pdf_col_total_value'),
         ]);
         final items = valuationData['items'] as List<InventoryItem>? ?? [];
         for (final item in items) {
@@ -228,12 +263,12 @@ class SharingServiceImpl implements SharingService {
           throw ArgumentError('Inventory items missing');
         }
         rows.add([
-          'Producto',
-          'Cantidad Actual',
-          'Stock Mínimo',
-          'Déficit',
-          'Unidad',
-          'Necesita Compra'
+          _t(lang, 'pdf_col_product'),
+          _t(lang, 'pdf_col_current_qty'),
+          _t(lang, 'pdf_col_min_stock'),
+          _t(lang, 'pdf_col_deficit'),
+          _t(lang, 'pdf_col_unit'),
+          _t(lang, 'pdf_col_needs_buy'),
         ]);
         for (final item in inventoryItems) {
           final deficit = item.minimumStockLevel - item.quantity;
@@ -243,7 +278,7 @@ class SharingServiceImpl implements SharingService {
             item.minimumStockLevel,
             deficit > 0 ? deficit : 0,
             item.inventoryUnit,
-            deficit > 0 ? 'Sí' : 'No',
+            deficit > 0 ? _t(lang, 'yes') : _t(lang, 'no'),
           ]);
         }
         break;
@@ -253,11 +288,11 @@ class SharingServiceImpl implements SharingService {
           throw ArgumentError('Inventory items missing');
         }
         rows.add([
-          'Producto',
-          'Cantidad',
-          'Unidad',
-          'Fecha de Vencimiento',
-          'Días Restantes'
+          _t(lang, 'pdf_col_product'),
+          _t(lang, 'pdf_col_qty'),
+          _t(lang, 'pdf_col_unit'),
+          _t(lang, 'pdf_col_expiry_date'),
+          _t(lang, 'pdf_col_days_left'),
         ]);
         final now = DateTime.now();
         final today = DateTime(now.year, now.month, now.day);
@@ -267,8 +302,12 @@ class SharingServiceImpl implements SharingService {
             item.productName,
             item.quantity,
             item.inventoryUnit,
-            exp != null ? DateFormat('yyyy-MM-dd').format(exp) : 'N/A',
-            exp != null ? exp.difference(today).inDays : 'N/A',
+            exp != null
+                ? DateFormat.yMd(lang).format(exp)
+                : _t(lang, 'pdf_not_available'),
+            exp != null
+                ? exp.difference(today).inDays
+                : _t(lang, 'pdf_not_available'),
           ]);
         }
         break;
@@ -277,21 +316,26 @@ class SharingServiceImpl implements SharingService {
         if (movementData == null) {
           throw ArgumentError('Movement data missing');
         }
-        rows.add(['Fecha', 'Producto', 'Evento', 'Usuario', 'Detalle']);
+        rows.add([
+          _t(lang, 'pdf_col_date'),
+          _t(lang, 'pdf_col_product'),
+          _t(lang, 'pdf_col_event'),
+          _t(lang, 'pdf_col_user'),
+          _t(lang, 'pdf_col_detail'),
+        ]);
         final grouped = Map<String, List<Map<String, dynamic>>>.from(
             movementData['movementData'] ?? {});
         grouped.forEach((productName, events) {
           for (final m in events) {
             final ts = m['timestamp'];
             final dateStr = ts != null
-                ? DateFormat('yyyy-MM-dd HH:mm')
-                    .format((ts as dynamic).toDate())
+                ? DateFormat.yMd(lang).add_Hm().format((ts as dynamic).toDate())
                 : '';
             rows.add([
               dateStr,
               productName,
               m['eventType'] ?? '',
-              m['user'] ?? 'Sistema',
+              m['user'] ?? _t(lang, 'pdf_system_user'),
               (m['details'] ?? {}).toString(),
             ]);
           }
@@ -303,12 +347,12 @@ class SharingServiceImpl implements SharingService {
           throw ArgumentError('Inventory items missing');
         }
         rows.add([
-          'Producto',
-          'Cantidad',
-          'Unidad',
-          'Stock Mínimo',
-          'Stock Máximo',
-          'Última Actualización'
+          _t(lang, 'pdf_col_product'),
+          _t(lang, 'pdf_col_qty'),
+          _t(lang, 'pdf_col_unit'),
+          _t(lang, 'pdf_col_min_stock'),
+          _t(lang, 'pdf_col_max_stock'),
+          _t(lang, 'pdf_col_last_update'),
         ]);
         for (final item in inventoryItems) {
           rows.add([
@@ -316,20 +360,15 @@ class SharingServiceImpl implements SharingService {
             item.quantity,
             item.inventoryUnit,
             item.minimumStockLevel,
-            item.maximumStockLevel ?? 'N/A',
-            DateFormat('yyyy-MM-dd').format(item.lastUpdated.toDate()),
+            item.maximumStockLevel ?? _t(lang, 'pdf_not_available'),
+            DateFormat.yMd(lang).format(item.lastUpdated.toDate()),
           ]);
         }
         break;
     }
 
     final String csv = const ListToCsvConverter().convert(rows);
-    final String dir = (await getApplicationDocumentsDirectory()).path;
-    final String path = '$dir/${_getFileName(title)}.csv';
-    final File file = File(path);
-    await file.writeAsString(csv);
-
-    return file;
+    return Uint8List.fromList(utf8.encode(csv));
   }
 
   String _getFileName(String title) {

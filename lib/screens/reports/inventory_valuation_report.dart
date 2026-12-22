@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
-import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
@@ -43,7 +44,10 @@ class _InventoryValuationReportScreenState
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al generar el reporte: $e')),
+        SnackBar(
+          content:
+              Text(context.trRead('report_generation_error', {'error': e})),
+        ),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -53,14 +57,17 @@ class _InventoryValuationReportScreenState
   Future<void> _shareReport() async {
     if (_reportData == null) return;
     final sharingService = Provider.of<SharingService>(context, listen: false);
+    final lang = context.langCodeRead;
     final restaurantName =
         Provider.of<AppConfigProvider>(context, listen: false)
                 .selectedRestaurant
                 ?.name ??
-            'Restaurante';
+            context.trRead('restaurant_fallback');
 
-    final title =
-        'Valoración de Inventario - $restaurantName - ${DateFormat('dd/MM/yyyy').format(DateTime.now())}';
+    final title = AppStrings.translate(lang, 'valuation_report_title', {
+      'name': restaurantName,
+      'date': DateFormat.yMd(lang).format(DateTime.now()),
+    });
 
     await showModalBottomSheet(
       context: context,
@@ -71,16 +78,17 @@ class _InventoryValuationReportScreenState
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(8, 4, 8, 10),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 4, 8, 10),
                 child: Text(
-                  'Compartir reporte',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ctx.tr('share_report'),
+                  style: const TextStyle(
+                      fontSize: 16, fontWeight: FontWeight.w700),
                 ),
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.picture_as_pdf_outlined),
-                title: const Text('Compartir PDF'),
+                title: Text(ctx.tr('share_pdf')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.sharePdf(
@@ -93,7 +101,7 @@ class _InventoryValuationReportScreenState
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.table_chart_outlined),
-                title: const Text('Compartir CSV'),
+                title: Text(ctx.tr('share_csv')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.shareCsv(
@@ -105,7 +113,7 @@ class _InventoryValuationReportScreenState
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.print_outlined),
-                title: const Text('Imprimir'),
+                title: Text(ctx.tr('print')),
                 onTap: () async {
                   Navigator.pop(ctx);
                   await sharingService.printDocument(
@@ -130,16 +138,16 @@ class _InventoryValuationReportScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Valoración'),
+        title: Text(context.tr('valuation')),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh_rounded),
-            tooltip: 'Actualizar',
+            tooltip: context.tr('refresh'),
             onPressed: _isLoading ? null : _generateReport,
           ),
           IconButton(
             icon: const Icon(Icons.share_outlined),
-            tooltip: 'Compartir reporte',
+            tooltip: context.tr('share_report'),
             onPressed: _reportData != null ? _shareReport : null,
           ),
         ],
@@ -147,10 +155,10 @@ class _InventoryValuationReportScreenState
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : _reportData == null
-              ? const EmptyState(
+              ? EmptyState(
                   icon: Icons.assessment_outlined,
-                  title: 'Sin datos de valoración',
-                  message: 'Agrega costos unitarios a tus productos para calcular el valor del inventario.',
+                  title: context.tr('no_valuation_data'),
+                  message: context.tr('no_valuation_msg'),
                 )
               : _buildReportContent(muted),
     );
@@ -160,9 +168,11 @@ class _InventoryValuationReportScreenState
     final totalValue = (_reportData!['totalValue'] as num?)?.toDouble() ?? 0.0;
     final itemCount = (_reportData!['itemCount'] as int?) ?? 0;
     final unvaluedCount = (_reportData!['unvaluedCount'] as int?) ?? 0;
-    final generatedAt = (_reportData!['generatedAt'] as DateTime?) ?? DateTime.now();
+    final generatedAt =
+        (_reportData!['generatedAt'] as DateTime?) ?? DateTime.now();
     final items = _reportData!['items'] as List<InventoryItem>;
     final theme = Theme.of(context);
+    final lang = context.langCode;
     final average = itemCount > 0 ? totalValue / itemCount : 0.0;
 
     return RefreshIndicator(
@@ -191,12 +201,16 @@ class _InventoryValuationReportScreenState
                     Icon(
                       Icons.account_balance_wallet_outlined,
                       size: 18,
-                      color: theme.colorScheme.onPrimary.withValues(alpha: 0.85),
+                      color:
+                          theme.colorScheme.onPrimary.withValues(alpha: 0.85),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'Valor actual del inventario · ${DateFormat('dd/MM/yyyy HH:mm').format(generatedAt)}',
+                        context.tr('current_inventory_value_at', {
+                          'date':
+                              DateFormat.yMd(lang).add_Hm().format(generatedAt),
+                        }),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -222,7 +236,7 @@ class _InventoryValuationReportScreenState
                   children: [
                     Expanded(
                       child: _buildSummaryStat(
-                        label: 'Productos valorados',
+                        label: context.tr('valued_products'),
                         value: itemCount.toString(),
                         onPrimary: theme.colorScheme.onPrimary,
                       ),
@@ -235,7 +249,7 @@ class _InventoryValuationReportScreenState
                     ),
                     Expanded(
                       child: _buildSummaryStat(
-                        label: 'Promedio por producto',
+                        label: context.tr('avg_per_product'),
                         value: '\$${average.toStringAsFixed(2)}',
                         onPrimary: theme.colorScheme.onPrimary,
                       ),
@@ -263,7 +277,7 @@ class _InventoryValuationReportScreenState
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      '$unvaluedCount ${unvaluedCount == 1 ? 'producto no tiene' : 'productos no tienen'} costo cargado y no se incluyen en el total.',
+                      context.trPlural('unvalued_products_note', unvaluedCount),
                       style: const TextStyle(fontSize: 12, height: 1.35),
                     ),
                   ),
@@ -273,16 +287,14 @@ class _InventoryValuationReportScreenState
           ],
           const SizedBox(height: 8),
           SectionHeader(
-            title: 'Detalle por producto',
-            subtitle:
-                '$itemCount ${itemCount == 1 ? 'producto valorado' : 'productos valorados'} (de mayor a menor valor)',
+            title: context.tr('detail_by_product'),
+            subtitle: context.trPlural('valued_sorted_subtitle', itemCount),
           ),
           if (items.isEmpty)
-            const EmptyState(
+            EmptyState(
               icon: Icons.monetization_on_outlined,
-              title: 'Sin productos con precio',
-              message:
-                  'Edita tus productos y agrega un Costo Promedio o Última Compra para ver su valoración.',
+              title: context.tr('no_priced_products_title'),
+              message: context.tr('no_priced_products_msg'),
             )
           else
             ...items.map((item) {
@@ -318,7 +330,11 @@ class _InventoryValuationReportScreenState
                             ),
                             const SizedBox(height: 3),
                             Text(
-                              '${item.quantity} ${item.inventoryUnit} · \$${unitCost.toStringAsFixed(2)} c/u',
+                              context.tr('item_unit_cost_line', {
+                                'qty': item.quantity,
+                                'unit': item.inventoryUnit,
+                                'cost': unitCost.toStringAsFixed(2),
+                              }),
                               style: TextStyle(fontSize: 12, color: muted),
                             ),
                           ],

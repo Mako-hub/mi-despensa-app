@@ -47,9 +47,8 @@ class AppConfigProvider with ChangeNotifier {
   }
 
   Future<void> setPreferredStation(String? station) async {
-    _preferredStation = (station != null && station.trim().isNotEmpty)
-        ? station.trim()
-        : null;
+    _preferredStation =
+        (station != null && station.trim().isNotEmpty) ? station.trim() : null;
     notifyListeners();
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -414,11 +413,10 @@ class AppConfigProvider with ChangeNotifier {
       }
       final updatedRoles = Map<String, String>.from(restaurant.userRoles);
       // Al unirse por código, ingresa como observador hasta que el dueño asigne rol.
-      updatedRoles[_currentUser!.uid] =
-          (_currentUser!.role == UserRole.admin
-                  ? UserRole.admin
-                  : UserRole.viewer)
-              .toString();
+      updatedRoles[_currentUser!.uid] = (_currentUser!.role == UserRole.admin
+              ? UserRole.admin
+              : UserRole.viewer)
+          .toString();
 
       final updatedRestaurant = restaurant.copyWith(
         assignedUsers: updatedUsers,

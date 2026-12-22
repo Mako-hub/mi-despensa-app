@@ -1,9 +1,10 @@
-import 'dart:io';
-import 'package:path_provider/path_provider.dart';
+import 'dart:typed_data';
+import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
-import 'package:intl/intl.dart';
+import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 
 class QrLabelSpec {
   final String code;
@@ -18,106 +19,128 @@ class QrLabelSpec {
 }
 
 class PdfService {
-  static Future<File> generateInventoryPdf(
+  static String _t(
+    String lang,
+    String key, [
+    Map<String, Object?>? params,
+  ]) =>
+      AppStrings.translate(lang, key, params);
+
+  static String _lang(String? lang) => lang != null
+      ? AppStrings.normalizeCode(lang)
+      : AppStrings.currentLocaleCode;
+
+  static Future<Uint8List> generateInventoryPdf(
     List<InventoryItem> items,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildInventoryTable(items),
+          _buildInventoryTable(l, items),
           pw.SizedBox(height: 20),
-          _buildSummary(items),
+          _buildSummary(l, items),
         ],
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generateInventoryValuationPdf(
+  static Future<Uint8List> generateInventoryValuationPdf(
     Map<String, dynamic> reportData,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
     final List<InventoryItem> items =
         List<InventoryItem>.from(reportData['items'] ?? []);
-    final double totalValue = (reportData['totalValue'] as num?)?.toDouble() ?? 0;
+    final double totalValue =
+        (reportData['totalValue'] as num?)?.toDouble() ?? 0;
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildValuationTable(items),
+          _buildValuationTable(l, items),
           pw.SizedBox(height: 20),
-          _buildValuationSummary(totalValue, items.length),
+          _buildValuationSummary(l, totalValue, items.length),
         ],
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generateLowStockPdf(
+  static Future<Uint8List> generateLowStockPdf(
     List<InventoryItem> items,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildLowStockTable(items),
+          _buildLowStockTable(l, items),
           pw.SizedBox(height: 20),
-          _buildLowStockSummary(items),
+          _buildLowStockSummary(l, items),
         ],
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generateExpiryPdf(
+  static Future<Uint8List> generateExpiryPdf(
     List<InventoryItem> items,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildExpiryTable(items),
+          _buildExpiryTable(l, items),
           pw.SizedBox(height: 20),
-          _buildExpirySummary(items),
+          _buildExpirySummary(l, items),
         ],
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generateMovementPdf(
+  static Future<Uint8List> generateMovementPdf(
     Map<String, dynamic> reportData,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
     final movementData = Map<String, List<Map<String, dynamic>>>.from(
       reportData['movementData'] ?? {},
@@ -128,49 +151,53 @@ class PdfService {
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildMovementTable(movementData),
+          _buildMovementTable(l, movementData),
           pw.SizedBox(height: 20),
           pw.Text(
-            'Total de movimientos registrados: $totalEvents',
+            _t(l, 'pdf_movements_total', {'count': totalEvents}),
             style: pw.TextStyle(fontSize: 13, fontWeight: pw.FontWeight.bold),
           ),
         ],
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generatePurchaseOrderPdf(
+  static Future<Uint8List> generatePurchaseOrderPdf(
     List<InventoryItem> items,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildPurchaseOrderTable(items),
+          _buildPurchaseOrderTable(l, items),
           pw.SizedBox(height: 20),
-          _buildPurchaseOrderSummary(items),
+          _buildPurchaseOrderSummary(l, items),
         ],
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generateQrLabelsPdf(
+  static Future<Uint8List> generateQrLabelsPdf(
     List<QrLabelSpec> labels,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
 
     pdf.addPage(
@@ -178,7 +205,7 @@ class PdfService {
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(24),
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 16),
           pw.Wrap(
             spacing: 12,
@@ -210,7 +237,8 @@ class PdfService {
                         fontWeight: pw.FontWeight.bold,
                       ),
                     ),
-                    if (label.subtitle != null && label.subtitle!.isNotEmpty) ...[
+                    if (label.subtitle != null &&
+                        label.subtitle!.isNotEmpty) ...[
                       pw.SizedBox(height: 2),
                       pw.Text(
                         label.subtitle!,
@@ -231,34 +259,42 @@ class PdfService {
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> generateTemperatureHaccpPdf(
+  static Future<Uint8List> generateTemperatureHaccpPdf(
     List<TemperatureLog> logs,
     String title,
-    String restaurantName,
-  ) async {
+    String restaurantName, {
+    String? lang,
+  }) async {
+    final l = _lang(lang);
     final pdf = pw.Document();
 
     pdf.addPage(
       pw.MultiPage(
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
-          _buildHeader(title, restaurantName),
+          _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 16),
           pw.TableHelper.fromTextArray(
             context: null,
             border: pw.TableBorder.all(),
             headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
-            headers: ['Fecha y Hora', 'Equipo / Cámara', 'Temp.', 'Estado', 'Registró'],
+            headers: [
+              _t(l, 'pdf_col_date_time'),
+              _t(l, 'pdf_col_equipment_zone'),
+              _t(l, 'pdf_col_temp'),
+              _t(l, 'pdf_col_status'),
+              _t(l, 'pdf_col_recorded_by'),
+            ],
             data: logs.map((log) {
               return [
-                DateFormat('dd/MM/yyyy HH:mm').format(log.timestamp.toDate()),
+                DateFormat.yMd(l).add_Hm().format(log.timestamp.toDate()),
                 log.locationName,
                 '${log.temperatureCelsius.toStringAsFixed(1)} °C',
-                log.isInRange ? 'OK' : 'FUERA DE RANGO',
+                log.isInRange ? _t(l, 'pdf_haccp_ok') : _t(l, 'pdf_haccp_out'),
                 log.recordedBy,
               ];
             }).toList(),
@@ -267,18 +303,11 @@ class PdfService {
       ),
     );
 
-    return _savePdf(pdf, title);
+    return pdf.save();
   }
 
-  static Future<File> _savePdf(pw.Document pdf, String title) async {
-    final String dir = (await getApplicationDocumentsDirectory()).path;
-    final String path = '$dir/${_getFileName(title)}.pdf';
-    final File file = File(path);
-    await file.writeAsBytes(await pdf.save());
-    return file;
-  }
-
-  static pw.Widget _buildHeader(String title, String restaurantName) {
+  static pw.Widget _buildHeader(
+      String lang, String title, String restaurantName) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
@@ -291,11 +320,12 @@ class PdfService {
         ),
         pw.SizedBox(height: 8),
         pw.Text(
-          'Restaurante: $restaurantName',
+          _t(lang, 'pdf_restaurant_line', {'name': restaurantName}),
           style: const pw.TextStyle(fontSize: 15),
         ),
         pw.Text(
-          'Fecha: ${DateFormat('yyyy-MM-dd HH:mm').format(DateTime.now())}',
+          _t(lang, 'pdf_date_line',
+              {'date': DateFormat.yMd(lang).add_Hm().format(DateTime.now())}),
           style: const pw.TextStyle(fontSize: 13),
         ),
         pw.Divider(thickness: 2),
@@ -303,18 +333,19 @@ class PdfService {
     );
   }
 
-  static pw.Widget _buildInventoryTable(List<InventoryItem> items) {
+  static pw.Widget _buildInventoryTable(
+      String lang, List<InventoryItem> items) {
     return pw.TableHelper.fromTextArray(
       context: null,
       border: pw.TableBorder.all(),
       headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
       headers: [
-        'Producto',
-        'Cantidad',
-        'Unidad',
-        'Stock Mín',
-        'Última Actualización'
+        _t(lang, 'pdf_col_product'),
+        _t(lang, 'pdf_col_qty'),
+        _t(lang, 'pdf_col_unit'),
+        _t(lang, 'pdf_col_min_stock'),
+        _t(lang, 'pdf_col_last_update'),
       ],
       data: items
           .map((item) => [
@@ -322,24 +353,25 @@ class PdfService {
                 item.quantity.toStringAsFixed(2),
                 item.inventoryUnit,
                 item.minimumStockLevel.toStringAsFixed(2),
-                DateFormat('yyyy-MM-dd').format(item.lastUpdated.toDate()),
+                DateFormat.yMd(lang).format(item.lastUpdated.toDate()),
               ])
           .toList(),
     );
   }
 
-  static pw.Widget _buildValuationTable(List<InventoryItem> items) {
+  static pw.Widget _buildValuationTable(
+      String lang, List<InventoryItem> items) {
     return pw.TableHelper.fromTextArray(
       context: null,
       border: pw.TableBorder.all(),
       headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
       headers: [
-        'Producto',
-        'Cantidad',
-        'Unidad',
-        'Costo Unitario',
-        'Valor Total'
+        _t(lang, 'pdf_col_product'),
+        _t(lang, 'pdf_col_qty'),
+        _t(lang, 'pdf_col_unit'),
+        _t(lang, 'pdf_col_unit_cost'),
+        _t(lang, 'pdf_col_total_value'),
       ],
       data: items.map((item) {
         final unitCost = item.averageCostPrice ?? item.lastPurchasePrice ?? 0;
@@ -356,18 +388,18 @@ class PdfService {
     );
   }
 
-  static pw.Widget _buildLowStockTable(List<InventoryItem> items) {
+  static pw.Widget _buildLowStockTable(String lang, List<InventoryItem> items) {
     return pw.TableHelper.fromTextArray(
       context: null,
       border: pw.TableBorder.all(),
       headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
       headers: [
-        'Producto',
-        'Cantidad Actual',
-        'Stock Mínimo',
-        'Déficit',
-        'Unidad'
+        _t(lang, 'pdf_col_product'),
+        _t(lang, 'pdf_col_current_qty'),
+        _t(lang, 'pdf_col_min_stock'),
+        _t(lang, 'pdf_col_deficit'),
+        _t(lang, 'pdf_col_unit'),
       ],
       data: items.map((item) {
         final deficit = item.minimumStockLevel - item.quantity;
@@ -383,27 +415,34 @@ class PdfService {
     );
   }
 
-  static pw.Widget _buildExpiryTable(List<InventoryItem> items) {
+  static pw.Widget _buildExpiryTable(String lang, List<InventoryItem> items) {
     final now = DateTime.now();
     return pw.TableHelper.fromTextArray(
       context: null,
       border: pw.TableBorder.all(),
       headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
-      headers: ['Producto', 'Cantidad', 'Vencimiento', 'Estado'],
+      headers: [
+        _t(lang, 'pdf_col_product'),
+        _t(lang, 'pdf_col_qty'),
+        _t(lang, 'pdf_col_expiry_date'),
+        _t(lang, 'pdf_col_status'),
+      ],
       data: items.map((item) {
         final exp = item.expiryDate?.toDate();
-        final expStr =
-            exp != null ? DateFormat('dd/MM/yyyy').format(exp) : 'Sin fecha';
-        String status = 'Sin fecha';
+        final expStr = exp != null
+            ? DateFormat.yMd(lang).format(exp)
+            : _t(lang, 'pdf_no_date');
+        String status = _t(lang, 'pdf_no_date');
         if (exp != null) {
-          final days = exp.difference(DateTime(now.year, now.month, now.day)).inDays;
+          final days =
+              exp.difference(DateTime(now.year, now.month, now.day)).inDays;
           if (days < 0) {
-            status = 'Vencido hace ${days.abs()} d';
+            status = _t(lang, 'expired_days_ago', {'days': days.abs()});
           } else if (days == 0) {
-            status = 'Vence hoy';
+            status = _t(lang, 'status_expires_today');
           } else {
-            status = 'En $days d';
+            status = _t(lang, 'expires_in_days', {'days': days});
           }
         }
         return [
@@ -416,11 +455,12 @@ class PdfService {
     );
   }
 
-  static pw.Widget _buildExpirySummary(List<InventoryItem> items) {
+  static pw.Widget _buildExpirySummary(String lang, List<InventoryItem> items) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final expiredCount = items
-        .where((i) => i.expiryDate != null && i.expiryDate!.toDate().isBefore(today))
+        .where((i) =>
+            i.expiryDate != null && i.expiryDate!.toDate().isBefore(today))
         .length;
     final soonCount = items.length - expiredCount;
 
@@ -428,19 +468,21 @@ class PdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          'Resumen de Vencimientos',
+          _t(lang, 'pdf_expiry_summary'),
           style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
         ),
         pw.SizedBox(height: 8),
-        pw.Text('Total en alerta: ${items.length}'),
-        pw.Text('Productos vencidos: $expiredCount'),
-        pw.Text('Próximos a vencer: $soonCount'),
+        pw.Text(_t(lang, 'pdf_alert_total', {'count': items.length})),
+        pw.Text(_t(lang, 'pdf_expired_count', {'count': expiredCount})),
+        pw.Text(_t(lang, 'pdf_expiring_soon_count', {'count': soonCount})),
       ],
     );
   }
 
   static pw.Widget _buildMovementTable(
-      Map<String, List<Map<String, dynamic>>> movementData) {
+    String lang,
+    Map<String, List<Map<String, dynamic>>> movementData,
+  ) {
     final rows = <List<String>>[];
     movementData.forEach((productName, events) {
       for (final m in events) {
@@ -448,13 +490,13 @@ class PdfService {
         final details = Map<String, dynamic>.from(m['details'] ?? {});
         final ts = m['timestamp'];
         final dateStr = ts != null
-            ? DateFormat('dd/MM/yyyy HH:mm').format((ts as dynamic).toDate())
+            ? DateFormat.yMd(lang).add_Hm().format((ts as dynamic).toDate())
             : '-';
         rows.add([
           dateStr,
           productName,
-          _describeMovement(type, details),
-          (m['user'] ?? 'Sistema').toString(),
+          _describeMovement(lang, type, details),
+          (m['user'] ?? _t(lang, 'pdf_system_user')).toString(),
         ]);
       }
     });
@@ -464,70 +506,102 @@ class PdfService {
       border: pw.TableBorder.all(),
       headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
-      headers: ['Fecha', 'Producto', 'Detalle', 'Usuario'],
+      headers: [
+        _t(lang, 'pdf_col_date'),
+        _t(lang, 'pdf_col_product'),
+        _t(lang, 'pdf_col_detail'),
+        _t(lang, 'pdf_col_user'),
+      ],
       data: rows,
     );
   }
 
-  static String _describeMovement(String type, Map<String, dynamic> details) {
+  static String _describeMovement(
+      String lang, String type, Map<String, dynamic> details) {
     switch (type) {
       case 'ITEM_CREATED':
-        return 'Creado (stock inicial: ${details['initialQuantity'] ?? 0})';
+        return _t(lang, 'event_item_created',
+            {'qty': details['initialQuantity'] ?? 0});
       case 'ITEM_EDITED':
-        return 'Datos editados';
+        return _t(lang, 'event_item_edited');
       case 'ITEM_DELETED':
-        return 'Producto eliminado';
+        return _t(lang, 'event_item_deleted');
       case 'STOCK_CHANGE':
         final diff = (details['diff'] as num?) ?? 0;
         final sign = diff > 0 ? '+' : '';
-        return 'Stock $sign$diff (final: ${details['final'] ?? '-'})';
+        return _t(lang, 'event_stock_change', {
+          'diff': '$sign$diff',
+          'finalQty': details['final'] ?? '-',
+        });
       case 'STOCK_TAKE':
         final diff = (details['diff'] as num?) ?? 0;
         final sign = diff > 0 ? '+' : '';
-        return 'Conteo físico $sign$diff (real: ${details['final'] ?? '-'})';
+        return _t(lang, 'event_stock_take', {
+          'diff': '$sign$diff',
+          'finalQty': details['final'] ?? '-',
+        });
       case 'WASTE_OR_BREAKAGE':
-        return 'Merma/Rotura -${details['quantity'] ?? 0} (${details['reason'] ?? 'Sin motivo'})';
+        final rawReason = (details['reason'] ?? '').toString();
+        final reason = rawReason.isEmpty
+            ? _t(lang, 'no_reason')
+            : HospitalityPresets.wasteReasonLabel(rawReason, lang);
+        return _t(lang, 'event_waste', {
+          'qty': details['quantity'] ?? 0,
+          'reason': reason,
+        });
       case 'EQUIPMENT_TRANSFER':
-        return 'Traslado a ${details['toLocation'] ?? details['toStation'] ?? 'otro sector'}';
+        return _t(lang, 'event_transfer', {
+          'target': details['toLocation'] ??
+              details['toStation'] ??
+              _t(lang, 'other_sector'),
+        });
       case 'MAINTENANCE_REPORTED':
-        return 'Estado: ${details['status'] ?? 'mantenimiento'} ${details['notes'] ?? ''}';
+        return _t(lang, 'event_maintenance', {
+          'status': details['status'] ?? _t(lang, 'maintenance_default'),
+          'notes': details['notes'] ?? '',
+        });
       default:
         return type;
     }
   }
 
-  static pw.Widget _buildSummary(List<InventoryItem> items) {
+  static pw.Widget _buildSummary(String lang, List<InventoryItem> items) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          'Resumen del Inventario',
+          _t(lang, 'pdf_summary_title'),
           style: pw.TextStyle(
             fontSize: 16,
             fontWeight: pw.FontWeight.bold,
           ),
         ),
         pw.SizedBox(height: 8),
-        pw.Text('Total de productos: ${items.length}'),
-        pw.Text(
-            'Productos con stock bajo: ${items.where((item) => item.quantity < item.minimumStockLevel).length}'),
-        pw.Text(
-            'Productos en lista de compras: ${items.where((item) => item.onShoppingList).length}'),
+        pw.Text(_t(lang, 'pdf_total_products', {'count': items.length})),
+        pw.Text(_t(lang, 'pdf_low_stock_products', {
+          'count': items
+              .where((item) => item.quantity < item.minimumStockLevel)
+              .length
+        })),
+        pw.Text(_t(lang, 'pdf_on_shopping_list', {
+          'count': items.where((item) => item.onShoppingList).length,
+        })),
       ],
     );
   }
 
-  static pw.Widget _buildPurchaseOrderTable(List<InventoryItem> items) {
+  static pw.Widget _buildPurchaseOrderTable(
+      String lang, List<InventoryItem> items) {
     return pw.TableHelper.fromTextArray(
       context: null,
       border: pw.TableBorder.all(),
       headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
       headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
       headers: [
-        'Producto',
-        'Cantidad a Comprar',
-        'Unidad',
-        'Notas',
+        _t(lang, 'pdf_col_product'),
+        _t(lang, 'pdf_col_qty_to_buy'),
+        _t(lang, 'pdf_col_unit'),
+        _t(lang, 'notes'),
       ],
       data: items.map((item) {
         return [
@@ -540,48 +614,54 @@ class PdfService {
     );
   }
 
-  static pw.Widget _buildPurchaseOrderSummary(List<InventoryItem> items) {
+  static pw.Widget _buildPurchaseOrderSummary(
+      String lang, List<InventoryItem> items) {
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          'Resumen de Orden de Compra',
+          _t(lang, 'pdf_po_summary'),
           style: pw.TextStyle(
             fontSize: 16,
             fontWeight: pw.FontWeight.bold,
           ),
         ),
         pw.SizedBox(height: 8),
-        pw.Text('Total de artículos: ${items.length}'),
-        pw.Text(
-            'Total de unidades a comprar: ${items.fold<double>(0, (sum, item) => sum + (item.quantityToBuy ?? 0)).toStringAsFixed(2)}'),
+        pw.Text(_t(lang, 'pdf_po_total_items', {'count': items.length})),
+        pw.Text(_t(lang, 'pdf_po_total_units', {
+          'value': items
+              .fold<double>(0, (sum, item) => sum + (item.quantityToBuy ?? 0))
+              .toStringAsFixed(2),
+        })),
       ],
     );
   }
 
-  static pw.Widget _buildValuationSummary(double totalValue, int itemCount) {
+  static pw.Widget _buildValuationSummary(
+      String lang, double totalValue, int itemCount) {
     final average = itemCount > 0 ? totalValue / itemCount : 0.0;
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          'Resumen de Valoración',
+          _t(lang, 'pdf_valuation_summary'),
           style: pw.TextStyle(
             fontSize: 16,
             fontWeight: pw.FontWeight.bold,
           ),
         ),
         pw.SizedBox(height: 8),
+        pw.Text(_t(lang, 'pdf_total_inventory_value',
+            {'value': totalValue.toStringAsFixed(2)})),
+        pw.Text(_t(lang, 'pdf_valued_products_count', {'count': itemCount})),
         pw.Text(
-            'Valor total del inventario: \$${totalValue.toStringAsFixed(2)}'),
-        pw.Text('Número de productos valorados: $itemCount'),
-        pw.Text(
-            'Valor promedio por producto: \$${average.toStringAsFixed(2)}'),
+            _t(lang, 'pdf_avg_value', {'value': average.toStringAsFixed(2)})),
       ],
     );
   }
 
-  static pw.Widget _buildLowStockSummary(List<InventoryItem> items) {
+  static pw.Widget _buildLowStockSummary(
+      String lang, List<InventoryItem> items) {
     final lowStockItems =
         items.where((item) => item.quantity < item.minimumStockLevel).toList();
     final totalDeficit = lowStockItems.fold<double>(
@@ -591,25 +671,23 @@ class PdfService {
       crossAxisAlignment: pw.CrossAxisAlignment.start,
       children: [
         pw.Text(
-          'Resumen de Stock Bajo',
+          _t(lang, 'pdf_low_stock_summary'),
           style: pw.TextStyle(
             fontSize: 16,
             fontWeight: pw.FontWeight.bold,
           ),
         ),
         pw.SizedBox(height: 8),
-        pw.Text('Productos con stock bajo: ${lowStockItems.length}'),
-        pw.Text('Déficit total: ${totalDeficit.toStringAsFixed(2)} unidades'),
-        pw.Text(
-            'Productos que necesitan atención inmediata: ${lowStockItems.where((item) => item.quantity <= item.minimumStockLevel * 0.5).length}'),
+        pw.Text(_t(
+            lang, 'pdf_low_stock_products', {'count': lowStockItems.length})),
+        pw.Text(_t(lang, 'pdf_total_deficit',
+            {'value': totalDeficit.toStringAsFixed(2)})),
+        pw.Text(_t(lang, 'pdf_critical_attention', {
+          'count': lowStockItems
+              .where((item) => item.quantity <= item.minimumStockLevel * 0.5)
+              .length,
+        })),
       ],
     );
-  }
-
-  static String _getFileName(String title) {
-    final now = DateTime.now();
-    final formattedDate = DateFormat('yyyyMMdd_HHmmss').format(now);
-    final cleanTitle = title.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '_');
-    return '${cleanTitle}_$formattedDate';
   }
 }

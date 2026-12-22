@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -44,7 +45,10 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudieron cargar las categorías: $e')),
+          SnackBar(
+            content:
+                Text(context.trRead('categories_load_error', {'error': e})),
+          ),
         );
       }
     } finally {
@@ -63,14 +67,14 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
-          title: const Text('Nueva categoría'),
+          title: Text(ctx.tr('new_category_title')),
           content: TextField(
             controller: controller,
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,
             decoration: InputDecoration(
-              labelText: 'Nombre',
-              hintText: 'Ej. Lácteos, Carnes, Bebidas, Limpieza',
+              labelText: ctx.tr('name'),
+              hintText: ctx.tr('category_name_hint'),
               errorText: error,
             ),
             onSubmitted: (_) {
@@ -81,25 +85,26 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar'),
+              child: Text(ctx.tr('cancel')),
             ),
             ElevatedButton(
               onPressed: () {
                 final value = controller.text.trim();
                 if (value.isEmpty) {
-                  setLocalState(() => error = 'Escribe un nombre');
+                  setLocalState(() => error = ctx.trRead('write_a_name'));
                   return;
                 }
                 final exists = catalog.categories.any(
                   (c) => c.name.trim().toLowerCase() == value.toLowerCase(),
                 );
                 if (exists) {
-                  setLocalState(() => error = 'Ya existe una categoría así');
+                  setLocalState(
+                      () => error = ctx.trRead('duplicate_category_error'));
                   return;
                 }
                 Navigator.pop(ctx, value);
               },
-              child: const Text('Crear'),
+              child: Text(ctx.tr('create')),
             ),
           ],
         ),
@@ -119,12 +124,16 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Categoría "$name" creada.')),
+        SnackBar(
+          content: Text(context.trRead('category_created_msg', {'name': name})),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo crear la categoría: $e')),
+        SnackBar(
+          content: Text(context.trRead('category_create_error', {'error': e})),
+        ),
       );
     }
   }
@@ -138,9 +147,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'No puedes eliminar "${category.name}": tiene $productCount '
-            '${productCount == 1 ? 'producto asignado' : 'productos asignados'}. '
-            'Reasígnalos primero.',
+            context.trPluralRead('category_has_products_msg', productCount, {
+              'name': category.name,
+            }),
           ),
         ),
       );
@@ -154,12 +163,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('¿Eliminar categoría?'),
-        content: Text('Se eliminará "${category.name}" del establecimiento.'),
+        title: Text(ctx.tr('delete_category_title')),
+        content: Text(ctx.tr('delete_category_msg', {'name': category.name})),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(ctx.tr('cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -167,7 +176,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Eliminar'),
+            child: Text(ctx.tr('delete')),
           ),
         ],
       ),
@@ -184,12 +193,15 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Categoría "${category.name}" eliminada.')),
+        SnackBar(
+          content: Text(
+              context.trRead('category_deleted_msg', {'name': category.name})),
+        ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo eliminar: $e')),
+        SnackBar(content: Text(context.trRead('delete_error', {'error': e}))),
       );
     }
   }
@@ -203,12 +215,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
     if (restaurant == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Categorías')),
-        body: const EmptyState(
+        appBar: AppBar(title: Text(context.tr('categories'))),
+        body: EmptyState(
           icon: Icons.storefront_outlined,
-          title: 'Selecciona un establecimiento',
-          message:
-              'Necesitas un establecimiento para gestionar sus categorías.',
+          title: context.tr('select_restaurant_title'),
+          message: context.tr('categories_need_restaurant'),
         ),
       );
     }
@@ -217,12 +228,12 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Categorías'),
+        title: Text(context.tr('categories')),
         actions: [
           if (canManage)
             IconButton(
               icon: const Icon(Icons.add_rounded),
-              tooltip: 'Nueva categoría',
+              tooltip: context.tr('new_category_title'),
               onPressed: () => _showAddCategoryDialog(restaurant.id),
             ),
         ],
@@ -261,9 +272,9 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  const Text(
-                                    'Organiza tu despensa',
-                                    style: TextStyle(
+                                  Text(
+                                    context.tr('categories_banner_title'),
+                                    style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                       letterSpacing: -0.2,
@@ -271,7 +282,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    'Agrupa insumos por rubro (Carnes, Lácteos, Bebidas, Secos) para filtrar rápido.',
+                                    context.tr('categories_banner_sub'),
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: muted,
@@ -286,24 +297,25 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                       ),
                       const SizedBox(height: 18),
                       SectionHeader(
-                        title: 'Categorías',
+                        title: context.tr('categories'),
                         subtitle: categories.isEmpty
-                            ? 'Aún no hay categorías creadas.'
-                            : '${categories.length} ${categories.length == 1 ? 'categoría disponible' : 'categorías disponibles'}',
+                            ? context.tr('categories_empty_sub')
+                            : context.trPlural(
+                                'categories_count_sub', categories.length),
                       ),
                       if (categories.isEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 12),
                           child: EmptyState(
                             icon: Icons.category_outlined,
-                            title: 'Sin categorías todavía',
-                            message:
-                                'Crea tus primeras categorías para ordenar el inventario.',
+                            title: context.tr('no_categories_title'),
+                            message: context.tr('no_categories_msg'),
                             action: canManage
                                 ? ElevatedButton.icon(
-                                    icon: const Icon(Icons.add_rounded,
-                                        size: 19),
-                                    label: const Text('Crear categoría'),
+                                    icon:
+                                        const Icon(Icons.add_rounded, size: 19),
+                                    label:
+                                        Text(context.tr('create_category_btn')),
                                     onPressed: () =>
                                         _showAddCategoryDialog(restaurant.id),
                                   )
@@ -345,8 +357,11 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                         const SizedBox(height: 4),
                                         Text(
                                           productCount == 0
-                                              ? 'Sin productos asignados'
-                                              : '$productCount ${productCount == 1 ? 'producto' : 'productos'}',
+                                              ? context
+                                                  .tr('no_assigned_products')
+                                              : context.trPlural(
+                                                  'assigned_products_count',
+                                                  productCount),
                                           style: TextStyle(
                                               fontSize: 12, color: muted),
                                         ),
@@ -359,7 +374,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
                                           Icons.delete_outline_rounded,
                                           color: AppColors.danger,
                                           size: 21),
-                                      tooltip: 'Eliminar categoría',
+                                      tooltip:
+                                          context.tr('delete_category_tooltip'),
                                       onPressed: () => _deleteCategory(
                                         category,
                                         productCount,

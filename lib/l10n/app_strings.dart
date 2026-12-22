@@ -1,412 +1,147 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/strings_de.dart';
+import 'package:mi_despensa_app/l10n/strings_en.dart';
+import 'package:mi_despensa_app/l10n/strings_es.dart';
+import 'package:mi_despensa_app/l10n/strings_fr.dart';
+import 'package:mi_despensa_app/l10n/strings_it.dart';
+import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/locale_provider.dart';
 
-/// Diccionario multilingüe ligero (ES / EN / DE / IT) alineado con makotech.ch.
+/// Diccionario multilingüe centralizado (ES / EN / DE / IT / FR).
 class AppStrings {
   AppStrings._();
 
   static const List<String> supportedCodes = ['es', 'en', 'de', 'it', 'fr'];
 
-  static String translate(String langCode, String key) {
-    final map = _translations[langCode] ?? _translations['es']!;
-    return map[key] ?? _translations['es']![key] ?? key;
+  static const Map<String, Map<String, String>> _translations = {
+    'es': stringsEs,
+    'en': stringsEn,
+    'de': stringsDe,
+    'it': stringsIt,
+    'fr': stringsFr,
+  };
+
+  static Iterable<String> get supportedKeys => stringsEs.keys;
+
+  static Map<String, String> mapFor(String langCode) {
+    final normalized = normalizeCode(langCode);
+    return _translations[normalized] ?? stringsEs;
   }
 
-  static const Map<String, Map<String, String>> _translations = {
-    'es': {
-      'app_subtitle': 'Gestión de inventario para restaurantes y hoteles',
-      'login_title': 'Iniciar sesión',
-      'login_subtitle': 'Accede con tu cuenta de trabajo',
-      'email': 'Correo electrónico',
-      'password': 'Contraseña',
-      'forgot_password': '¿Olvidaste tu contraseña?',
-      'sign_in': 'Entrar',
-      'create_account': 'Crear cuenta nueva',
-      'secure_footer': 'Tus datos se guardan de forma segura',
-      'register_title': 'Crear cuenta',
-      'register_heading': 'Únete a Mi Despensa',
-      'register_subtitle':
-          'Crea tu cuenta para gestionar el inventario y operaciones de tu establecimiento.',
-      'full_name': 'Nombre completo',
-      'confirm_password': 'Confirmar contraseña',
-      'already_account': 'Ya tengo una cuenta',
-      'verify_title': 'Verifica tu correo',
-      'verify_sent_to': 'Enviamos un enlace de verificación a:',
-      'verify_hint':
-          'Abre ese enlace desde tu bandeja de entrada (o Spam) para confirmar tu identidad y entrar a Mi Despensa.',
-      'verify_check_btn': 'Ya verifiqué mi correo',
-      'verify_resend_btn': 'Reenviar correo de verificación',
-      'verify_logout_btn': 'Usar otro correo / Cerrar sesión',
-      'search_hint': 'Buscar insumo, olla, estante o código...',
-      'filter_my_station': 'Mi puesto',
-      'filter_all': 'Todos',
-      'filter_type': 'Tipo',
-      'filter_low': 'Stock bajo',
-      'filter_out': 'Agotados',
-      'filter_location': 'Ubicación',
-      'filter_category': 'Categoría',
-      'clear_filters': 'Limpiar filtros',
-      'no_restaurants_title': 'Aún no tienes establecimientos',
-      'no_restaurants_msg':
-          'Declara tu restaurante, únete con un código QR o prueba al instante con datos demo.',
-      'declare_restaurant': 'Declarar mi restaurante',
-      'join_with_code': 'Unirme con código',
-      'try_demo': 'Probar con restaurante demo',
-      'load_demo_items': 'Cargar artículos de ejemplo',
-      'inventory_empty_title': 'Tu inventario está vacío',
-      'inventory_empty_msg':
-          'Añade tu primer artículo con + o carga un set de ejemplo para probar la app.',
-      'no_results_title': 'Sin resultados',
-      'no_results_msg': 'Ningún artículo coincide con los filtros actuales.',
-      'operations': 'Operaciones',
-      'tab_86': 'Tablero 86',
-      'tab_count': 'Conteo',
-      'tab_haccp': 'Frío HACCP',
-      'tab_cleaning': 'Limpieza',
-      'tab_equipment': 'Equipos',
-      'reports': 'Reportes',
-      'shopping_list': 'Lista de compras',
-      'receive': 'Recibir',
-      'settings': 'Ajustes',
-      'language': 'Idioma',
-      'language_subtitle': 'Elige el idioma de la interfaz en este dispositivo.',
-      'my_station_title': 'Mi puesto / Estación',
-      'my_station_subtitle':
-          'Fija tu sector habitual para filtrar rápido al abrir el inventario.',
-      'appearance': 'Apariencia',
-      'appearance_subtitle':
-          'Elige cómo se ve Mi Despensa en este dispositivo.',
-      'theme_system': 'Sistema',
-      'theme_light': 'Claro',
-      'theme_dark': 'Oscuro',
-      'account': 'Cuenta',
-      'logout': 'Cerrar sesión',
-      'locations': 'Ubicaciones',
-      'categories': 'Categorías',
-      'suppliers': 'Proveedores',
-      'csv_import': 'Importar inventario (CSV)',
-      'restaurant_data': 'Datos del establecimiento',
-      'staff_mgmt': 'Gestión de personal',
-      'order_btn': 'Pedir',
-      'on_list_btn': 'En lista',
-      'quick_adjust_hint': 'Toca la cantidad para ajuste rápido, fracciones o merma',
-    },
-    'en': {
-      'app_subtitle': 'Kitchen inventory & operations OS for hospitality',
-      'login_title': 'Sign in',
-      'login_subtitle': 'Access with your work account',
-      'email': 'Email address',
-      'password': 'Password',
-      'forgot_password': 'Forgot your password?',
-      'sign_in': 'Sign in',
-      'create_account': 'Create new account',
-      'secure_footer': 'Your data is stored securely',
-      'register_title': 'Create account',
-      'register_heading': 'Join Mi Despensa',
-      'register_subtitle':
-          'Create your account to manage your venue inventory and back-of-house operations.',
-      'full_name': 'Full name',
-      'confirm_password': 'Confirm password',
-      'already_account': 'I already have an account',
-      'verify_title': 'Verify your email',
-      'verify_sent_to': 'We sent a verification link to:',
-      'verify_hint':
-          'Open the link in your inbox (or Spam folder) to confirm your identity and enter Mi Despensa.',
-      'verify_check_btn': 'I verified my email',
-      'verify_resend_btn': 'Resend verification email',
-      'verify_logout_btn': 'Use another email / Sign out',
-      'search_hint': 'Search ingredient, pot, shelf or barcode...',
-      'filter_my_station': 'My station',
-      'filter_all': 'All',
-      'filter_type': 'Type',
-      'filter_low': 'Low stock',
-      'filter_out': 'Out / 86',
-      'filter_location': 'Location',
-      'filter_category': 'Category',
-      'clear_filters': 'Clear filters',
-      'no_restaurants_title': 'No venues yet',
-      'no_restaurants_msg':
-          'Create your restaurant, join a team with a QR code, or explore instantly with demo data.',
-      'declare_restaurant': 'Create my restaurant',
-      'join_with_code': 'Join with code',
-      'try_demo': 'Try with demo restaurant',
-      'load_demo_items': 'Load sample items',
-      'inventory_empty_title': 'Your inventory is empty',
-      'inventory_empty_msg':
-          'Add your first item with + or load a sample hospitality dataset to explore.',
-      'no_results_title': 'No results',
-      'no_results_msg': 'No items match the active filters.',
-      'operations': 'Operations',
-      'tab_86': '86 Board',
-      'tab_count': 'Stock-Take',
-      'tab_haccp': 'HACCP Cold',
-      'tab_cleaning': 'Cleaning',
-      'tab_equipment': 'Equipment',
-      'reports': 'Reports',
-      'shopping_list': 'Shopping list',
-      'receive': 'Receive',
-      'settings': 'Settings',
-      'language': 'Language',
-      'language_subtitle': 'Choose the app language on this device.',
-      'my_station_title': 'My station',
-      'my_station_subtitle':
-          'Pin your regular kitchen/bar station for instant filtering.',
-      'appearance': 'Appearance',
-      'appearance_subtitle': 'Choose how Mi Despensa looks on this device.',
-      'theme_system': 'System',
-      'theme_light': 'Light',
-      'theme_dark': 'Dark',
-      'account': 'Account',
-      'logout': 'Sign out',
-      'locations': 'Locations',
-      'categories': 'Categories',
-      'suppliers': 'Suppliers',
-      'csv_import': 'Import inventory (CSV)',
-      'restaurant_data': 'Venue details',
-      'staff_mgmt': 'Staff management',
-      'order_btn': 'Order',
-      'on_list_btn': 'On list',
-      'quick_adjust_hint': 'Tap quantity for fast edit, bottle fractions or waste',
-    },
-    'de': {
-      'app_subtitle': 'Kücheninventar- & Betriebs-OS für Gastronomie und Hotels',
-      'login_title': 'Anmelden',
-      'login_subtitle': 'Mit deinem Arbeitskonto anmelden',
-      'email': 'E-Mail-Adresse',
-      'password': 'Passwort',
-      'forgot_password': 'Passwort vergessen?',
-      'sign_in': 'Anmelden',
-      'create_account': 'Neues Konto erstellen',
-      'secure_footer': 'Deine Daten werden sicher gespeichert',
-      'register_title': 'Konto erstellen',
-      'register_heading': 'Willkommen bei Mi Despensa',
-      'register_subtitle':
-          'Erstelle dein Konto für Inventar, Geräte und Abläufe in deinem Betrieb.',
-      'full_name': 'Vollständiger Name',
-      'confirm_password': 'Passwort bestätigen',
-      'already_account': 'Ich habe bereits ein Konto',
-      'verify_title': 'E-Mail bestätigen',
-      'verify_sent_to': 'Wir haben einen Bestätigungslink gesendet an:',
-      'verify_hint':
-          'Öffne den Link in deinem Postfach (oder Spam-Ordner), um deine Identität zu bestätigen.',
-      'verify_check_btn': 'E-Mail wurde bestätigt',
-      'verify_resend_btn': 'Bestätigungs-E-Mail erneut senden',
-      'verify_logout_btn': 'Andere E-Mail / Abmelden',
-      'search_hint': 'Zutat, Topf, Regal oder Barcode suchen...',
-      'filter_my_station': 'Mein Posten',
-      'filter_all': 'Alle',
-      'filter_type': 'Typ',
-      'filter_low': 'Niedrig',
-      'filter_out': 'Aus / 86',
-      'filter_location': 'Lagerort',
-      'filter_category': 'Kategorie',
-      'clear_filters': 'Filter zurücksetzen',
-      'no_restaurants_title': 'Noch kein Betrieb eingerichtet',
-      'no_restaurants_msg':
-          'Lege deinen Betrieb an, tritt per QR-Code bei oder teste sofort mit Demodaten.',
-      'declare_restaurant': 'Betrieb anlegen',
-      'join_with_code': 'Mit Code beitreten',
-      'try_demo': 'Mit Demo-Betrieb testen',
-      'load_demo_items': 'Beispielartikel laden',
-      'inventory_empty_title': 'Dein Inventar ist leer',
-      'inventory_empty_msg':
-          'Füge Artikel mit + hinzu oder lade ein Beispiel-Set für den Schnellstart.',
-      'no_results_title': 'Keine Treffer',
-      'no_results_msg': 'Keine Artikel entsprechen den aktuellen Filtern.',
-      'operations': 'Betrieb',
-      'tab_86': '86-Board',
-      'tab_count': 'Inventur',
-      'tab_haccp': 'HACCP Kühlung',
-      'tab_cleaning': 'Reinigung',
-      'tab_equipment': 'Geräte',
-      'reports': 'Berichte',
-      'shopping_list': 'Einkaufsliste',
-      'receive': 'Wareneingang',
-      'settings': 'Einstellungen',
-      'language': 'Sprache',
-      'language_subtitle': 'Wähle die App-Sprache auf diesem Gerät.',
-      'my_station_title': 'Mein Posten / Bereich',
-      'my_station_subtitle':
-          'Speichere deinen Arbeitsbereich für schnelles Filtern.',
-      'appearance': 'Darstellung',
-      'appearance_subtitle': 'Wähle das Design auf diesem Gerät.',
-      'theme_system': 'System',
-      'theme_light': 'Hell',
-      'theme_dark': 'Dunkel',
-      'account': 'Konto',
-      'logout': 'Abmelden',
-      'locations': 'Lagerorte',
-      'categories': 'Kategorien',
-      'suppliers': 'Lieferanten',
-      'csv_import': 'Inventar importieren (CSV)',
-      'restaurant_data': 'Betriebsdaten',
-      'staff_mgmt': 'Teamverwaltung',
-      'order_btn': 'Bestellen',
-      'on_list_btn': 'Auf Liste',
-      'quick_adjust_hint': 'Menge antippen für Korrektur, Flaschen-Bruchteile oder Schwund',
-    },
-    'it': {
-      'app_subtitle': 'Inventario e operazioni di cucina per hotel e ristoranti',
-      'login_title': 'Accedi',
-      'login_subtitle': 'Entra con il tuo account di lavoro',
-      'email': 'Indirizzo email',
-      'password': 'Password',
-      'forgot_password': 'Hai dimenticato la password?',
-      'sign_in': 'Accedi',
-      'create_account': 'Crea nuovo account',
-      'secure_footer': 'I tuoi dati sono protetti in sicurezza',
-      'register_title': 'Crea account',
-      'register_heading': 'Unisciti a Mi Despensa',
-      'register_subtitle':
-          'Crea il tuo account per gestire inventario, attrezzature e turni della tua struttura.',
-      'full_name': 'Nome completo',
-      'confirm_password': 'Conferma password',
-      'already_account': 'Ho già un account',
-      'verify_title': 'Verifica la tua email',
-      'verify_sent_to': 'Abbiamo inviato un link di verifica a:',
-      'verify_hint':
-          'Apri il link nella tua casella di posta (o Spam) per confermare la tua identità.',
-      'verify_check_btn': 'Ho verificato la mia email',
-      'verify_resend_btn': 'Reinvia email di verifica',
-      'verify_logout_btn': 'Usa un’altra email / Esci',
-      'search_hint': 'Cerca ingrediente, pentola, scaffale o codice...',
-      'filter_my_station': 'Mia postazione',
-      'filter_all': 'Tutti',
-      'filter_type': 'Tipo',
-      'filter_low': 'Scorta bassa',
-      'filter_out': 'Esauriti / 86',
-      'filter_location': 'Posizione',
-      'filter_category': 'Categoria',
-      'clear_filters': 'Pulisci filtri',
-      'no_restaurants_title': 'Nessuna struttura configurata',
-      'no_restaurants_msg':
-          'Crea il tuo ristorante, unisciti con un codice QR o prova subito con dati demo.',
-      'declare_restaurant': 'Crea la mia struttura',
-      'join_with_code': 'Unisciti con codice',
-      'try_demo': 'Prova con ristorante demo',
-      'load_demo_items': 'Carica articoli di esempio',
-      'inventory_empty_title': 'Il tuo inventario è vuoto',
-      'inventory_empty_msg':
-          'Aggiungi il primo articolo con + oppure carica un set dimostrativo.',
-      'no_results_title': 'Nessun risultato',
-      'no_results_msg': 'Nessun articolo corrisponde ai filtri attivi.',
-      'operations': 'Operazioni',
-      'tab_86': 'Bacheca 86',
-      'tab_count': 'Inventario',
-      'tab_haccp': 'Freddo HACCP',
-      'tab_cleaning': 'Pulizia',
-      'tab_equipment': 'Attrezzature',
-      'reports': 'Report',
-      'shopping_list': 'Lista spesa',
-      'receive': 'Ricevi',
-      'settings': 'Impostazioni',
-      'language': 'Lingua',
-      'language_subtitle': 'Scegli la lingua dell’app su questo dispositivo.',
-      'my_station_title': 'La mia postazione',
-      'my_station_subtitle':
-          'Fissa il tuo reparto abituale per filtrare rapidamente.',
-      'appearance': 'Aspetto',
-      'appearance_subtitle': 'Scegli il tema su questo dispositivo.',
-      'theme_system': 'Sistema',
-      'theme_light': 'Chiaro',
-      'theme_dark': 'Scuro',
-      'account': 'Account',
-      'logout': 'Disconnetti',
-      'locations': 'Posizioni',
-      'categories': 'Categorie',
-      'suppliers': 'Fornitori',
-      'csv_import': 'Importa inventario (CSV)',
-      'restaurant_data': 'Dati della struttura',
-      'staff_mgmt': 'Gestione personale',
-      'order_btn': 'Ordina',
-      'on_list_btn': 'In lista',
-      'quick_adjust_hint': 'Tocca la quantità per modifica rapida, frazioni o scarti',
-    },
-    'fr': {
-      'app_subtitle': 'Gestion de inventario y OS de operaciones para hospitality',
-      'login_title': 'Iniciar sesión',
-      'login_subtitle': 'Accede con tu cuenta de trabajo',
-      'email': 'Correo electrónico',
-      'password': 'Contraseña',
-      'forgot_password': '¿Olvidaste tu contraseña?',
-      'sign_in': 'Entrar',
-      'create_account': 'Crear cuenta nueva',
-      'secure_footer': 'Tus datos se guardan de forma segura',
-      'register_title': 'Crear cuenta',
-      'register_heading': 'Únete a Mi Despensa',
-      'register_subtitle':
-          'Crea tu cuenta para gestionar el inventario y operaciones de tu establecimiento.',
-      'full_name': 'Nombre completo',
-      'confirm_password': 'Confirmar contraseña',
-      'already_account': 'Ya tengo una cuenta',
-      'verify_title': 'Verifica tu correo',
-      'verify_sent_to': 'Enviamos un enlace de verificación a:',
-      'verify_hint':
-          'Abre ese enlace desde tu bandeja de entrada (o Spam) para confirmar tu identidad y entrar a Mi Despensa.',
-      'verify_check_btn': 'Ya verifiqué mi correo',
-      'verify_resend_btn': 'Reenviar correo de verificación',
-      'verify_logout_btn': 'Usar otro correo / Cerrar sesión',
-      'search_hint': 'Buscar insumo, olla, estante o código...',
-      'filter_my_station': 'Mi puesto',
-      'filter_all': 'Todos',
-      'filter_type': 'Tipo',
-      'filter_low': 'Stock bajo',
-      'filter_out': 'Agotados',
-      'filter_location': 'Ubicación',
-      'filter_category': 'Categoría',
-      'clear_filters': 'Limpiar filtros',
-      'no_restaurants_title': 'Aún no tienes establecimientos',
-      'no_restaurants_msg':
-          'Declara tu restaurante, únete con un código QR o prueba al instante con datos demo.',
-      'declare_restaurant': 'Declarar mi restaurante',
-      'join_with_code': 'Unirme con código',
-      'try_demo': 'Probar con restaurante demo',
-      'load_demo_items': 'Cargar artículos de ejemplo',
-      'inventory_empty_title': 'Tu inventario está vacío',
-      'inventory_empty_msg':
-          'Añade tu primer artículo con + o carga un set de ejemplo para probar la app.',
-      'no_results_title': 'Sin resultados',
-      'no_results_msg': 'Ningún artículo coincide con los filtros actuales.',
-      'operations': 'Operaciones',
-      'tab_86': 'Tablero 86',
-      'tab_count': 'Conteo',
-      'tab_haccp': 'Frío HACCP',
-      'tab_cleaning': 'Limpieza',
-      'tab_equipment': 'Equipos',
-      'reports': 'Reportes',
-      'shopping_list': 'Lista de compras',
-      'receive': 'Recibir',
-      'settings': 'Ajustes',
-      'language': 'Idioma',
-      'language_subtitle': 'Elige el idioma de la interfaz en este dispositivo.',
-      'my_station_title': 'Mi puesto / Estación',
-      'my_station_subtitle':
-          'Fija tu sector habitual para filtrar rápido al abrir el inventario.',
-      'appearance': 'Apariencia',
-      'appearance_subtitle':
-          'Elige cómo se ve Mi Despensa en este dispositivo.',
-      'theme_system': 'Sistema',
-      'theme_light': 'Claro',
-      'theme_dark': 'Oscuro',
-      'account': 'Cuenta',
-      'logout': 'Cerrar sesión',
-      'locations': 'Ubicaciones',
-      'categories': 'Categorías',
-      'suppliers': 'Proveedores',
-      'csv_import': 'Importar inventario (CSV)',
-      'restaurant_data': 'Datos del establecimiento',
-      'staff_mgmt': 'Gestión de personal',
-      'order_btn': 'Pedir',
-      'on_list_btn': 'En lista',
-      'quick_adjust_hint': 'Toca la cantidad para ajuste rápido, fracciones o merma',
-    },
-  };
+  static String normalizeCode(String? code) {
+    if (code == null || code.trim().isEmpty) return 'es';
+    final short = code.trim().split(RegExp(r'[-_]')).first.toLowerCase();
+    return supportedCodes.contains(short) ? short : 'es';
+  }
+
+  static String get currentLocaleCode => normalizeCode(Intl.defaultLocale);
+
+  static String translate(
+    String langCode,
+    String key, [
+    Map<String, Object?>? params,
+  ]) {
+    final normalized = normalizeCode(langCode);
+    final map = _translations[normalized] ?? stringsEs;
+    var text = map[key] ?? stringsEs[key] ?? key;
+    if (params != null && params.isNotEmpty) {
+      params.forEach((paramKey, value) {
+        text = text.replaceAll('{$paramKey}', '${value ?? ''}');
+      });
+    }
+    return text;
+  }
+
+  /// Resuelve variantes `singular|plural` según [count] y reemplaza `{count}`
+  /// junto con cualquier parámetro adicional.
+  static String translatePlural(
+    String langCode,
+    String key,
+    num count, [
+    Map<String, Object?>? params,
+  ]) {
+    final raw = translate(langCode, key);
+    final parts = raw.split('|');
+    var template = parts.length >= 2 ? (count == 1 ? parts[0] : parts[1]) : raw;
+    final merged = <String, Object?>{'count': count, ...?params};
+    merged.forEach((paramKey, value) {
+      template = template.replaceAll('{$paramKey}', '${value ?? ''}');
+    });
+    return template;
+  }
+
+  static String roleLabel(String langCode, UserRole? role) {
+    switch (role) {
+      case UserRole.admin:
+        return translate(langCode, 'role_admin');
+      case UserRole.owner:
+        return translate(langCode, 'role_owner');
+      case UserRole.globalManager:
+        return translate(langCode, 'role_global_manager');
+      case UserRole.restaurantManager:
+        return translate(langCode, 'role_manager');
+      case UserRole.employee:
+        return translate(langCode, 'role_employee');
+      case UserRole.viewer:
+        return translate(langCode, 'role_viewer');
+      case null:
+        return translate(langCode, 'role_user');
+    }
+  }
+
+  static String authErrorMessage(
+    String langCode,
+    String firebaseCode, [
+    String? fallbackMessage,
+  ]) {
+    switch (firebaseCode) {
+      case 'user-not-found':
+        return translate(langCode, 'auth_user_not_found');
+      case 'wrong-password':
+        return translate(langCode, 'auth_wrong_password');
+      case 'invalid-credential':
+        return translate(langCode, 'auth_invalid_credential');
+      case 'invalid-email':
+        return translate(langCode, 'auth_invalid_email');
+      case 'user-disabled':
+        return translate(langCode, 'auth_user_disabled');
+      case 'too-many-requests':
+        return translate(langCode, 'auth_too_many_requests');
+      case 'network-request-failed':
+        return translate(langCode, 'auth_network_error');
+      case 'email-already-in-use':
+        return translate(langCode, 'auth_email_in_use');
+      case 'operation-not-allowed':
+        return translate(langCode, 'auth_operation_not_allowed');
+      case 'weak-password':
+        return translate(langCode, 'auth_weak_password');
+      default:
+        return translate(langCode, 'auth_sign_in_failed', {
+          'error': fallbackMessage ?? firebaseCode,
+        });
+    }
+  }
 }
 
 extension AppStringsX on BuildContext {
-  String tr(String key) {
-    final code = Provider.of<LocaleProvider>(this).languageCode;
-    return AppStrings.translate(code, key);
-  }
+  String get langCode => Provider.of<LocaleProvider>(this).languageCode;
+
+  String get langCodeRead =>
+      Provider.of<LocaleProvider>(this, listen: false).languageCode;
+
+  String tr(String key, [Map<String, Object?>? params]) =>
+      AppStrings.translate(langCode, key, params);
+
+  /// Usar dentro de callbacks (`onPressed`, `async`, `SnackBar`, `showDialog`)
+  /// donde `listen: true` lanzaría una excepción de Provider.
+  String trRead(String key, [Map<String, Object?>? params]) =>
+      AppStrings.translate(langCodeRead, key, params);
+
+  String trPlural(String key, num count, [Map<String, Object?>? params]) =>
+      AppStrings.translatePlural(langCode, key, count, params);
+
+  String trPluralRead(String key, num count, [Map<String, Object?>? params]) =>
+      AppStrings.translatePlural(langCodeRead, key, count, params);
 }

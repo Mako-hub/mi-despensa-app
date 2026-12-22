@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/services/image_labeling_service.dart';
@@ -70,6 +71,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   EquipmentStatus _equipmentStatus = EquipmentStatus.available;
   DateTime? _expiryDate;
   XFile? _productImage;
+  Uint8List? _productImageBytes;
   String? _existingImageUrl;
   bool _onShoppingList = false;
 
@@ -85,12 +87,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   List<String> _aiDetectedLabels = [];
   String? _lookupMessage;
 
-  bool get _supportsMlKit =>
-      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+  bool get _supportsMlKit => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   @override
   void initState() {
     super.initState();
+    _unitController.text =
+        AppStrings.translate(AppStrings.currentLocaleCode, 'unit_default');
     _loadInitialData().then((_) {
       if (!mounted) return;
       if (widget.existingItem != null) {
@@ -154,12 +157,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     _productNameController.text = item.productName;
     _quantityController.text = _formatNum(item.quantity);
     _minStockController.text = _formatNum(item.minimumStockLevel);
-    _maxStockController.text =
-        item.maximumStockLevel != null ? _formatNum(item.maximumStockLevel!) : '';
+    _maxStockController.text = item.maximumStockLevel != null
+        ? _formatNum(item.maximumStockLevel!)
+        : '';
     _costPriceController.text =
         item.averageCostPrice != null ? _formatNum(item.averageCostPrice!) : '';
-    _purchasePriceController.text =
-        item.lastPurchasePrice != null ? _formatNum(item.lastPurchasePrice!) : '';
+    _purchasePriceController.text = item.lastPurchasePrice != null
+        ? _formatNum(item.lastPurchasePrice!)
+        : '';
     _inventoryNotesController.text = item.inventoryNotes ?? '';
     _unitController.text = item.inventoryUnit;
     _barcodeController.text = item.productBarcode ?? '';
@@ -173,9 +178,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     _selectedStation = item.station;
     _subLocationController.text = item.subLocation ?? '';
     _technicalNotesController.text = item.technicalNotes ?? '';
-    _conversionFactorController.text = item.conversionFactorToProductUnit != null
-        ? _formatNum(item.conversionFactorToProductUnit!)
-        : '';
+    _conversionFactorController.text =
+        item.conversionFactorToProductUnit != null
+            ? _formatNum(item.conversionFactorToProductUnit!)
+            : '';
     _itemType = item.itemType;
     _equipmentStatus = item.equipmentStatus ?? EquipmentStatus.available;
     _existingImageUrl = item.productImageUrl;
@@ -186,8 +192,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   void _populateCatalogDetailsForExisting() {
     final item = widget.existingItem;
     if (item == null) return;
-    final catalog =
-        Provider.of<ProductCatalogProvider>(context, listen: false);
+    final catalog = Provider.of<ProductCatalogProvider>(context, listen: false);
     for (final product in catalog.products) {
       if (product.id == item.productId) {
         setState(() {
@@ -227,8 +232,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     );
     if (pickedFile == null) return;
 
+    final imageBytes = await pickedFile.readAsBytes();
+    if (!mounted) return;
     setState(() {
       _productImage = pickedFile;
+      _productImageBytes = imageBytes;
     });
 
     if (runAi) {
@@ -237,6 +245,48 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   }
 
   Future<void> _scanBarcodeAndLookup() async {
+    if (kIsWeb) {
+      final controller = TextEditingController();
+      final scanned = await showDialog<String>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(dialogContext.tr('enter_code_title')),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: TextInputType.text,
+            decoration: InputDecoration(
+              labelText: dialogContext.tr('barcode_or_qr_label'),
+              hintText: dialogContext.tr('barcode_or_qr_hint'),
+            ),
+            onSubmitted: (value) {
+              if (value.trim().isNotEmpty) {
+                Navigator.pop(dialogContext, value.trim());
+              }
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(dialogContext.tr('cancel')),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(
+                dialogContext,
+                controller.text.trim(),
+              ),
+              child: Text(dialogContext.tr('search')),
+            ),
+          ],
+        ),
+      );
+      controller.dispose();
+      if (scanned != null && scanned.trim().isNotEmpty && mounted) {
+        await _handleScannedBarcode(scanned.trim());
+      }
+      return;
+    }
+
     final scanned = await Navigator.push<String>(
       context,
       MaterialPageRoute(builder: (context) => const SimpleScannerScreen()),
@@ -250,7 +300,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     setState(() {
       _barcodeController.text = barcode;
       _isAnalyzing = true;
-      _lookupMessage = 'Buscando producto $barcode...';
+      _lookupMessage =
+          context.trRead('searching_product_msg', {'code': barcode});
     });
 
     try {
@@ -281,8 +332,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           if (catalog.categories.any((c) => c.id == catalogMatch!.categoryId)) {
             _selectedCategoryId = catalogMatch.categoryId;
           }
-          _lookupMessage =
-              'Encontrado en tu catálogo: "${catalogMatch.name}". Completa el stock.';
+          _lookupMessage = context
+              .trRead('found_in_catalog_msg', {'name': catalogMatch.name});
         });
         return;
       }
@@ -292,11 +343,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       if (!mounted) return;
 
       if (external != null) {
+        final fallbackUnknown = context.trRead('unknown_product_fallback');
         setState(() {
           _isExistingProduct = false;
           _selectedExistingProduct = null;
           if (_productNameController.text.trim().isEmpty ||
-              _productNameController.text == 'Producto Desconocido') {
+              _productNameController.text == 'Producto Desconocido' ||
+              _productNameController.text == fallbackUnknown) {
             _productNameController.text = external.name;
           }
           if (external.brand != null && _brandController.text.trim().isEmpty) {
@@ -304,12 +357,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           }
           if (external.quantity != null &&
               _descriptionController.text.trim().isEmpty) {
-            _descriptionController.text = 'Presentación: ${external.quantity}';
+            _descriptionController.text =
+                context.trRead('presentation_note', {'qty': external.quantity});
           }
           if (external.allergens.isNotEmpty &&
               _technicalNotesController.text.trim().isEmpty) {
-            _technicalNotesController.text =
-                'Alérgenos: ${external.allergens.join(', ')}';
+            _technicalNotesController.text = context.trRead(
+                'allergens_note', {'list': external.allergens.join(', ')});
           }
           if (external.imageUrl != null && _productImage == null) {
             _existingImageUrl = external.imageUrl;
@@ -326,18 +380,18 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             }
           }
           _lookupMessage =
-              'Datos cargados desde Open Food Facts (${external.name}). Revisa y guarda.';
+              context.trRead('loaded_from_off_msg', {'name': external.name});
         });
       } else {
         setState(() {
           _lookupMessage =
-              'No encontramos el código $barcode en Open Food Facts. Puedes completar los datos manualmente.';
+              context.trRead('barcode_not_found_msg', {'code': barcode});
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _lookupMessage = 'No se pudo consultar el código: $e';
+        _lookupMessage = context.trRead('barcode_lookup_error', {'error': e});
       });
     } finally {
       if (mounted) setState(() => _isAnalyzing = false);
@@ -347,10 +401,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Future<void> _analyzeImageWithAi(File imageFile) async {
     if (!_supportsMlKit) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-              'El análisis con IA de imagen está disponible en Android e iOS.'),
-        ),
+        SnackBar(content: Text(context.trRead('ai_mobile_only_msg'))),
       );
       return;
     }
@@ -359,7 +410,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _isAnalyzing = true;
       _aiDetectedTexts = [];
       _aiDetectedLabels = [];
-      _lookupMessage = 'Analizando imagen con IA...';
+      _lookupMessage = context.trRead('ai_analyzing_msg');
     });
 
     try {
@@ -394,18 +445,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       if (mounted) {
         setState(() {
           if (texts.isEmpty && labels.isEmpty) {
-            _lookupMessage =
-                'No detectamos texto ni etiquetas claras en la foto. Puedes completar los datos manualmente.';
+            _lookupMessage = context.trRead('ai_nothing_detected_msg');
           } else {
-            _lookupMessage =
-                'Toca cualquier sugerencia detectada abajo para rellenar Nombre o Marca.';
+            _lookupMessage = context.trRead('ai_suggestions_hint');
           }
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _lookupMessage = 'Error analizando la imagen: $e';
+        _lookupMessage = context.trRead('ai_analysis_error', {'error': e});
       });
     } finally {
       if (mounted) setState(() => _isAnalyzing = false);
@@ -423,7 +472,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Usar "$text" como...',
+                ctx.tr('use_text_as_title', {'text': text}),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style:
@@ -432,7 +481,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               const SizedBox(height: 10),
               ListTile(
                 leading: const TintedIcon(icon: Icons.title_rounded),
-                title: const Text('Nombre del producto'),
+                title: Text(ctx.tr('product_name_label')),
                 onTap: () {
                   setState(() => _productNameController.text = text);
                   Navigator.pop(ctx);
@@ -440,7 +489,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.sell_outlined),
-                title: const Text('Marca'),
+                title: Text(ctx.tr('brand_label')),
                 onTap: () {
                   setState(() => _brandController.text = text);
                   Navigator.pop(ctx);
@@ -448,7 +497,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               ),
               ListTile(
                 leading: const TintedIcon(icon: Icons.notes_outlined),
-                title: const Text('Agregar a descripción'),
+                title: Text(ctx.tr('append_to_description')),
                 onTap: () {
                   final current = _descriptionController.text.trim();
                   setState(() {
@@ -471,6 +520,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
     final inv =
         Provider.of<InventoryManagementProvider>(context, listen: false);
+    final lang = context.langCodeRead;
     String? locName;
     for (final l in inv.locations) {
       if (l.id == item.locationId) locName = l.name;
@@ -479,10 +529,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       if (locName != null) locName,
       if (item.subLocation != null && item.subLocation!.isNotEmpty)
         item.subLocation!,
-      if (item.station != null && item.station!.isNotEmpty) item.station!,
+      if (item.station != null && item.station!.isNotEmpty)
+        HospitalityPresets.stationLabel(item.station!, lang),
     ].join(' · ');
 
-    final file = await PdfService.generateQrLabelsPdf(
+    final pdfBytes = await PdfService.generateQrLabelsPdf(
       [
         QrLabelSpec(
           code: 'ITEM:${item.id}',
@@ -490,11 +541,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           subtitle: subtitle,
         ),
       ],
-      'Etiqueta QR - ${item.productName}',
-      appConfig.selectedRestaurant?.name ?? 'Mi Despensa',
+      AppStrings.translate(lang, 'qr_label_title', {'name': item.productName}),
+      appConfig.selectedRestaurant?.name ??
+          AppStrings.translate(lang, 'app_name'),
+      lang: lang,
     );
     await Printing.sharePdf(
-      bytes: await file.readAsBytes(),
+      bytes: pdfBytes,
       filename: 'qr_${item.id}.pdf',
     );
   }
@@ -506,14 +559,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('¿Eliminar producto?'),
+        title: Text(ctx.tr('delete_product_title')),
         content: Text(
-          'Se eliminará "${existing.productName}" del inventario de este establecimiento.',
+          ctx.tr('delete_product_msg', {'name': existing.productName}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(ctx.tr('cancel')),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -521,7 +574,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Eliminar'),
+            child: Text(ctx.tr('delete')),
           ),
         ],
       ),
@@ -547,13 +600,15 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Producto "${existing.productName}" eliminado.')),
+            content: Text(context
+                .trRead('product_deleted_msg', {'name': existing.productName})),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo eliminar: $e')),
+          SnackBar(content: Text(context.trRead('delete_error', {'error': e}))),
         );
       }
     } finally {
@@ -566,6 +621,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     if (!appConfig.canManageRestaurant(widget.restaurantId)) return;
 
     if (!_formKey.currentState!.validate()) return;
+    final defaultUnit = context.trRead('unit_default');
 
     final quantity =
         FormValidators.parseLocalizedDouble(_quantityController.text);
@@ -573,8 +629,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         FormValidators.parseLocalizedDouble(_minStockController.text);
     if (quantity == null || minStock == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Revisa los valores numéricos de stock.')),
+        SnackBar(content: Text(context.trRead('check_stock_numbers_msg'))),
       );
       return;
     }
@@ -591,14 +646,20 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       _persistentInventoryItemId ??=
           widget.existingItem?.id ?? const Uuid().v4();
 
-      String? imageUrl = _existingImageUrl ?? _selectedExistingProduct?.imageUrl;
+      String? imageUrl =
+          _existingImageUrl ?? _selectedExistingProduct?.imageUrl;
       if (_productImage != null) {
+        final imageBytes =
+            _productImageBytes ?? await _productImage!.readAsBytes();
         imageUrl = await firestore.uploadImage(
-            File(_productImage!.path), 'products/$_persistentProductId');
+          imageBytes,
+          'products/$_persistentProductId',
+          contentType: _productImage!.mimeType ?? 'image/jpeg',
+        );
       }
 
       final unitText = _unitController.text.trim().isEmpty
-          ? 'Unidades'
+          ? defaultUnit
           : _unitController.text.trim();
 
       final product = Product(
@@ -650,10 +711,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         categoryId: _selectedCategoryId,
         supplierId: _selectedSupplierId,
         itemType: _itemType,
-        equipmentStatus: (_itemType == ItemType.equipment ||
-                _itemType == ItemType.utensil)
-            ? _equipmentStatus
-            : null,
+        equipmentStatus:
+            (_itemType == ItemType.equipment || _itemType == ItemType.utensil)
+                ? _equipmentStatus
+                : null,
         technicalNotes: _technicalNotesController.text.trim().isNotEmpty
             ? _technicalNotesController.text.trim()
             : null,
@@ -687,13 +748,17 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
       if (mounted) {
         Navigator.pop(context);
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('¡Producto guardado!')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.trRead('product_saved_msg'))),
+        );
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Error: $e')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(context.trRead('error_with_detail', {'error': e})),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -705,16 +770,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nueva Categoría'),
+        title: Text(ctx.tr('new_category_title')),
         content: TextField(
             controller: nameController,
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Nombre')),
+            decoration: InputDecoration(labelText: ctx.tr('name'))),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar')),
+              child: Text(ctx.tr('cancel'))),
           ElevatedButton(
             onPressed: () async {
               if (nameController.text.trim().isEmpty) return;
@@ -733,7 +798,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               );
               if (mounted) setState(() => _selectedCategoryId = newCat.id);
             },
-            child: const Text('Crear'),
+            child: Text(ctx.tr('create')),
           )
         ],
       ),
@@ -745,13 +810,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gestionar Categorías'),
+        title: Text(ctx.tr('manage_categories_title')),
         content: SizedBox(
           width: double.maxFinite,
           child: Consumer<ProductCatalogProvider>(
             builder: (context, catalog, _) {
               if (catalog.categories.isEmpty) {
-                return const Text('No hay categorías.');
+                return Text(ctx.tr('no_categories_short'));
               }
               return ListView.builder(
                 shrinkWrap: true,
@@ -785,7 +850,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar'))
+              onPressed: () => Navigator.pop(ctx), child: Text(ctx.tr('close')))
         ],
       ),
     );
@@ -796,16 +861,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Nueva Ubicación'),
+        title: Text(ctx.tr('new_location_title')),
         content: TextField(
             controller: nameController,
             autofocus: true,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(labelText: 'Nombre')),
+            decoration: InputDecoration(labelText: ctx.tr('name'))),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar')),
+              child: Text(ctx.tr('cancel'))),
           ElevatedButton(
             onPressed: () async {
               if (nameController.text.trim().isEmpty) return;
@@ -817,7 +882,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       nameController.text.trim(), widget.restaurantId, null);
               if (mounted) setState(() => _selectedLocationId = newLoc.id);
             },
-            child: const Text('Crear'),
+            child: Text(ctx.tr('create')),
           )
         ],
       ),
@@ -829,7 +894,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gestionar Ubicaciones'),
+        title: Text(ctx.tr('manage_locations_title')),
         content: SizedBox(
           width: double.maxFinite,
           child: Consumer<InventoryManagementProvider>(
@@ -838,15 +903,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 return Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'No hay ubicaciones. Añade Heladera, Freezer, '
-                      'Depósito seco, Barra y Cocina.',
+                    Text(
+                      ctx.tr('no_locations_hint_modal'),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 14),
                     ElevatedButton.icon(
                       icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                      label: const Text('Añadir sugeridas'),
+                      label: Text(ctx.tr('add_suggested_btn')),
                       onPressed: () {
                         Navigator.pop(ctx);
                         _addSuggestedLocations();
@@ -879,7 +943,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(ctx), child: const Text('Cerrar'))
+              onPressed: () => Navigator.pop(ctx), child: Text(ctx.tr('close')))
         ],
       ),
     );
@@ -895,15 +959,18 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         SnackBar(
           content: Text(
             added == 0
-                ? 'Las ubicaciones sugeridas ya existen.'
-                : 'Se añadieron $added ubicaciones sugeridas.',
+                ? context.trRead('suggested_locations_exist')
+                : context.trRead('suggested_locations_added', {'count': added}),
           ),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudieron añadir las ubicaciones: $e')),
+        SnackBar(
+          content:
+              Text(context.trRead('suggested_locations_error', {'error': e})),
+        ),
       );
     }
   }
@@ -916,20 +983,20 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.existingItem != null
-            ? 'Editar Producto'
-            : 'Añadir Producto'),
+            ? context.tr('edit_product_title')
+            : context.tr('add_product_title')),
         actions: [
           if (widget.existingItem != null)
             IconButton(
               icon: const Icon(Icons.qr_code_2_rounded),
-              tooltip: 'Imprimir etiqueta QR',
+              tooltip: context.tr('action_print_qr'),
               onPressed: _isLoading ? null : _printItemQrLabel,
             ),
           if (widget.existingItem != null && canManage)
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded,
                   color: AppColors.danger),
-              tooltip: 'Eliminar producto',
+              tooltip: context.tr('action_delete_item'),
               onPressed: _isLoading ? null : _deleteCurrentItem,
             ),
         ],
@@ -947,7 +1014,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       _buildEntryCard(canManage),
                       const SizedBox(height: 20),
                     ],
-                    const SectionHeader(title: 'Información del producto'),
+                    SectionHeader(title: context.tr('product_info_section')),
                     Card(
                       margin: EdgeInsets.zero,
                       child: Padding(
@@ -964,10 +1031,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    const SectionHeader(
-                      title: 'Inventario y stock',
-                      subtitle:
-                          'Cantidades, costos, ubicación y fecha de vencimiento.',
+                    SectionHeader(
+                      title: context.tr('inventory_stock_section'),
+                      subtitle: context.tr('inventory_stock_subtitle'),
                     ),
                     Card(
                       margin: EdgeInsets.zero,
@@ -987,8 +1053,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                               ? Icons.save_outlined
                               : Icons.lock_outline_rounded,
                           size: 20),
-                      label: Text(
-                          canManage ? 'Guardar producto' : 'Modo solo lectura'),
+                      label: Text(canManage
+                          ? context.tr('save_product_btn')
+                          : context.tr('read_only_mode')),
                     ),
                     const SizedBox(height: 10),
                   ],
@@ -1008,7 +1075,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              '¿Cómo quieres añadir el producto?',
+              context.tr('how_to_add_product'),
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
@@ -1022,10 +1089,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               ElevatedButton.icon(
                 onPressed: _isAnalyzing ? null : _scanBarcodeAndLookup,
                 icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
-                label: const Text('Escanear código de barras'),
+                label: Text(kIsWeb
+                    ? context.tr('enter_code_title')
+                    : context.tr('scan_barcode_btn')),
               ),
             ],
-            if (_entryMode == ProductEntryMode.aiImage && canManage) ...[
+            if (_entryMode == ProductEntryMode.aiImage &&
+                canManage &&
+                !kIsWeb) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -1035,7 +1106,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           ? null
                           : () => _pickImage(ImageSource.camera, runAi: true),
                       icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                      label: const Text('Foto con IA'),
+                      label: Text(context.tr('ai_photo_btn')),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1045,7 +1116,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           ? null
                           : () => _pickImage(ImageSource.gallery, runAi: true),
                       icon: const Icon(Icons.photo_library_outlined, size: 18),
-                      label: const Text('Galería IA'),
+                      label: Text(context.tr('ai_gallery_btn')),
                     ),
                   ),
                 ],
@@ -1078,11 +1149,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 ),
               ),
             ],
-            if (_aiDetectedTexts.isNotEmpty || _aiDetectedLabels.isNotEmpty) ...[
+            if (_aiDetectedTexts.isNotEmpty ||
+                _aiDetectedLabels.isNotEmpty) ...[
               const SizedBox(height: 12),
-              const Text(
-                'Sugerencias detectadas (toca para rellenar):',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              Text(
+                context.tr('detected_suggestions'),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 6),
               Wrap(
@@ -1119,22 +1192,26 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   }
 
   Widget _buildModeSelector(bool canManage) {
+    final mode = (kIsWeb && _entryMode == ProductEntryMode.aiImage)
+        ? ProductEntryMode.manual
+        : _entryMode;
     return SegmentedButton<ProductEntryMode>(
-      segments: const [
+      segments: [
         ButtonSegment(
             value: ProductEntryMode.manual,
-            icon: Icon(Icons.edit),
-            label: Text('Manual')),
+            icon: const Icon(Icons.edit),
+            label: Text(context.tr('mode_manual'))),
         ButtonSegment(
             value: ProductEntryMode.barcode,
-            icon: Icon(Icons.qr_code),
-            label: Text('Código')),
-        ButtonSegment(
-            value: ProductEntryMode.aiImage,
-            icon: Icon(Icons.camera_alt),
-            label: Text('IA Foto')),
+            icon: const Icon(Icons.qr_code),
+            label: Text(context.tr('mode_code'))),
+        if (!kIsWeb)
+          ButtonSegment(
+              value: ProductEntryMode.aiImage,
+              icon: const Icon(Icons.camera_alt),
+              label: Text(context.tr('mode_ai_photo'))),
       ],
-      selected: {_entryMode},
+      selected: {mode},
       onSelectionChanged: (set) {
         final next = set.first;
         setState(() => _entryMode = next);
@@ -1148,11 +1225,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Widget _buildProductTypeSelector() {
     return Row(
       children: [
-        const Text('¿Producto nuevo?',
-            style: TextStyle(fontWeight: FontWeight.bold)),
+        Text(context.tr('is_new_product'),
+            style: const TextStyle(fontWeight: FontWeight.bold)),
         const Spacer(),
         ChoiceChip(
-            label: const Text('Nuevo'),
+            label: Text(context.tr('chip_new')),
             selected: !_isExistingProduct,
             onSelected: (val) => setState(() {
                   _isExistingProduct = !val;
@@ -1163,7 +1240,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 })),
         const SizedBox(width: 8),
         ChoiceChip(
-            label: const Text('Existente'),
+            label: Text(context.tr('chip_existing')),
             selected: _isExistingProduct,
             onSelected: (val) => setState(() => _isExistingProduct = val)),
       ],
@@ -1174,7 +1251,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     return Consumer<ProductCatalogProvider>(
       builder: (context, catalog, _) => DropdownButtonFormField<Product>(
         value: _selectedExistingProduct,
-        decoration: _buildDecoration('Seleccionar Producto'),
+        decoration: _buildDecoration(context.tr('select_product_label')),
         items: catalog.products
             .map((p) => DropdownMenuItem(value: p, child: Text(p.name)))
             .toList(),
@@ -1204,10 +1281,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       children: [
         TextFormField(
           controller: _productNameController,
-          decoration: _buildDecoration('Nombre *'),
+          decoration: _buildDecoration(context.tr('name_required_label')),
           enabled: productEditable,
-          validator: (v) =>
-              FormValidators.validateRequired(v, fieldName: 'El nombre'),
+          validator: (v) => FormValidators.validateRequired(
+            v,
+            fieldName: context.trRead('venue_name_field'),
+            lang: context.langCodeRead,
+          ),
         ),
         const SizedBox(height: 12),
         Row(
@@ -1215,13 +1295,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             Expanded(
               child: Consumer<ProductCatalogProvider>(
                 builder: (context, catalog, _) {
-                  final validCategoryId = catalog.categories
-                          .any((c) => c.id == _selectedCategoryId)
-                      ? _selectedCategoryId
-                      : null;
+                  final validCategoryId =
+                      catalog.categories.any((c) => c.id == _selectedCategoryId)
+                          ? _selectedCategoryId
+                          : null;
                   return DropdownButtonFormField<String>(
                     value: validCategoryId,
-                    decoration: _buildDecoration('Categoría'),
+                    decoration: _buildDecoration(context.tr('category_label')),
                     items: catalog.categories
                         .map((c) =>
                             DropdownMenuItem(value: c.id, child: Text(c.name)))
@@ -1235,12 +1315,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             ),
             if (productEditable) ...[
               IconButton(
-                  tooltip: 'Añadir categoría',
+                  tooltip: context.tr('add_category_tooltip'),
                   onPressed: _showAddCategoryDialog,
                   icon: Icon(Icons.add_circle_outline,
                       color: Theme.of(context).colorScheme.primary)),
               IconButton(
-                  tooltip: 'Gestionar categorías',
+                  tooltip: context.tr('manage_categories_tooltip'),
                   onPressed: _showManageCategoriesDialog,
                   icon: Icon(Icons.tune_rounded,
                       color: Theme.of(context)
@@ -1253,12 +1333,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         const SizedBox(height: 12),
         TextFormField(
             controller: _brandController,
-            decoration: _buildDecoration('Marca'),
+            decoration: _buildDecoration(context.tr('brand_label')),
             enabled: productEditable),
         const SizedBox(height: 12),
         TextFormField(
             controller: _descriptionController,
-            decoration: _buildDecoration('Descripción'),
+            decoration: _buildDecoration(context.tr('description_label')),
             enabled: productEditable,
             maxLines: 2),
         const SizedBox(height: 12),
@@ -1274,12 +1354,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               child: TextFormField(
                 controller: _barcodeController,
                 decoration: _buildDecoration(
-                  'Código',
+                  context.tr('code_label'),
                   suffix: productEditable
                       ? IconButton(
-                          tooltip: 'Escanear código',
+                          tooltip: context.tr('scan_code_tooltip'),
                           icon: const Icon(Icons.qr_code_scanner_rounded),
-                          onPressed: _isAnalyzing ? null : _scanBarcodeAndLookup,
+                          onPressed:
+                              _isAnalyzing ? null : _scanBarcodeAndLookup,
                         )
                       : const Icon(Icons.qr_code_scanner_rounded),
                 ),
@@ -1301,11 +1382,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   Widget _buildImagePicker() {
     Widget? preview;
-    if (_productImage != null) {
+    if (_productImage != null && _productImageBytes != null) {
       preview = ClipRRect(
         borderRadius: BorderRadius.circular(12),
-        child: Image.file(
-          File(_productImage!.path),
+        child: Image.memory(
+          _productImageBytes!,
           height: 52,
           width: 52,
           fit: BoxFit.cover,
@@ -1333,18 +1414,22 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           preview,
           const SizedBox(width: 12),
         ],
-        Expanded(
-          child: OutlinedButton.icon(
-              onPressed: () => _pickImage(ImageSource.camera),
-              icon: const Icon(Icons.photo_camera_outlined, size: 18),
-              label: const Text('Cámara')),
-        ),
-        const SizedBox(width: 10),
+        if (!kIsWeb) ...[
+          Expanded(
+            child: OutlinedButton.icon(
+                onPressed: () => _pickImage(ImageSource.camera),
+                icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                label: Text(context.tr('camera_btn'))),
+          ),
+          const SizedBox(width: 10),
+        ],
         Expanded(
           child: OutlinedButton.icon(
               onPressed: () => _pickImage(ImageSource.gallery),
               icon: const Icon(Icons.photo_library_outlined, size: 18),
-              label: const Text('Galería')),
+              label: Text(kIsWeb
+                  ? context.tr('upload_image_btn')
+                  : context.tr('gallery_btn'))),
         ),
       ],
     );
@@ -1353,15 +1438,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Widget _buildInventoryFields(bool canManage) {
     final isAsset =
         _itemType == ItemType.equipment || _itemType == ItemType.utensil;
+    final lang = context.langCode;
     return Column(
       children: [
         DropdownButtonFormField<ItemType>(
           value: _itemType,
-          decoration: _buildDecoration('Tipo de artículo'),
+          decoration: _buildDecoration(context.tr('item_type_label')),
           items: ItemType.values
               .map((t) => DropdownMenuItem(
                     value: t,
-                    child: Text(HospitalityPresets.itemTypeLabel(t)),
+                    child: Text(HospitalityPresets.itemTypeLabel(t, lang)),
                   ))
               .toList(),
           onChanged: canManage
@@ -1372,11 +1458,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         if (isAsset) ...[
           DropdownButtonFormField<EquipmentStatus>(
             value: _equipmentStatus,
-            decoration: _buildDecoration('Estado del equipo / utensilio'),
+            decoration: _buildDecoration(context.tr('asset_status_label')),
             items: EquipmentStatus.values
                 .map((s) => DropdownMenuItem(
                       value: s,
-                      child: Text(HospitalityPresets.equipmentStatusLabel(s)),
+                      child: Text(
+                          HospitalityPresets.equipmentStatusLabel(s, lang)),
                     ))
                 .toList(),
             onChanged: canManage
@@ -1391,22 +1478,29 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             Expanded(
               child: TextFormField(
                 controller: _quantityController,
-                decoration: _buildDecoration('Stock Actual *'),
+                decoration:
+                    _buildDecoration(context.tr('current_stock_required')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 enabled: canManage,
-                validator: (v) => FormValidators.validateNonNegativeNumber(v,
-                    fieldName: 'Stock actual'),
+                validator: (v) => FormValidators.validateNonNegativeNumber(
+                  v,
+                  fieldName: context.trRead('current_stock'),
+                  lang: context.langCodeRead,
+                ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: TextFormField(
                 controller: _unitController,
-                decoration: _buildDecoration('Unidad'),
+                decoration: _buildDecoration(context.tr('unit_label')),
                 enabled: canManage,
-                validator: (v) =>
-                    FormValidators.validateRequired(v, fieldName: 'La unidad'),
+                validator: (v) => FormValidators.validateRequired(
+                  v,
+                  fieldName: context.trRead('unit_label'),
+                  lang: context.langCodeRead,
+                ),
               ),
             ),
           ],
@@ -1417,27 +1511,31 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             Expanded(
               child: TextFormField(
                 controller: _minStockController,
-                decoration: _buildDecoration('Stock Mínimo *'),
+                decoration: _buildDecoration(context.tr('min_stock_required')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 enabled: canManage,
-                validator: (v) => FormValidators.validateNonNegativeNumber(v,
-                    fieldName: 'Stock mínimo'),
+                validator: (v) => FormValidators.validateNonNegativeNumber(
+                  v,
+                  fieldName: context.trRead('min_stock'),
+                  lang: context.langCodeRead,
+                ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: TextFormField(
                 controller: _maxStockController,
-                decoration: _buildDecoration('Stock Máximo'),
+                decoration: _buildDecoration(context.tr('max_stock_label')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 enabled: canManage,
                 validator: (v) => FormValidators.validateMaxGreaterThanMin(
                   v,
                   _minStockController.text,
-                  maxFieldName: 'Stock máximo',
-                  minFieldName: 'Stock mínimo',
+                  maxFieldName: context.trRead('max_stock_label'),
+                  minFieldName: context.trRead('min_stock'),
+                  lang: context.langCodeRead,
                 ),
               ),
             ),
@@ -1449,26 +1547,32 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             Expanded(
               child: TextFormField(
                 controller: _costPriceController,
-                decoration: _buildDecoration('Costo Promedio'),
+                decoration: _buildDecoration(context.tr('average_cost_label')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 enabled: canManage,
                 validator: (v) =>
-                    FormValidators.validateOptionalNonNegativeNumber(v,
-                        fieldName: 'Costo promedio'),
+                    FormValidators.validateOptionalNonNegativeNumber(
+                  v,
+                  fieldName: context.trRead('average_cost_label'),
+                  lang: context.langCodeRead,
+                ),
               ),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: TextFormField(
                 controller: _purchasePriceController,
-                decoration: _buildDecoration('Última Compra'),
+                decoration: _buildDecoration(context.tr('last_purchase_label')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 enabled: canManage,
                 validator: (v) =>
-                    FormValidators.validateOptionalNonNegativeNumber(v,
-                        fieldName: 'Última compra'),
+                    FormValidators.validateOptionalNonNegativeNumber(
+                  v,
+                  fieldName: context.trRead('last_purchase_label'),
+                  lang: context.langCodeRead,
+                ),
               ),
             ),
           ],
@@ -1477,13 +1581,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           const SizedBox(height: 12),
           TextFormField(
             controller: _conversionFactorController,
-            decoration: _buildDecoration(
-                'Unidades por bulto/caja al comprar (opcional)'),
+            decoration: _buildDecoration(context.tr('conversion_factor_label')),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             enabled: canManage,
             validator: (v) => FormValidators.validateOptionalNonNegativeNumber(
-                v,
-                fieldName: 'Factor de conversión'),
+              v,
+              fieldName: context.trRead('conversion_factor_field'),
+              lang: context.langCodeRead,
+            ),
           ),
         ],
         const SizedBox(height: 12),
@@ -1498,7 +1603,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                           : null;
                   return DropdownButtonFormField<String>(
                     value: validLocationId,
-                    decoration: _buildDecoration('Ubicación'),
+                    decoration: _buildDecoration(context.tr('filter_location')),
                     items: inv.locations
                         .map((l) =>
                             DropdownMenuItem(value: l.id, child: Text(l.name)))
@@ -1512,12 +1617,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             ),
             if (canManage) ...[
               IconButton(
-                  tooltip: 'Añadir ubicación',
+                  tooltip: context.tr('add_location_tooltip'),
                   onPressed: _showAddLocationDialog,
                   icon: Icon(Icons.add_circle_outline,
                       color: Theme.of(context).colorScheme.primary)),
               IconButton(
-                  tooltip: 'Gestionar ubicaciones',
+                  tooltip: context.tr('manage_locations_tooltip'),
                   onPressed: _showManageLocationsDialog,
                   icon: Icon(Icons.tune_rounded,
                       color: Theme.of(context)
@@ -1530,8 +1635,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         const SizedBox(height: 12),
         TextFormField(
           controller: _subLocationController,
-          decoration: _buildDecoration(
-              'Sub-ubicación exacta (Ej. Estante 2 · Bajo mesada)'),
+          decoration: _buildDecoration(context.tr('sub_location_label')),
           enabled: canManage,
         ),
         const SizedBox(height: 12),
@@ -1539,12 +1643,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           value: HospitalityPresets.stations.contains(_selectedStation)
               ? _selectedStation
               : null,
-          decoration: _buildDecoration('Puesto / Estación asignada'),
+          decoration: _buildDecoration(context.tr('assigned_station_label')),
           items: [
-            const DropdownMenuItem<String?>(
-                value: null, child: Text('General / Sin puesto')),
-            ...HospitalityPresets.stations
-                .map((s) => DropdownMenuItem<String?>(value: s, child: Text(s))),
+            DropdownMenuItem<String?>(
+                value: null, child: Text(context.tr('no_station_option'))),
+            ...HospitalityPresets.stations.map(
+              (s) => DropdownMenuItem<String?>(
+                value: s,
+                child: Text(HospitalityPresets.stationLabel(s, lang)),
+              ),
+            ),
           ],
           onChanged:
               canManage ? (v) => setState(() => _selectedStation = v) : null,
@@ -1561,10 +1669,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: DropdownButtonFormField<String?>(
                 value: validSupId,
-                decoration: _buildDecoration('Proveedor habitual'),
+                decoration:
+                    _buildDecoration(context.tr('default_supplier_label')),
                 items: [
-                  const DropdownMenuItem<String?>(
-                      value: null, child: Text('Sin proveedor asignado')),
+                  DropdownMenuItem<String?>(
+                      value: null,
+                      child: Text(context.tr('no_supplier_option'))),
                   ...inv.suppliers.map((s) => DropdownMenuItem<String?>(
                         value: s.id,
                         child: Text(s.name),
@@ -1581,10 +1691,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           controller: _technicalNotesController,
           decoration: _buildDecoration(
             _itemType == ItemType.cleaning
-                ? 'Dilución y seguridad química'
+                ? context.tr('chemical_safety_label')
                 : isAsset
-                    ? 'Ficha técnica / N° serie / Cuidados'
-                    : 'Alérgenos / Notas de conservación',
+                    ? context.tr('technical_sheet_label')
+                    : context.tr('allergens_label'),
           ),
           maxLines: 2,
           enabled: canManage,
@@ -1611,15 +1721,15 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                     Icon(Icons.info_outline_rounded,
                         size: 17, color: theme.colorScheme.tertiary),
                     const SizedBox(width: 8),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'No hay ubicaciones. Añade Heladera, Freezer, Depósito…',
-                        style: TextStyle(fontSize: 12, height: 1.3),
+                        context.tr('no_locations_banner'),
+                        style: const TextStyle(fontSize: 12, height: 1.3),
                       ),
                     ),
                     TextButton(
                       onPressed: _addSuggestedLocations,
-                      child: const Text('Añadir'),
+                      child: Text(context.tr('add')),
                     ),
                   ],
                 ),
@@ -1629,16 +1739,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ),
         const SizedBox(height: 12),
         ListTile(
-          title: const Text('Vencimiento'),
+          title: Text(context.tr('expiry_date_label')),
           subtitle: Text(_expiryDate == null
-              ? 'No definida'
-              : DateFormat('dd/MM/yyyy').format(_expiryDate!)),
+              ? context.tr('not_defined')
+              : DateFormat.yMd(lang).format(_expiryDate!)),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (_expiryDate != null && canManage)
                 IconButton(
-                  tooltip: 'Quitar vencimiento',
+                  tooltip: context.tr('clear_expiry_tooltip'),
                   icon: const Icon(Icons.close_rounded, size: 18),
                   onPressed: () => setState(() => _expiryDate = null),
                 ),
@@ -1649,8 +1759,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               ? () async {
                   final date = await showDatePicker(
                       context: context,
-                      initialDate:
-                          _expiryDate ?? DateTime.now().add(const Duration(days: 30)),
+                      initialDate: _expiryDate ??
+                          DateTime.now().add(const Duration(days: 30)),
                       firstDate: DateTime(2020),
                       lastDate: DateTime(2100));
                   if (date != null) setState(() => _expiryDate = date);
@@ -1658,7 +1768,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               : null,
         ),
         CheckboxListTile(
-          title: const Text('En lista de compras'),
+          title: Text(context.tr('on_shopping_list_check')),
           value: _onShoppingList,
           onChanged:
               canManage ? (v) => setState(() => _onShoppingList = v!) : null,
@@ -1666,17 +1776,19 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         if (_onShoppingList)
           TextFormField(
             controller: _quantityToBuyController,
-            decoration: _buildDecoration('Cantidad a comprar'),
+            decoration: _buildDecoration(context.tr('quantity_to_buy_label')),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             enabled: canManage,
             validator: (v) => FormValidators.validateOptionalNonNegativeNumber(
-                v,
-                fieldName: 'Cantidad a comprar'),
+              v,
+              fieldName: context.trRead('quantity_to_buy_label'),
+              lang: context.langCodeRead,
+            ),
           ),
         const SizedBox(height: 12),
         TextFormField(
             controller: _inventoryNotesController,
-            decoration: _buildDecoration('Notas internas'),
+            decoration: _buildDecoration(context.tr('internal_notes_label')),
             maxLines: 2,
             enabled: canManage),
       ],

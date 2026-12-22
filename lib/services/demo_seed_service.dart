@@ -79,7 +79,9 @@ class DemoSeedService {
       for (final l in inventory.locations) {
         if (l.name.toLowerCase().contains(keyword)) return l.id;
       }
-      return inventory.locations.isNotEmpty ? inventory.locations.first.id : null;
+      return inventory.locations.isNotEmpty
+          ? inventory.locations.first.id
+          : null;
     }
 
     final heladeraId = findLoc('heladera');
@@ -123,12 +125,12 @@ class DemoSeedService {
       return s.id;
     }
 
-    final supAlpina =
-        await ensureSup('Distribuidora Alpina', 'Alimentos y Frescos', '+41 44 500 10 20');
-    final supBazar =
-        await ensureSup('Bazar Gastronómico Pro', 'Equipamiento', '+41 44 500 30 40');
-    final supQuim =
-        await ensureSup('Química Higiénica', 'Limpieza HACCP', '+41 44 500 50 60');
+    final supAlpina = await ensureSup(
+        'Distribuidora Alpina', 'Alimentos y Frescos', '+41 44 500 10 20');
+    final supBazar = await ensureSup(
+        'Bazar Gastronómico Pro', 'Equipamiento', '+41 44 500 30 40');
+    final supQuim = await ensureSup(
+        'Química Higiénica', 'Limpieza HACCP', '+41 44 500 50 60');
 
     // 3. Artículos realistas para cada puesto del restaurante/hotel
     final now = DateTime.now();
@@ -251,7 +253,8 @@ class DemoSeedService {
         supplierId: supBazar,
         itemType: ItemType.utensil,
         equipmentStatus: EquipmentStatus.available,
-        technicalNotes: 'Apta inducción · Guardar boca abajo tras lavar en bacha',
+        technicalNotes:
+            'Apta inducción · Guardar boca abajo tras lavar en bacha',
         onShoppingList: false,
         lastUpdated: Timestamp.now(),
       ),
@@ -344,10 +347,10 @@ class DemoSeedService {
       );
     }
 
-    final coldLocs =
-        inventory.locations.where((l) => l.isColdStorage).toList();
+    final coldLocs = inventory.locations.where((l) => l.isColdStorage).toList();
     for (final cold in coldLocs) {
-      final sampleTemp = cold.name.toLowerCase().contains('freezer') ? -19.4 : 2.8;
+      final sampleTemp =
+          cold.name.toLowerCase().contains('freezer') ? -19.4 : 2.8;
       await inventory.recordTemperature(
         location: cold,
         temperatureCelsius: sampleTemp,

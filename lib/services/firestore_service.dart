@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:typed_data';
 import 'package:mi_despensa_app/models/data_models.dart';
 
 abstract class FirestoreService {
@@ -72,5 +72,9 @@ abstract class FirestoreService {
   });
 
   // Subida de imágenes
-  Future<String> uploadImage(File image, String path);
+  Future<String> uploadImage(
+    Uint8List imageBytes,
+    String path, {
+    String contentType = 'image/jpeg',
+  });
 }

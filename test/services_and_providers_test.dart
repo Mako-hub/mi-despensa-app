@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +19,7 @@ import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/services/product_lookup_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/validators.dart';
 
 class FakeAuthService implements AuthService {
   final _controller = StreamController<AppUser?>.broadcast();
@@ -162,7 +163,8 @@ class FakeFirestoreService implements FirestoreService {
 
   @override
   Future<void> createRestaurant(Restaurant restaurant) async {
-    restaurants[restaurant.id] = restaurant.copyWith(locationsInitialized: true);
+    restaurants[restaurant.id] =
+        restaurant.copyWith(locationsInitialized: true);
   }
 
   @override
@@ -370,7 +372,11 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<String> uploadImage(File image, String path) async =>
+  Future<String> uploadImage(
+    Uint8List imageBytes,
+    String path, {
+    String contentType = 'image/jpeg',
+  }) async =>
       'https://example.com/$path';
 }
 
@@ -498,7 +504,8 @@ void main() {
       expect(config.isEmailVerified, isTrue);
     });
 
-    test('matriz de permisos por restaurante: viewer vs employee vs manager vs owner',
+    test(
+        'matriz de permisos por restaurante: viewer vs employee vs manager vs owner',
         () async {
       final res = Restaurant(
         id: 'r1',
@@ -519,9 +526,7 @@ void main() {
 
       // Viewer
       auth.emitUser(AppUser(
-          uid: 'u-view',
-          role: UserRole.viewer,
-          assignedRestaurants: ['r1']));
+          uid: 'u-view', role: UserRole.viewer, assignedRestaurants: ['r1']));
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(config.canAdjustStock('r1'), isFalse);
       expect(config.canManageRestaurant('r1'), isFalse);
@@ -539,9 +544,7 @@ void main() {
 
       // Restaurant Manager: ajusta stock y administra productos/zonas, NO personal
       auth.emitUser(AppUser(
-          uid: 'u-mgr',
-          role: UserRole.viewer,
-          assignedRestaurants: ['r1']));
+          uid: 'u-mgr', role: UserRole.viewer, assignedRestaurants: ['r1']));
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(config.canAdjustStock('r1'), isTrue);
       expect(config.canManageRestaurant('r1'), isTrue);
@@ -549,9 +552,7 @@ void main() {
 
       // Owner: todos los permisos
       auth.emitUser(AppUser(
-          uid: 'u-owner',
-          role: UserRole.owner,
-          assignedRestaurants: ['r1']));
+          uid: 'u-owner', role: UserRole.owner, assignedRestaurants: ['r1']));
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(config.canAdjustStock('r1'), isTrue);
       expect(config.canManageRestaurant('r1'), isTrue);
@@ -594,10 +595,10 @@ void main() {
       expect(firestore.users.containsKey('u-worker'), isTrue);
       expect(firestore.users['u-worker']!.assignedRestaurants, ['r2']);
       // Ya no figura en el restaurante r1
-      expect(
-          firestore.restaurants['r1']!.assignedUsers.contains('u-worker'), isFalse);
-      expect(
-          firestore.restaurants['r1']!.userRoles.containsKey('u-worker'), isFalse);
+      expect(firestore.restaurants['r1']!.assignedUsers.contains('u-worker'),
+          isFalse);
+      expect(firestore.restaurants['r1']!.userRoles.containsKey('u-worker'),
+          isFalse);
     });
 
     test('joinRestaurantByCode preserva locationsInitialized y agrega miembro',
@@ -629,7 +630,8 @@ void main() {
       expect(firestore.restaurants['r1']!.assignedUsers, contains('u2'));
     });
 
-    test('deleteSelectedRestaurant limpia restaurante y selecciona el siguiente',
+    test(
+        'deleteSelectedRestaurant limpia restaurante y selecciona el siguiente',
         () async {
       final owner = AppUser(
           uid: 'u-owner',
@@ -827,7 +829,8 @@ void main() {
       provider = InventoryManagementProvider(firestore);
     });
 
-    test('recepción de compra aplica factor de conversión y costo promedio ponderado',
+    test(
+        'recepción de compra aplica factor de conversión y costo promedio ponderado',
         () async {
       final item = InventoryItem(
         id: 'i-box',
@@ -864,8 +867,7 @@ void main() {
     });
 
     test('merma/rotura descuenta stock y registra pérdida estimada', () async {
-      final item = _makeItem(
-          id: 'i-w', name: 'Salmón', qty: 5, avgCost: 20000);
+      final item = _makeItem(id: 'i-w', name: 'Salmón', qty: 5, avgCost: 20000);
       await provider.addInventoryItem(item, 'r1', userEmail: 'chef@test.com');
 
       await provider.recordWasteOrBreakage(
@@ -920,7 +922,8 @@ void main() {
       expect(provider.cleaningTasks.first.lastCompletedBy, 'María (Limpieza)');
     });
 
-    test('conteo físico (stock-take) actualiza lastStockTakeDate y loguea diferencias',
+    test(
+        'conteo físico (stock-take) actualiza lastStockTakeDate y loguea diferencias',
         () async {
       final i1 = _makeItem(id: 's1', name: 'Harina', qty: 10);
       final i2 = _makeItem(id: 's2', name: 'Azúcar', qty: 5);
@@ -943,7 +946,8 @@ void main() {
     });
 
     test('CsvInventoryParser parsea plantilla de ejemplo correctamente', () {
-      final parsed = CsvInventoryParser.parse(CsvInventoryParser.sampleTemplate);
+      final parsed =
+          CsvInventoryParser.parse(CsvInventoryParser.sampleTemplate);
       expect(parsed.length, 3);
       expect(parsed[0].name, 'Harina 0000');
       expect(parsed[0].itemType, ItemType.consumable);
@@ -952,16 +956,113 @@ void main() {
       expect(parsed[2].itemType, ItemType.cleaning);
     });
 
-    test('AppStrings cubre ES, EN, DE e IT para claves críticas', () {
+    test('AppStrings cubre ES, EN, DE, IT y FR con integridad total', () {
+      expect(AppStrings.supportedCodes,
+          containsAll(['es', 'en', 'de', 'it', 'fr']));
+      final esMap = AppStrings.mapFor('es');
+      final baseKeys = esMap.keys.toSet();
+      expect(baseKeys.length, greaterThan(300));
+
+      final placeholderRegex = RegExp(r'\{([a-zA-Z0-9_]+)\}');
+      // Términos legítimamente idénticos al español en ciertos idiomas.
+      const allowedShared = {
+        'app_name',
+        'version_footer',
+        'pdf_col_temp',
+        'pdf_not_available',
+        'bottle_3_4',
+        'bottle_1_4',
+        'or_separator',
+        'no',
+        'general',
+        'error_with_detail',
+        'mode_manual',
+        'loc_freezer',
+        'stock_prefix',
+        'staff_fallback',
+        'brand_label',
+        'equip_available',
+        'filter_type',
+        'full_inventory_title',
+        'nav_inventory',
+        'pdf_col_event',
+        'pdf_col_unit_cost',
+        'pdf_haccp_btn',
+        'reason_label',
+        'status_operational',
+        'system_stock_line',
+        'temperature_celsius_label',
+        'temperature_modal_title',
+        'theme_system',
+        'pdf_col_deficit',
+        'status_in_stock',
+        'pdf_system_user',
+      };
+
       for (final code in AppStrings.supportedCodes) {
-        expect(AppStrings.translate(code, 'sign_in'), isNot('sign_in'));
-        expect(AppStrings.translate(code, 'try_demo'), isNot('try_demo'));
-        expect(AppStrings.translate(code, 'tab_86'), isNot('tab_86'));
-        expect(AppStrings.translate(code, 'tab_haccp'), isNot('tab_haccp'));
+        final langMap = AppStrings.mapFor(code);
+        expect(langMap.keys.toSet(), baseKeys, reason: 'Claves en $code');
+
+        var identicalCount = 0;
+        for (final key in baseKeys) {
+          final val = langMap[key]!;
+          expect(val.trim().isNotEmpty, isTrue, reason: '$code.$key vacío');
+
+          final esPlaceholders = placeholderRegex
+              .allMatches(esMap[key]!)
+              .map((m) => m.group(1)!)
+              .toSet();
+          final langPlaceholders =
+              placeholderRegex.allMatches(val).map((m) => m.group(1)!).toSet();
+          expect(langPlaceholders, esPlaceholders,
+              reason: 'Placeholders distintos en $code.$key');
+
+          if (esMap[key]!.contains('|')) {
+            expect(val.split('|').length, 2,
+                reason: 'Falta variante singular|plural en $code.$key');
+          }
+
+          if (code != 'es' &&
+              val == esMap[key] &&
+              !allowedShared.contains(key)) {
+            identicalCount++;
+          }
+        }
+        expect(identicalCount, 0,
+            reason: 'Quedaron claves copiadas del español en $code');
+      }
+
+      expect(AppStrings.translatePlural('en', 'items_singular_plural', 1),
+          '1 item');
+      expect(AppStrings.translatePlural('en', 'items_singular_plural', 4),
+          '4 items');
+      expect(AppStrings.translatePlural('fr', 'items_singular_plural', 2),
+          '2 articles');
+      expect(AppStrings.translate('de', 'login_title'), 'Anmelden');
+      expect(AppStrings.translate('it', 'logout'), 'Disconnetti');
+      expect(AppStrings.translate('fr', 'sign_in'), 'Se connecter');
+    });
+
+    test('FormValidators y HospitalityPresets responden en los 5 idiomas', () {
+      for (final code in AppStrings.supportedCodes) {
+        final err = FormValidators.validateEmail('', lang: code);
+        expect(err, isNotNull);
+        if (code != 'es') {
+          expect(err, isNot(FormValidators.validateEmail('', lang: 'es')));
+        }
+        final typeLabel =
+            HospitalityPresets.itemTypeLabel(ItemType.equipment, code);
+        expect(typeLabel.isNotEmpty, isTrue);
+        final station =
+            HospitalityPresets.stationLabel('Cocina caliente', code);
+        expect(station.isNotEmpty, isTrue);
+        final tasks = HospitalityPresets.localizedCleaningTasks(code);
+        expect(tasks.length, 5);
       }
     });
 
-    test('DemoSeedService puebla restaurante demo completo con todos los módulos',
+    test(
+        'DemoSeedService puebla restaurante demo completo con todos los módulos',
         () async {
       final auth = FakeAuthService();
       final config = AppConfigProvider(auth, firestore);

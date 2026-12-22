@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +10,7 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/screens/inventory/shopping_list_screen.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -131,8 +133,9 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content:
-                  Text('Mostrando contenido de: ${matchedLoc.first.name}')),
+            content: Text(context.trRead(
+                'showing_location_content', {'name': matchedLoc.first.name})),
+          ),
         );
         return;
       }
@@ -150,7 +153,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
 
     // 3. Código de barras estándar
     final matches = allItems
-        .where((i) => i.productBarcode != null && i.productBarcode!.trim() == code)
+        .where(
+            (i) => i.productBarcode != null && i.productBarcode!.trim() == code)
         .toList();
 
     if (matches.isNotEmpty) {
@@ -169,8 +173,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     if (!canManage) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content:
-                Text('No encontramos ningún artículo con el código $code.')),
+          content: Text(context.trRead('code_not_found_msg', {'code': code})),
+        ),
       );
       return;
     }
@@ -178,18 +182,18 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     final shouldCreate = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Artículo no encontrado'),
+        title: Text(ctx.tr('item_not_found_title')),
         content: Text(
-          'El código "$code" no está en tu inventario. ¿Quieres crearlo ahora?',
+          ctx.tr('item_not_found_create_msg', {'code': code}),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
+            child: Text(ctx.tr('cancel')),
           ),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Crear artículo'),
+            child: Text(ctx.tr('create_item_btn')),
           ),
         ],
       ),
@@ -212,98 +216,105 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     InventoryItem item,
     List<InventoryLocation> locations,
   ) {
-    String locName = 'Sin ubicación asignada';
+    String locName = context.trRead('no_location_assigned');
     for (final l in locations) {
       if (l.id == item.locationId) locName = l.name;
     }
     showModalBottomSheet(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const TintedIcon(icon: Icons.place_rounded, size: 48),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.productName,
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w800),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          HospitalityPresets.itemTypeLabel(item.itemType),
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .primary
-                      .withValues(alpha: 0.10),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      builder: (ctx) {
+        final lang = ctx.langCode;
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(22, 18, 22, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    const Text(
-                      'UBICACIÓN DE GUARDADO',
-                      style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.5),
+                    const TintedIcon(icon: Icons.place_rounded, size: 48),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.productName,
+                            style: const TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w800),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            HospitalityPresets.itemTypeLabel(
+                                item.itemType, lang),
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      item.subLocation != null && item.subLocation!.isNotEmpty
-                          ? '$locName → ${item.subLocation}'
-                          : locName,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.w700),
-                    ),
-                    if (item.station != null && item.station!.isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text('Puesto: ${item.station}'),
-                    ],
                   ],
                 ),
-              ),
-              if (item.technicalNotes != null &&
-                  item.technicalNotes!.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(
-                  item.technicalNotes!,
-                  style: const TextStyle(fontSize: 13),
+                const SizedBox(height: 16),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ctx.tr('saved_location_header'),
+                        style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.5),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        item.subLocation != null && item.subLocation!.isNotEmpty
+                            ? '$locName → ${item.subLocation}'
+                            : locName,
+                        style: const TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w700),
+                      ),
+                      if (item.station != null && item.station!.isNotEmpty) ...[
+                        const SizedBox(height: 4),
+                        Text(ctx.tr('station_label_value', {
+                          'station': HospitalityPresets.stationLabel(
+                              item.station!, lang),
+                        })),
+                      ],
+                    ],
+                  ),
+                ),
+                if (item.technicalNotes != null &&
+                    item.technicalNotes!.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    item.technicalNotes!,
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(ctx.tr('understood')),
+                  ),
                 ),
               ],
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.pop(ctx),
-                  child: const Text('Entendido'),
-                ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 
@@ -342,11 +353,13 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         return false;
       }
 
-      if (_selectedLocationId != null && item.locationId != _selectedLocationId) {
+      if (_selectedLocationId != null &&
+          item.locationId != _selectedLocationId) {
         return false;
       }
 
-      if (_selectedCategoryId != null && item.categoryId != _selectedCategoryId) {
+      if (_selectedCategoryId != null &&
+          item.categoryId != _selectedCategoryId) {
         return false;
       }
 
@@ -395,15 +408,209 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         final items = _applyFilters(allItems, appConfig.preferredStation);
         final canManage = appConfig.canManageRestaurant(restaurant?.id ?? '');
 
+        final embedded = WebShellScope.isEmbedded(context);
+        final bodyContent = restaurant == null
+            ? _buildNoRestaurantSelected(appConfig)
+            : Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: context.tr('search_hint'),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (_filter.isNotEmpty)
+                              IconButton(
+                                icon: const Icon(Icons.clear, size: 18),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _filter = '');
+                                },
+                              ),
+                            if (!kIsWeb)
+                              IconButton(
+                                tooltip: context.tr('scan_qr_tooltip'),
+                                icon: const Icon(Icons.qr_code_scanner_rounded,
+                                    size: 20),
+                                onPressed: () => _smartQrOrBarcodeScan(
+                                  restaurant.id,
+                                  allItems,
+                                  inventoryProvider.locations,
+                                  canManage,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      onChanged: (value) => setState(() => _filter = value),
+                    ),
+                  ),
+                  _buildShiftSummaryStrip(allItems),
+                  _buildFilterBar(
+                    inventoryProvider.locations,
+                    catalogProvider.categories,
+                    appConfig.preferredStation,
+                  ),
+                  if (items.isNotEmpty || _hasActiveFilters)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 4, 16, 6),
+                      child: Row(
+                        children: [
+                          Text(
+                            context.trPlural(
+                                'items_singular_plural', items.length),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.5),
+                            ),
+                          ),
+                          const Spacer(),
+                          if (_hasActiveFilters)
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 2),
+                                minimumSize: Size.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              ),
+                              onPressed: _clearAllFilters,
+                              child: Text(
+                                context.tr('clear_filters'),
+                                style: const TextStyle(fontSize: 11.5),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  Expanded(
+                    child: RefreshIndicator(
+                      onRefresh: _refreshData,
+                      child: inventoryProvider.isLoading && allItems.isEmpty
+                          ? const Center(child: CircularProgressIndicator())
+                          : items.isEmpty
+                              ? ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  children: [
+                                    const SizedBox(height: 60),
+                                    EmptyState(
+                                      icon: !_hasActiveFilters
+                                          ? Icons.inventory_2_outlined
+                                          : Icons.search_off_rounded,
+                                      title: !_hasActiveFilters
+                                          ? context.tr('inventory_empty_title')
+                                          : context.tr('no_results_title'),
+                                      message: !_hasActiveFilters
+                                          ? context.tr('inventory_empty_msg')
+                                          : context.tr('no_results_msg'),
+                                      action: _hasActiveFilters
+                                          ? OutlinedButton(
+                                              onPressed: _clearAllFilters,
+                                              child: Text(
+                                                  context.tr('clear_filters')),
+                                            )
+                                          : (canManage
+                                              ? OutlinedButton.icon(
+                                                  icon: _isSeedingDemo
+                                                      ? const SizedBox(
+                                                          width: 16,
+                                                          height: 16,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                  strokeWidth:
+                                                                      2),
+                                                        )
+                                                      : const Icon(
+                                                          Icons
+                                                              .auto_awesome_outlined,
+                                                          size: 18),
+                                                  label: Text(context
+                                                      .tr('load_demo_items')),
+                                                  onPressed: _isSeedingDemo
+                                                      ? null
+                                                      : () =>
+                                                          _loadSampleItemsForCurrent(
+                                                              restaurant.id),
+                                                )
+                                              : null),
+                                    ),
+                                  ],
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.only(bottom: 90),
+                                  itemCount: items.length,
+                                  itemBuilder: (context, index) {
+                                    final item = items[index];
+                                    return InventoryItemCard(
+                                      item: item,
+                                      restaurantId: restaurant.id,
+                                      locationName:
+                                          locationNames[item.locationId],
+                                      categoryName:
+                                          categoryNames[item.categoryId],
+                                      onUpdate: () {},
+                                    );
+                                  },
+                                ),
+                    ),
+                  ),
+                ],
+              );
+
+        if (embedded) {
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            body: Column(
+              children: [
+                WebPageHeader(
+                  eyebrow: restaurant?.name,
+                  title: context.tr('nav_inventory'),
+                  subtitle: context.tr('web_inventory_subtitle'),
+                  actions: [
+                    if (restaurant != null && canManage)
+                      FilledButton.icon(
+                        onPressed: () => _addNewItem(restaurant.id),
+                        icon: const Icon(Icons.add_rounded, size: 18),
+                        label: Text(context.tr('add_product_title')),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 13),
+                          textStyle: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: bodyContent,
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
         return Scaffold(
           appBar: AppBar(
             title: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text(
-                  'Mi Despensa',
-                  style: TextStyle(
+                Text(
+                  context.tr('app_name'),
+                  style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                     letterSpacing: -0.4,
@@ -428,12 +635,12 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   MaterialPageRoute(
                       builder: (context) => const OperationsHubScreen()),
                 ),
-                tooltip: 'Operaciones (86, Conteo, HACCP, Limpieza, Equipos)',
+                tooltip: context.tr('operations_tooltip'),
               ),
               IconButton(
                 icon: const Icon(Icons.bar_chart_rounded),
                 onPressed: () => Navigator.pushNamed(context, '/reports'),
-                tooltip: 'Reportes y Panel Ejecutivo',
+                tooltip: context.tr('reports_tooltip'),
               ),
               IconButton(
                 icon: const Icon(Icons.shopping_bag_outlined),
@@ -442,177 +649,22 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                         MaterialPageRoute(
                             builder: (context) => const ShoppingListScreen()))
                     .then((_) => _refreshData()),
-                tooltip: 'Lista de compras',
+                tooltip: context.tr('shopping_list'),
               ),
               IconButton(
                 icon: const Icon(Icons.storefront_outlined),
                 onPressed: () => _showRestaurantSelector(appConfig),
-                tooltip: 'Cambiar Establecimiento',
+                tooltip: context.tr('switch_restaurant_tooltip'),
               ),
               IconButton(
                 icon: const Icon(Icons.tune_rounded),
                 onPressed: () => Navigator.pushNamed(context, '/settings')
                     .then((_) => _refreshData()),
-                tooltip: 'Ajustes',
+                tooltip: context.tr('settings'),
               ),
             ],
           ),
-          body: restaurant == null
-              ? _buildNoRestaurantSelected(appConfig)
-              : Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                      child: TextField(
-                        controller: _searchController,
-                        decoration: InputDecoration(
-                          hintText: context.tr('search_hint'),
-                          prefixIcon:
-                              const Icon(Icons.search_rounded, size: 20),
-                          suffixIcon: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (_filter.isNotEmpty)
-                                IconButton(
-                                  icon: const Icon(Icons.clear, size: 18),
-                                  onPressed: () {
-                                    _searchController.clear();
-                                    setState(() => _filter = '');
-                                  },
-                                ),
-                              IconButton(
-                                tooltip: 'Escanear QR de zona, equipo o barras',
-                                icon: const Icon(
-                                    Icons.qr_code_scanner_rounded,
-                                    size: 20),
-                                onPressed: () => _smartQrOrBarcodeScan(
-                                  restaurant.id,
-                                  allItems,
-                                  inventoryProvider.locations,
-                                  canManage,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        onChanged: (value) => setState(() => _filter = value),
-                      ),
-                    ),
-                    _buildShiftSummaryStrip(allItems),
-                    _buildFilterBar(
-                      inventoryProvider.locations,
-                      catalogProvider.categories,
-                      appConfig.preferredStation,
-                    ),
-                    if (items.isNotEmpty || _hasActiveFilters)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 16, 6),
-                        child: Row(
-                          children: [
-                            Text(
-                              '${items.length} ${items.length == 1 ? 'artículo' : 'artículos'}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .onSurface
-                                    .withValues(alpha: 0.5),
-                              ),
-                            ),
-                            const Spacer(),
-                            if (_hasActiveFilters)
-                              TextButton(
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 2),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                onPressed: _clearAllFilters,
-                                child: const Text(
-                                  'Limpiar filtros',
-                                  style: TextStyle(fontSize: 11.5),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    Expanded(
-                      child: RefreshIndicator(
-                        onRefresh: _refreshData,
-                        child: inventoryProvider.isLoading && allItems.isEmpty
-                            ? const Center(child: CircularProgressIndicator())
-                            : items.isEmpty
-                                ? ListView(
-                                    physics:
-                                        const AlwaysScrollableScrollPhysics(),
-                                    children: [
-                                      const SizedBox(height: 60),
-                                      EmptyState(
-                                        icon: !_hasActiveFilters
-                                            ? Icons.inventory_2_outlined
-                                            : Icons.search_off_rounded,
-                                        title: !_hasActiveFilters
-                                            ? context.tr('inventory_empty_title')
-                                            : context.tr('no_results_title'),
-                                        message: !_hasActiveFilters
-                                            ? context.tr('inventory_empty_msg')
-                                            : context.tr('no_results_msg'),
-                                        action: _hasActiveFilters
-                                            ? OutlinedButton(
-                                                onPressed: _clearAllFilters,
-                                                child: Text(context
-                                                    .tr('clear_filters')),
-                                              )
-                                            : (canManage
-                                                ? OutlinedButton.icon(
-                                                    icon: _isSeedingDemo
-                                                        ? const SizedBox(
-                                                            width: 16,
-                                                            height: 16,
-                                                            child:
-                                                                CircularProgressIndicator(
-                                                                    strokeWidth:
-                                                                        2),
-                                                          )
-                                                        : const Icon(
-                                                            Icons
-                                                                .auto_awesome_outlined,
-                                                            size: 18),
-                                                    label: Text(context.tr(
-                                                        'load_demo_items')),
-                                                    onPressed: _isSeedingDemo
-                                                        ? null
-                                                        : () =>
-                                                            _loadSampleItemsForCurrent(
-                                                                restaurant.id),
-                                                  )
-                                                : null),
-                                      ),
-                                    ],
-                                  )
-                                : ListView.builder(
-                                    padding: const EdgeInsets.only(bottom: 90),
-                                    itemCount: items.length,
-                                    itemBuilder: (context, index) {
-                                      final item = items[index];
-                                      return InventoryItemCard(
-                                        item: item,
-                                        restaurantId: restaurant.id,
-                                        locationName:
-                                            locationNames[item.locationId],
-                                        categoryName:
-                                            categoryNames[item.categoryId],
-                                        onUpdate: () {},
-                                      );
-                                    },
-                                  ),
-                      ),
-                    ),
-                  ],
-                ),
+          body: bodyContent,
           floatingActionButton: (restaurant != null && canManage)
               ? FloatingActionButton(
                   onPressed: () => _addNewItem(restaurant.id),
@@ -661,7 +713,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       builder: (_) => const OperationsHubScreen(initialTab: 0)),
                 ),
                 child: StatusPill(
-                  label: '$count86 en 86 / Agotados',
+                  label: context.tr('alert_86_count', {'count': count86}),
                   color: AppColors.danger,
                   icon: Icons.block_rounded,
                 ),
@@ -671,10 +723,10 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             if (countLow > 0) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(20),
-                onTap: () => setState(
-                    () => _statusFilter = _StockStatusFilter.lowStock),
+                onTap: () =>
+                    setState(() => _statusFilter = _StockStatusFilter.lowStock),
                 child: StatusPill(
-                  label: '$countLow stock bajo',
+                  label: context.tr('alert_low_count', {'count': countLow}),
                   color: AppColors.amber,
                   icon: Icons.warning_amber_rounded,
                 ),
@@ -687,7 +739,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                 onTap: () => setState(
                     () => _statusFilter = _StockStatusFilter.expiringSoon),
                 child: StatusPill(
-                  label: '$countExp por vencer',
+                  label:
+                      context.tr('alert_expiring_count', {'count': countExp}),
                   color: AppColors.danger,
                   icon: Icons.schedule_rounded,
                 ),
@@ -703,7 +756,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       builder: (_) => const OperationsHubScreen(initialTab: 4)),
                 ),
                 child: StatusPill(
-                  label: '$countMaint en taller',
+                  label: context
+                      .tr('alert_maintenance_count', {'count': countMaint}),
                   color: AppColors.info,
                   icon: Icons.build_outlined,
                 ),
@@ -727,7 +781,10 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         children: [
           FilterChip(
             avatar: const Icon(Icons.badge_outlined, size: 15),
-            label: Text(preferredStation ?? context.tr('filter_my_station')),
+            label: Text(preferredStation != null
+                ? HospitalityPresets.stationLabel(
+                    preferredStation, context.langCode)
+                : context.tr('filter_my_station')),
             selected: _onlyMyStation && preferredStation != null,
             onSelected: (v) {
               if (preferredStation == null) {
@@ -756,7 +813,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             avatar: const Icon(Icons.layers_outlined, size: 15),
             label: Text(_selectedItemType == null
                 ? context.tr('filter_type')
-                : HospitalityPresets.itemTypeLabel(_selectedItemType!)),
+                : HospitalityPresets.itemTypeLabel(
+                    _selectedItemType!, context.langCode)),
             selected: _selectedItemType != null,
             onSelected: (_) => _pickItemTypeFilter(),
           ),
@@ -789,7 +847,9 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                         .firstWhere(
                           (l) => l.id == _selectedLocationId,
                           orElse: () => InventoryLocation(
-                              id: '', name: 'Ubicación', restaurantId: ''),
+                              id: '',
+                              name: context.tr('filter_location'),
+                              restaurantId: ''),
                         )
                         .name,
               ),
@@ -807,8 +867,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                     : categories
                         .firstWhere(
                           (c) => c.id == _selectedCategoryId,
-                          orElse: () =>
-                              ProductCategory(id: '', name: 'Categoría'),
+                          orElse: () => ProductCategory(
+                              id: '', name: context.tr('filter_category')),
                         )
                         .name,
               ),
@@ -840,10 +900,10 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             ),
             ...HospitalityPresets.stations.map(
               (s) => ListTile(
-                title: Text(s),
+                title: Text(HospitalityPresets.stationLabel(s, ctx.langCode)),
                 trailing: appConfig.preferredStation == s
                     ? Icon(Icons.check_rounded,
-                        color: Theme.of(context).colorScheme.primary)
+                        color: Theme.of(ctx).colorScheme.primary)
                     : null,
                 onTap: () {
                   appConfig.setPreferredStation(s);
@@ -870,16 +930,14 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                '¡Restaurante Demo creado con insumos, ollas, equipos, HACCP y limpieza!'),
-          ),
+          SnackBar(content: Text(context.trRead('demo_created_ok'))),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('No se pudo crear el demo: $e')),
+          SnackBar(
+              content: Text(context.trRead('demo_create_error', {'error': e}))),
         );
       }
     } finally {
@@ -892,7 +950,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     try {
       final count = await DemoSeedService.populateDemoData(
         restaurantId: restaurantId,
-        user: Provider.of<AppConfigProvider>(context, listen: false).currentUser,
+        user:
+            Provider.of<AppConfigProvider>(context, listen: false).currentUser,
         firestore: Provider.of<FirestoreService>(context, listen: false),
         inventory:
             Provider.of<InventoryManagementProvider>(context, listen: false),
@@ -901,13 +960,16 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text('Se cargaron $count artículos de ejemplo + HACCP y limpieza.')),
+            content:
+                Text(context.trRead('demo_items_loaded', {'count': count})),
+          ),
         );
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error cargando ejemplos: $e')),
+          SnackBar(
+              content: Text(context.trRead('demo_items_error', {'error': e}))),
         );
       }
     } finally {
@@ -923,18 +985,19 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
               child: Text(
-                'Filtrar por tipo de artículo',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ctx.tr('filter_by_item_type'),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
             ),
             ListTile(
-              title: const Text('Todos los tipos'),
+              title: Text(ctx.tr('all_types')),
               trailing: _selectedItemType == null
                   ? Icon(Icons.check_rounded,
-                      color: Theme.of(context).colorScheme.primary)
+                      color: Theme.of(ctx).colorScheme.primary)
                   : null,
               onTap: () {
                 setState(() => _selectedItemType = null);
@@ -943,10 +1006,10 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             ),
             ...ItemType.values.map(
               (t) => ListTile(
-                title: Text(HospitalityPresets.itemTypeLabel(t)),
+                title: Text(HospitalityPresets.itemTypeLabel(t, ctx.langCode)),
                 trailing: _selectedItemType == t
                     ? Icon(Icons.check_rounded,
-                        color: Theme.of(context).colorScheme.primary)
+                        color: Theme.of(ctx).colorScheme.primary)
                     : null,
                 onTap: () {
                   setState(() => _selectedItemType = t);
@@ -968,18 +1031,19 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
               child: Text(
-                'Filtrar por ubicación',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ctx.tr('filter_by_location'),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
             ),
             ListTile(
-              title: const Text('Todas las ubicaciones'),
+              title: Text(ctx.tr('all_locations')),
               trailing: _selectedLocationId == null
                   ? Icon(Icons.check_rounded,
-                      color: Theme.of(context).colorScheme.primary)
+                      color: Theme.of(ctx).colorScheme.primary)
                   : null,
               onTap: () {
                 setState(() => _selectedLocationId = null);
@@ -991,7 +1055,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                 title: Text(l.name),
                 trailing: _selectedLocationId == l.id
                     ? Icon(Icons.check_rounded,
-                        color: Theme.of(context).colorScheme.primary)
+                        color: Theme.of(ctx).colorScheme.primary)
                     : null,
                 onTap: () {
                   setState(() => _selectedLocationId = l.id);
@@ -1013,18 +1077,19 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           shrinkWrap: true,
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 20),
           children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(8, 4, 8, 8),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
               child: Text(
-                'Filtrar por categoría',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                ctx.tr('filter_by_category'),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
             ),
             ListTile(
-              title: const Text('Todas las categorías'),
+              title: Text(ctx.tr('all_categories')),
               trailing: _selectedCategoryId == null
                   ? Icon(Icons.check_rounded,
-                      color: Theme.of(context).colorScheme.primary)
+                      color: Theme.of(ctx).colorScheme.primary)
                   : null,
               onTap: () {
                 setState(() => _selectedCategoryId = null);
@@ -1036,7 +1101,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                 title: Text(c.name),
                 trailing: _selectedCategoryId == c.id
                     ? Icon(Icons.check_rounded,
-                        color: Theme.of(context).colorScheme.primary)
+                        color: Theme.of(ctx).colorScheme.primary)
                     : null,
                 onTap: () {
                   setState(() => _selectedCategoryId = c.id);
@@ -1057,15 +1122,15 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     return EmptyState(
       icon: Icons.storefront_outlined,
       title: hasRestaurants
-          ? 'Selecciona un establecimiento'
+          ? context.tr('select_restaurant_title')
           : context.tr('no_restaurants_title'),
       message: hasRestaurants
-          ? 'Elige el restaurante cuyo inventario quieres gestionar.'
+          ? context.tr('select_restaurant_msg')
           : context.tr('no_restaurants_msg'),
       action: hasRestaurants
           ? ElevatedButton.icon(
               icon: const Icon(Icons.storefront_outlined, size: 19),
-              label: const Text('Ver mis establecimientos'),
+              label: Text(context.tr('view_my_restaurants')),
               onPressed: () => _showRestaurantSelector(appConfig),
             )
           : Column(
@@ -1113,8 +1178,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
 
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Mis Establecimientos'),
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(dialogCtx.tr('my_restaurants_title')),
         content: SizedBox(
           width: double.maxFinite,
           child: Column(
@@ -1133,7 +1198,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                             .getRestaurant(restaurantId),
                         builder: (context, snapshot) {
                           if (!snapshot.hasData) {
-                            return const ListTile(title: Text('Cargando...'));
+                            return ListTile(title: Text(context.tr('loading')));
                           }
                           final restaurant = snapshot.data!;
                           final isSelected =
@@ -1147,7 +1212,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                 style: TextStyle(
                                     fontWeight:
                                         isSelected ? FontWeight.bold : null)),
-                            subtitle: Text('Token: ${restaurant.joinCode}'),
+                            subtitle: Text(context.tr(
+                                'token_label', {'code': restaurant.joinCode})),
                             trailing: isSelected
                                 ? Icon(Icons.check_circle_rounded,
                                     size: 18,
@@ -1156,7 +1222,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                 : null,
                             onTap: () {
                               appConfig.setSelectedRestaurant(restaurant);
-                              Navigator.pop(context);
+                              Navigator.pop(dialogCtx);
                             },
                           );
                         },
@@ -1165,35 +1231,35 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   ),
                 )
               else
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Text('No hay nada configurado aún.'),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: Text(dialogCtx.tr('nothing_configured_yet')),
                 ),
               const Divider(),
               if (appConfig.canCreateRestaurant)
                 ListTile(
                   leading: TintedIcon(
                     icon: Icons.add_business_outlined,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: Theme.of(dialogCtx).colorScheme.primary,
                     size: 38,
                     iconSize: 19,
                   ),
-                  title: const Text('Declarar nuevo establecimiento'),
+                  title: Text(dialogCtx.tr('declare_new_restaurant')),
                   onTap: () {
-                    Navigator.pop(context);
+                    Navigator.pop(dialogCtx);
                     _showCreateRestaurantDialog(appConfig);
                   },
                 ),
               ListTile(
                 leading: TintedIcon(
                   icon: Icons.qr_code_scanner_rounded,
-                  color: Theme.of(context).colorScheme.primary,
+                  color: Theme.of(dialogCtx).colorScheme.primary,
                   size: 38,
                   iconSize: 19,
                 ),
-                title: const Text('Unirse con código'),
+                title: Text(dialogCtx.tr('join_with_code')),
                 onTap: () {
-                  Navigator.pop(context);
+                  Navigator.pop(dialogCtx);
                   _showJoinByCodeDialog(appConfig);
                 },
               ),
@@ -1208,29 +1274,32 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     final codeController = TextEditingController();
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Unirse a un Establecimiento'),
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(dialogCtx.tr('join_restaurant_title')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: codeController,
               decoration: InputDecoration(
-                labelText: 'Token de Unión',
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.camera_alt),
-                  onPressed: () async {
-                    if (!mounted) return;
-                    final result = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (context) => const SimpleScannerScreen()),
-                    );
-                    if (result != null) {
-                      codeController.text = result.toString();
-                    }
-                  },
-                ),
+                labelText: dialogCtx.tr('join_token_label'),
+                suffixIcon: kIsWeb
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.camera_alt),
+                        onPressed: () async {
+                          if (!mounted) return;
+                          final result = await Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (context) =>
+                                    const SimpleScannerScreen()),
+                          );
+                          if (result != null) {
+                            codeController.text = result.toString();
+                          }
+                        },
+                      ),
               ),
               textCapitalization: TextCapitalization.characters,
             ),
@@ -1238,12 +1307,12 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar')),
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: Text(dialogCtx.tr('cancel'))),
           ElevatedButton(
             onPressed: () async {
               if (codeController.text.trim().isNotEmpty) {
-                final navigator = Navigator.of(context);
+                final navigator = Navigator.of(dialogCtx);
                 final messenger = ScaffoldMessenger.of(context);
                 try {
                   await appConfig
@@ -1254,11 +1323,11 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                 }
               }
             },
-            child: const Text('Unirse'),
+            child: Text(dialogCtx.tr('join_btn')),
           ),
         ],
       ),
-    );
+    ).whenComplete(codeController.dispose);
   }
 
   void _showCreateRestaurantDialog(AppConfigProvider appConfig) {
@@ -1272,7 +1341,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
       barrierDismissible: false,
       builder: (dialogCtx) => StatefulBuilder(
         builder: (dialogCtx, setLocal) => AlertDialog(
-          title: const Text('Declarar Establecimiento'),
+          title: Text(dialogCtx.tr('declare_restaurant_title')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1280,13 +1349,15 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   controller: nameController,
                   enabled: !isCreating,
                   textCapitalization: TextCapitalization.words,
-                  decoration: const InputDecoration(labelText: 'Nombre *')),
+                  decoration: InputDecoration(
+                      labelText: dialogCtx.tr('name_required_label'))),
               const SizedBox(height: 12),
               TextField(
                   controller: addressController,
                   enabled: !isCreating,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(labelText: 'Dirección *')),
+                  decoration: InputDecoration(
+                      labelText: dialogCtx.tr('address_required_label'))),
               if (errorMsg != null) ...[
                 const SizedBox(height: 12),
                 Text(
@@ -1302,7 +1373,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           actions: [
             TextButton(
                 onPressed: isCreating ? null : () => Navigator.pop(dialogCtx),
-                child: const Text('Cancelar')),
+                child: Text(dialogCtx.tr('cancel'))),
             ElevatedButton(
               onPressed: isCreating
                   ? null
@@ -1311,7 +1382,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       final address = addressController.text.trim();
                       if (name.isEmpty || address.isEmpty) {
                         setLocal(() => errorMsg =
-                            'Completa el nombre y la dirección del establecimiento.');
+                            dialogCtx.trRead('complete_name_address'));
                         return;
                       }
                       setLocal(() {
@@ -1360,7 +1431,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       } catch (e) {
                         setLocal(() {
                           isCreating = false;
-                          errorMsg = 'No se pudo crear: $e';
+                          errorMsg =
+                              dialogCtx.trRead('create_error', {'error': e});
                         });
                       }
                     },
@@ -1371,7 +1443,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: Colors.white),
                     )
-                  : const Text('Crear'),
+                  : Text(dialogCtx.tr('create')),
             ),
           ],
         ),

@@ -51,43 +51,23 @@ class _LoginScreenState extends State<LoginScreen> {
     } on FirebaseAuthException catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = _getErrorMessage(e);
+        _error = AppStrings.authErrorMessage(
+            context.langCodeRead, e.code, e.message);
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'No se pudo iniciar sesión: $e';
+        _error = context.trRead('auth_sign_in_failed', {'error': e});
       });
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  String _getErrorMessage(FirebaseAuthException e) {
-    switch (e.code) {
-      case 'user-not-found':
-        return 'No existe una cuenta con este correo.';
-      case 'wrong-password':
-        return 'La contraseña es incorrecta.';
-      case 'invalid-credential':
-        return 'Correo electrónico o contraseña incorrectos.';
-      case 'invalid-email':
-        return 'El correo electrónico no es válido.';
-      case 'user-disabled':
-        return 'Esta cuenta ha sido deshabilitada.';
-      case 'too-many-requests':
-        return 'Demasiados intentos fallidos. Espera unos minutos e intenta de nuevo.';
-      case 'network-request-failed':
-        return 'Sin conexión a internet. Verifica tu red.';
-      default:
-        return 'No se pudo iniciar sesión: ${e.message ?? e.code}';
-    }
-  }
-
   Future<void> _resetPassword() async {
     if (_emailController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Escribe tu correo electrónico primero.')),
+        SnackBar(content: Text(context.trRead('email_first'))),
       );
       return;
     }
@@ -100,14 +80,14 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Te enviamos un correo para restablecer la clave.')),
+        SnackBar(content: Text(context.trRead('reset_email_sent'))),
       );
     } catch (e) {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('No se pudo enviar el correo: $e')),
+        SnackBar(
+            content: Text(context.trRead('reset_email_error', {'error': e}))),
       );
     }
   }
@@ -141,8 +121,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             visualDensity: VisualDensity.compact,
                             selected: active,
-                            onSelected: (_) =>
-                                localeProvider.setLanguage(code),
+                            onSelected: (_) => localeProvider.setLanguage(code),
                           );
                         }).toList(),
                       ),
@@ -252,7 +231,10 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               keyboardType: TextInputType.emailAddress,
                               autofillHints: const [AutofillHints.email],
-                              validator: FormValidators.validateEmail,
+                              validator: (v) => FormValidators.validateEmail(
+                                v,
+                                lang: context.langCodeRead,
+                              ),
                             ),
                             const SizedBox(height: 14),
                             TextFormField(
@@ -272,7 +254,10 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                               obscureText: _obscurePassword,
-                              validator: FormValidators.validatePassword,
+                              validator: (v) => FormValidators.validatePassword(
+                                v,
+                                lang: context.langCodeRead,
+                              ),
                             ),
                             Align(
                               alignment: Alignment.centerRight,
@@ -308,7 +293,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   padding: const EdgeInsets.symmetric(
                                       horizontal: 10),
                                   child: Text(
-                                    'o',
+                                    context.tr('or_separator'),
                                     style:
                                         TextStyle(fontSize: 12, color: muted),
                                   ),

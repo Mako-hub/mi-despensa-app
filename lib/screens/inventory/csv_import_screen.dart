@@ -3,11 +3,13 @@ import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
@@ -53,11 +55,10 @@ class CsvInventoryParser {
     );
     if (rows.isEmpty) return [];
 
-    final startIndex =
-        rows.first.isNotEmpty &&
-                rows.first.first.toString().toLowerCase().contains('nombre')
-            ? 1
-            : 0;
+    final startIndex = rows.first.isNotEmpty &&
+            rows.first.first.toString().toLowerCase().contains('nombre')
+        ? 1
+        : 0;
 
     final result = <ParsedCsvItem>[];
     for (var i = startIndex; i < rows.length; i++) {
@@ -169,7 +170,8 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
           if (locMap.containsKey(key)) {
             locationId = locMap[key];
           } else {
-            final newLoc = await inv.addLocation(row.locationName!, resId, null);
+            final newLoc =
+                await inv.addLocation(row.locationName!, resId, null);
             locMap[key] = newLoc.id;
             locationId = newLoc.id;
           }
@@ -217,10 +219,10 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
           station: row.station,
           categoryId: categoryId,
           itemType: row.itemType,
-          equipmentStatus:
-              row.itemType == ItemType.equipment || row.itemType == ItemType.utensil
-                  ? EquipmentStatus.available
-                  : null,
+          equipmentStatus: row.itemType == ItemType.equipment ||
+                  row.itemType == ItemType.utensil
+              ? EquipmentStatus.available
+              : null,
           onShoppingList: false,
           lastUpdated: Timestamp.now(),
         );
@@ -235,13 +237,18 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('¡Se importaron $created artículos con éxito!')),
+        SnackBar(
+          content:
+              Text(context.trRead('csv_import_success', {'count': created})),
+        ),
       );
       Navigator.pop(context);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error durante la importación: $e')),
+        SnackBar(
+          content: Text(context.trRead('csv_import_error', {'error': e})),
+        ),
       );
     } finally {
       if (mounted) setState(() => _importing = false);
@@ -250,19 +257,20 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.langCode;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Importar desde CSV')),
+      appBar: AppBar(title: Text(context.tr('csv_import_title'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
         children: [
-          const SectionHeader(
-            title: 'Carga masiva de inventario',
-            subtitle:
-                'Pega filas CSV (Excel/Sheets) para cargar cientos de insumos, ollas o equipos en segundos.',
+          SectionHeader(
+            title: context.tr('csv_bulk_title'),
+            subtitle: context.tr('csv_bulk_subtitle'),
           ),
           OutlinedButton.icon(
             icon: const Icon(Icons.description_outlined, size: 18),
-            label: const Text('Cargar plantilla de ejemplo'),
+            label: Text(context.tr('load_sample_template')),
             onPressed: () {
               _csvController.text = CsvInventoryParser.sampleTemplate;
               _updatePreview();
@@ -283,9 +291,9 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
           const SizedBox(height: 14),
           if (_preview.isNotEmpty) ...[
             SectionHeader(
-              title: 'Vista previa (${_preview.length} artículos)',
-              subtitle:
-                  'Las ubicaciones y categorías nuevas se crearán automáticamente.',
+              title:
+                  context.tr('csv_preview_title', {'count': _preview.length}),
+              subtitle: context.tr('csv_preview_subtitle'),
             ),
             ..._preview.take(10).map((p) => Card(
                   margin: const EdgeInsets.only(bottom: 6),
@@ -294,9 +302,13 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
                     title: Text(p.name,
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(
-                      '${p.quantity} ${p.unit} · mín ${p.minStock}'
+                      '${context.tr('csv_item_summary', {
+                            'qty': p.quantity,
+                            'unit': p.unit,
+                            'min': p.minStock,
+                          })}'
                       '${p.locationName != null ? ' · ${p.locationName}' : ''}'
-                      '${p.station != null ? ' · ${p.station}' : ''}',
+                      '${p.station != null ? ' · ${HospitalityPresets.stationLabel(p.station!, lang)}' : ''}',
                     ),
                   ),
                 )),
@@ -313,7 +325,8 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.upload_file_rounded),
-              label: Text('Importar ${_preview.length} artículos'),
+              label: Text(
+                  context.tr('csv_import_btn', {'count': _preview.length})),
             ),
           ],
         ],

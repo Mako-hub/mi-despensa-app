@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 
 class SimpleScannerScreen extends StatefulWidget {
@@ -17,9 +18,9 @@ class _SimpleScannerScreenState extends State<SimpleScannerScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text(
-          'Escanear código',
-          style: TextStyle(color: Colors.white),
+        title: Text(
+          context.tr('scanner_title'),
+          style: const TextStyle(color: Colors.white),
         ),
         backgroundColor: Colors.black,
         foregroundColor: Colors.white,
@@ -64,16 +65,16 @@ class _SimpleScannerScreenState extends State<SimpleScannerScreen> {
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: Colors.white12),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(Icons.qr_code_scanner_rounded,
+                  const Icon(Icons.qr_code_scanner_rounded,
                       color: Colors.white, size: 20),
-                  SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Flexible(
                     child: Text(
-                      'Apunta al código QR o de barras',
-                      style: TextStyle(
+                      context.tr('scanner_hint'),
+                      style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
                         fontWeight: FontWeight.w500,
