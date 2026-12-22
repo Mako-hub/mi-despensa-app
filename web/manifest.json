@@ -1,12 +1,12 @@
 {
-    "name": "mi_despensa_app",
-    "short_name": "mi_despensa_app",
+    "name": "Mi Despensa · Consola de gestión",
+    "short_name": "Mi Despensa",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
-    "orientation": "portrait-primary",
+    "background_color": "#F7F8F5",
+    "theme_color": "#1B4332",
+    "description": "Gestión de inventario y operaciones para restaurantes y hoteles.",
+    "orientation": "any",
     "prefer_related_applications": false,
     "icons": [
         {

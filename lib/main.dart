@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
@@ -31,6 +32,7 @@ import 'package:mi_despensa_app/screens/settings/categories_screen.dart';
 import 'package:mi_despensa_app/screens/settings/suppliers_screen.dart';
 import 'package:mi_despensa_app/screens/settings/restaurant_settings_screen.dart';
 import 'package:mi_despensa_app/screens/settings/user_management_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_dashboard_screen.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'firebase_options.dart';
@@ -157,7 +159,9 @@ class AuthGate extends StatelessWidget {
           return const EmailVerificationScreen();
         }
 
-        return const InventoryListScreen();
+        return kIsWeb
+            ? const WebDashboardScreen()
+            : const InventoryListScreen();
       },
     );
   }
