@@ -47,6 +47,7 @@ abstract class FirestoreService {
   Future<List<ProductCategory>> getAllCategories(String restaurantId);
   Future<void> createCategory(ProductCategory category);
   Future<void> deleteCategory(String categoryId, String restaurantId);
+  Future<void> updateCategory(ProductCategory category, String restaurantId);
 
   // Operaciones para proveedores
   Future<List<Supplier>> getSuppliers(String restaurantId);

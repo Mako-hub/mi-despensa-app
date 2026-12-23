@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:mi_despensa_app/theme/app_theme.dart';
-import 'package:mi_despensa_app/widgets/ui_kit.dart';
+import 'package:mi_despensa_app/theme/web_theme.dart';
 
 /// Contexto de la consola web cuando una pantalla se muestra embebida en el
 /// shell de escritorio. Las rutas empujadas con Navigator no heredan este
-/// scope, por lo que conservan su AppBar y su comportamiento móvil.
+/// scope, por lo que conservan su AppBar y botón volver, pero igualmente
+/// heredan [WebThemeData] cuando `kIsWeb`.
 class WebShellScope extends InheritedWidget {
   final ValueChanged<int>? onNavigate;
 
@@ -17,7 +17,6 @@ class WebShellScope extends InheritedWidget {
   static WebShellScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<WebShellScope>();
 
-  /// True solo cuando la pantalla está dentro del shell ancho de escritorio.
   static bool isEmbedded(BuildContext context) => maybeOf(context) != null;
 
   @override
@@ -25,28 +24,89 @@ class WebShellScope extends InheritedWidget {
       oldWidget.onNavigate != onNavigate;
 }
 
-Color webBorder(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return isDark ? AppColors.darkBorder : AppColors.lightBorder;
+/// Acceso rápido a los tokens semánticos según el tema activo (claro/oscuro).
+class WebPalette {
+  const WebPalette._();
+
+  static bool isDark(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark;
+
+  static Color bg(BuildContext context) => WebColors.bg(dark: isDark(context));
+  static Color surface(BuildContext context) =>
+      WebColors.surface(dark: isDark(context));
+  static Color surface2(BuildContext context) =>
+      WebColors.surface2(dark: isDark(context));
+  static Color surface3(BuildContext context) =>
+      WebColors.surface3(dark: isDark(context));
+  static Color title(BuildContext context) =>
+      WebColors.title(dark: isDark(context));
+  static Color ink(BuildContext context) =>
+      WebColors.ink(dark: isDark(context));
+  static Color ink2(BuildContext context) =>
+      WebColors.ink2(dark: isDark(context));
+  static Color muted(BuildContext context) =>
+      WebColors.muted(dark: isDark(context));
+  static Color border(BuildContext context) =>
+      WebColors.border(dark: isDark(context));
+  static Color borderStrong(BuildContext context) =>
+      WebColors.borderStrong(dark: isDark(context));
+
+  static Color primary(BuildContext context) =>
+      WebColors.primary(dark: isDark(context));
+  static Color primaryStrong(BuildContext context) =>
+      WebColors.primaryStrong(dark: isDark(context));
+  static Color primarySoft(BuildContext context) =>
+      WebColors.primarySoft(dark: isDark(context));
+  static Color onPrimary(BuildContext context) =>
+      WebColors.onPrimary(dark: isDark(context));
+  static Color primaryInk(BuildContext context) =>
+      WebColors.primaryInk(dark: isDark(context));
+
+  static Color success(BuildContext context) =>
+      WebColors.success(dark: isDark(context));
+  static Color successSoft(BuildContext context) =>
+      WebColors.successSoft(dark: isDark(context));
+  static Color warning(BuildContext context) =>
+      WebColors.warning(dark: isDark(context));
+  static Color warningSoft(BuildContext context) =>
+      WebColors.warningSoft(dark: isDark(context));
+  static Color danger(BuildContext context) =>
+      WebColors.danger(dark: isDark(context));
+  static Color dangerSoft(BuildContext context) =>
+      WebColors.dangerSoft(dark: isDark(context));
+  static Color info(BuildContext context) =>
+      WebColors.info(dark: isDark(context));
+  static Color infoSoft(BuildContext context) =>
+      WebColors.infoSoft(dark: isDark(context));
+
+  static Color sidebarBg(BuildContext context) =>
+      WebColors.sidebarBg(dark: isDark(context));
+  static Color sidebarBorder(BuildContext context) =>
+      WebColors.sidebarBorder(dark: isDark(context));
+  static Color sidebarInk(BuildContext context) =>
+      WebColors.sidebarInk(dark: isDark(context));
+  static Color sidebarMuted(BuildContext context) =>
+      WebColors.sidebarMuted(dark: isDark(context));
+  static Color sidebarAccent(BuildContext context) =>
+      WebColors.sidebarAccent(dark: isDark(context));
+
+  static Color topbarBg(BuildContext context) =>
+      WebColors.topbarBg(dark: isDark(context));
 }
 
-Color webMuted(BuildContext context, [double alpha = 0.58]) =>
-    Theme.of(context).colorScheme.onSurface.withValues(alpha: alpha);
-
-Color webSunken(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  return isDark ? AppColors.darkSurfaceAlt : AppColors.lightBg;
-}
+Color webBorder(BuildContext context) => WebPalette.border(context);
+Color webSunken(BuildContext context) => WebPalette.surface2(context);
+Color webMuted(BuildContext context, [double alpha = 0.72]) =>
+    WebPalette.muted(context).withValues(alpha: alpha.clamp(0.0, 1.0));
 
 TextStyle webTabular([TextStyle? style]) => (style ?? const TextStyle())
     .copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
 
 List<BoxShadow> webRestShadow(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  if (isDark) {
+  if (WebPalette.isDark(context)) {
     return const [
       BoxShadow(
-        color: Color(0x33000000),
+        color: Color(0x40000000),
         blurRadius: 2,
         offset: Offset(0, 1),
       ),
@@ -54,46 +114,20 @@ List<BoxShadow> webRestShadow(BuildContext context) {
   }
   return const [
     BoxShadow(
-      color: Color(0x0A101828),
-      blurRadius: 2,
-      offset: Offset(0, 1),
-    ),
-    BoxShadow(
-      color: Color(0x06101828),
-      blurRadius: 10,
-      offset: Offset(0, 3),
-    ),
-  ];
-}
-
-List<BoxShadow> webHoverShadow(BuildContext context) {
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  if (isDark) {
-    return const [
-      BoxShadow(
-        color: Color(0x66000000),
-        blurRadius: 24,
-        offset: Offset(0, 10),
-      ),
-    ];
-  }
-  return const [
-    BoxShadow(
-      color: Color(0x14101828),
-      blurRadius: 24,
-      offset: Offset(0, 10),
-    ),
-    BoxShadow(
-      color: Color(0x0A101828),
-      blurRadius: 4,
+      color: Color(0x0D1B1A14),
+      blurRadius: 3,
       offset: Offset(0, 1),
     ),
   ];
 }
 
-/// Cabecera de página para la consola web: título, subtítulo y acciones.
+/// Cabecera unificada para TODAS las pantallas de la consola web.
+///
+/// Usa siempre [WebPalette.title] (`#FFFFFF` en modo oscuro — idéntico a
+/// "Mi Despensa" en el sidebar — y `#181713` en modo claro).
 class WebPageHeader extends StatelessWidget {
   final String title;
+  final Color? titleColor;
   final String? subtitle;
   final List<Widget> actions;
   final String? eyebrow;
@@ -101,6 +135,7 @@ class WebPageHeader extends StatelessWidget {
   const WebPageHeader({
     super.key,
     required this.title,
+    this.titleColor,
     this.subtitle,
     this.actions = const [],
     this.eyebrow,
@@ -108,7 +143,6 @@ class WebPageHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = webMuted(context);
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -116,48 +150,62 @@ class WebPageHeader extends StatelessWidget {
         if (eyebrow != null) ...[
           Text(
             eyebrow!.toUpperCase(),
-            style: TextStyle(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 1.1,
-              color: muted,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: webSans(
+              context,
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: WebPalette.primary(context),
+              letterSpacing: 0.9,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
         ],
         Text(
           title,
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.6,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: webSans(
+            context,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            color: titleColor ?? WebPalette.title(context),
+            letterSpacing: -0.45,
             height: 1.15,
           ),
         ),
         if (subtitle != null) ...[
-          const SizedBox(height: 5),
+          const SizedBox(height: 2),
           Text(
             subtitle!,
-            style: TextStyle(fontSize: 13, color: muted, height: 1.35),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: webSans(
+              context,
+              fontSize: 12,
+              color: WebPalette.muted(context),
+              height: 1.3,
+            ),
           ),
         ],
       ],
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(28, 24, 28, 18),
+      padding: WebColors.headerPadding,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth < 640) {
+          if (constraints.maxWidth < 680) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 titleBlock,
                 if (actions.isNotEmpty) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
+                    spacing: 6,
+                    runSpacing: 6,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: actions,
                   ),
@@ -170,10 +218,10 @@ class WebPageHeader extends StatelessWidget {
             children: [
               Expanded(child: titleBlock),
               if (actions.isNotEmpty) ...[
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
+                  spacing: 6,
+                  runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: actions,
                 ),
@@ -186,28 +234,51 @@ class WebPageHeader extends StatelessWidget {
   }
 }
 
-/// Tarjeta con hover: borde, sombra y elevación sutil.
+/// Tarjeta estática unificada.
+class WebCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+  final Color? color;
+
+  const WebCard({
+    super.key,
+    required this.child,
+    this.padding = WebColors.cardPadding,
+    this.radius = WebColors.radius,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: color ?? WebPalette.surface(context),
+        borderRadius: BorderRadius.circular(radius),
+        border: Border.all(color: WebPalette.border(context)),
+        boxShadow: webRestShadow(context),
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+/// Tarjeta con estado hover unificada.
 class WebHoverCard extends StatefulWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final VoidCallback? onTap;
   final double radius;
-  final Color? accent;
   final bool lift;
-  final double? width;
-  final double? height;
   final Color? color;
 
   const WebHoverCard({
     super.key,
     required this.child,
-    this.padding = const EdgeInsets.all(18),
+    this.padding = WebColors.cardPadding,
     this.onTap,
-    this.radius = 18,
-    this.accent,
-    this.lift = true,
-    this.width,
-    this.height,
+    this.radius = WebColors.radius,
+    this.lift = false,
     this.color,
   });
 
@@ -220,36 +291,26 @@ class _WebHoverCardState extends State<WebHoverCard> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final accent = widget.accent ?? theme.colorScheme.primary;
     final interactive = widget.onTap != null;
     final highlighted = _hover && interactive;
-    final surface =
-        widget.color ?? theme.cardTheme.color ?? theme.colorScheme.surface;
+    final surface = widget.color ?? WebPalette.surface(context);
 
     return MouseRegion(
       cursor: interactive ? SystemMouseCursors.click : MouseCursor.defer,
       onEnter: (_) => setState(() => _hover = true),
       onExit: (_) => setState(() => _hover = false),
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 170),
+        duration: const Duration(milliseconds: 140),
         curve: Curves.easeOut,
-        width: widget.width,
-        height: widget.height,
-        transform: interactive && widget.lift
-            ? Matrix4.translationValues(0, _hover ? -2 : 0, 0)
-            : null,
         decoration: BoxDecoration(
           color: surface,
           borderRadius: BorderRadius.circular(widget.radius),
           border: Border.all(
             color: highlighted
-                ? accent.withValues(alpha: isDark ? 0.55 : 0.35)
-                : webBorder(context),
+                ? WebPalette.primary(context).withValues(alpha: 0.5)
+                : WebPalette.border(context),
           ),
-          boxShadow:
-              highlighted ? webHoverShadow(context) : webRestShadow(context),
+          boxShadow: webRestShadow(context),
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
@@ -258,9 +319,9 @@ class _WebHoverCardState extends State<WebHoverCard> {
             onTap: widget.onTap,
             borderRadius: BorderRadius.circular(widget.radius),
             hoverColor: interactive
-                ? accent.withValues(alpha: isDark ? 0.04 : 0.02)
+                ? WebPalette.primary(context).withValues(alpha: 0.05)
                 : Colors.transparent,
-            splashColor: accent.withValues(alpha: 0.08),
+            splashColor: WebPalette.primary(context).withValues(alpha: 0.08),
             highlightColor: Colors.transparent,
             child: Padding(padding: widget.padding, child: widget.child),
           ),
@@ -270,15 +331,169 @@ class _WebHoverCardState extends State<WebHoverCard> {
   }
 }
 
-/// Botón de icono con estado hover, activo y tooltip; área táctil de 40px.
+/// Botón secundario unificado (32px).
+class WebButton extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final bool enabled;
+
+  const WebButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.enabled = true,
+  });
+
+  @override
+  State<WebButton> createState() => _WebButtonState();
+}
+
+class _WebButtonState extends State<WebButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled && widget.onPressed != null;
+    final hover = _hover && enabled;
+    final color = enabled
+        ? (hover ? WebPalette.title(context) : WebPalette.ink(context))
+        : WebPalette.muted(context).withValues(alpha: 0.55);
+
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: enabled ? (_) => setState(() => _hover = true) : null,
+      onExit: enabled ? (_) => setState(() => _hover = false) : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? widget.onPressed : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: WebColors.controlHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
+          decoration: BoxDecoration(
+            color: enabled
+                ? (hover
+                    ? WebPalette.surface3(context)
+                    : WebPalette.surface2(context))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(WebColors.radiusSm),
+            border: Border.all(
+              color: hover
+                  ? WebPalette.borderStrong(context)
+                  : WebPalette.border(context),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 15, color: color),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                widget.label,
+                style: webSans(
+                  context,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botón primario unificado (32px) con contraste AA garantizado en ambos temas.
+class WebPrimaryButton extends StatefulWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final bool enabled;
+
+  const WebPrimaryButton({
+    super.key,
+    required this.label,
+    this.icon,
+    this.onPressed,
+    this.enabled = true,
+  });
+
+  @override
+  State<WebPrimaryButton> createState() => _WebPrimaryButtonState();
+}
+
+class _WebPrimaryButtonState extends State<WebPrimaryButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = widget.enabled && widget.onPressed != null;
+    final hover = _hover && enabled;
+    final fg = enabled
+        ? WebPalette.onPrimary(context)
+        : WebPalette.muted(context).withValues(alpha: 0.6);
+
+    return MouseRegion(
+      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+      onEnter: enabled ? (_) => setState(() => _hover = true) : null,
+      onExit: enabled ? (_) => setState(() => _hover = false) : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: enabled ? widget.onPressed : null,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          height: WebColors.controlHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: enabled
+                ? (hover
+                    ? WebPalette.primaryStrong(context)
+                    : WebPalette.primary(context))
+                : WebPalette.surface3(context),
+            borderRadius: BorderRadius.circular(WebColors.radiusSm),
+            border: Border.all(
+              color: enabled
+                  ? Colors.transparent
+                  : WebPalette.border(context),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.icon != null) ...[
+                Icon(widget.icon, size: 15, color: fg),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                widget.label,
+                style: webSans(
+                  context,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: fg,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botón de icono unificado (34×34).
 class WebIconButton extends StatefulWidget {
   final IconData icon;
   final String tooltip;
   final VoidCallback? onPressed;
   final bool active;
   final Color? color;
-  final double size;
-  final double iconSize;
   final String? badge;
 
   const WebIconButton({
@@ -288,8 +503,6 @@ class WebIconButton extends StatefulWidget {
     required this.onPressed,
     this.active = false,
     this.color,
-    this.size = 40,
-    this.iconSize = 20,
     this.badge,
   });
 
@@ -302,82 +515,140 @@ class _WebIconButtonState extends State<WebIconButton> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final enabled = widget.onPressed != null;
-    final tint = widget.color ?? theme.colorScheme.primary;
-    final iconColor = !enabled
-        ? webMuted(context, 0.35)
-        : widget.active
-            ? tint
-            : theme.colorScheme.onSurface
-                .withValues(alpha: _hover ? 0.95 : 0.68);
-    final background = !enabled
-        ? Colors.transparent
-        : widget.active
-            ? tint.withValues(alpha: isDark ? 0.2 : 0.12)
-            : _hover
-                ? theme.colorScheme.onSurface
-                    .withValues(alpha: isDark ? 0.1 : 0.06)
-                : Colors.transparent;
+    final hover = _hover && enabled;
+    final tint = widget.color ?? WebPalette.primary(context);
+    final bg = widget.active
+        ? tint.withValues(alpha: 0.14)
+        : hover
+            ? WebPalette.surface2(context)
+            : Colors.transparent;
+    final borderColor = widget.active
+        ? tint.withValues(alpha: 0.4)
+        : hover
+            ? WebPalette.border(context)
+            : Colors.transparent;
+    final iconColor = widget.active
+        ? tint
+        : hover
+            ? WebPalette.title(context)
+            : enabled
+                ? WebPalette.muted(context)
+                : WebPalette.muted(context).withValues(alpha: 0.55);
+
+    final inner = AnimatedContainer(
+      duration: const Duration(milliseconds: 120),
+      width: 34,
+      height: 34,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(WebColors.radiusSm),
+        border: Border.all(color: borderColor),
+      ),
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Icon(widget.icon, size: 18, color: iconColor),
+          if (widget.badge != null)
+            Positioned(
+              top: 4,
+              right: 4,
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 14, minHeight: 14),
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: WebPalette.danger(context),
+                  borderRadius: BorderRadius.circular(99),
+                  border: Border.all(
+                    color: WebPalette.topbarBg(context),
+                    width: 1.5,
+                  ),
+                ),
+                child: Text(
+                  widget.badge!,
+                  style: webSans(
+                    context,
+                    fontSize: 8.5,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    if (!enabled) return inner;
 
     return Tooltip(
       message: widget.tooltip,
-      waitDuration: const Duration(milliseconds: 400),
+      waitDuration: const Duration(milliseconds: 350),
       child: MouseRegion(
-        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        cursor: SystemMouseCursors.click,
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: widget.onPressed,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 140),
-            curve: Curves.easeOut,
-            width: widget.size,
-            height: widget.size,
-            decoration: BoxDecoration(
-              color: background,
-              borderRadius: BorderRadius.circular(11),
-              border: Border.all(
-                color: widget.active
-                    ? tint.withValues(alpha: isDark ? 0.4 : 0.22)
-                    : Colors.transparent,
+          child: inner,
+        ),
+      ),
+    );
+  }
+}
+
+/// Badge unificado.
+class WebBadge extends StatelessWidget {
+  final String text;
+  final Color fill;
+  final Color textColor;
+  final bool dot;
+
+  const WebBadge({
+    super.key,
+    required this.text,
+    required this.fill,
+    required this.textColor,
+    this.dot = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 21,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: BorderRadius.circular(WebColors.radiusXs),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (dot) ...[
+            Container(
+              width: 5,
+              height: 5,
+              decoration: BoxDecoration(
+                color: textColor,
+                shape: BoxShape.circle,
               ),
             ),
-            child: Stack(
-              alignment: Alignment.center,
-              clipBehavior: Clip.none,
-              children: [
-                Icon(widget.icon, size: widget.iconSize, color: iconColor),
-                if (widget.badge != null)
-                  Positioned(
-                    top: 5,
-                    right: 5,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 4, vertical: 1),
-                      decoration: BoxDecoration(
-                        color: tint,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        widget.badge!,
-                        style: webTabular(
-                          TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
-                            color: isDark ? Colors.black87 : Colors.white,
-                            height: 1.1,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            const SizedBox(width: 5),
+          ],
+          Text(
+            text,
+            style: webSans(
+              context,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: textColor,
             ),
           ),
-        ),
+        ],
       ),
     );
   }
@@ -391,7 +662,7 @@ class WebSegment<T> {
   const WebSegment({required this.value, required this.label, this.tooltip});
 }
 
-/// Control segmentado tipo píldora con transición de estado.
+/// Control segmentado unificado (32px).
 class WebSegmentedControl<T> extends StatelessWidget {
   final List<WebSegment<T>> segments;
   final T selected;
@@ -406,16 +677,13 @@ class WebSegmentedControl<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final muted = webMuted(context);
-
     return Container(
-      padding: const EdgeInsets.all(3),
+      height: WebColors.controlHeight,
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: isDark ? AppColors.darkBg : AppColors.lightBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: webBorder(context)),
+        color: WebPalette.surface(context),
+        borderRadius: BorderRadius.circular(WebColors.radiusSm),
+        border: Border.all(color: WebPalette.border(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -427,9 +695,6 @@ class WebSegmentedControl<T> extends StatelessWidget {
               onTap: () {
                 if (segment.value != selected) onChanged(segment.value);
               },
-              theme: theme,
-              isDark: isDark,
-              muted: muted,
             ),
         ],
       ),
@@ -441,17 +706,11 @@ class _SegmentButton<T> extends StatefulWidget {
   final WebSegment<T> segment;
   final bool active;
   final VoidCallback onTap;
-  final ThemeData theme;
-  final bool isDark;
-  final Color muted;
 
   const _SegmentButton({
     required this.segment,
     required this.active,
     required this.onTap,
-    required this.theme,
-    required this.isDark,
-    required this.muted,
   });
 
   @override
@@ -464,8 +723,7 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
   @override
   Widget build(BuildContext context) {
     final active = widget.active;
-    final surface =
-        widget.theme.cardTheme.color ?? widget.theme.colorScheme.surface;
+    final hover = _hover && !active;
     final child = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -474,41 +732,107 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 150),
-          curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          duration: const Duration(milliseconds: 120),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
             color: active
-                ? surface
-                : _hover
-                    ? widget.theme.colorScheme.onSurface
-                        .withValues(alpha: widget.isDark ? 0.07 : 0.045)
+                ? WebPalette.primary(context)
+                : hover
+                    ? WebPalette.surface2(context)
                     : Colors.transparent,
-            borderRadius: BorderRadius.circular(9),
-            border: Border.all(
-              color: active ? webBorder(context) : Colors.transparent,
-            ),
-            boxShadow: active ? webRestShadow(context) : null,
+            borderRadius: BorderRadius.circular(WebColors.radiusXs),
           ),
           child: Text(
             widget.segment.label,
             style: webTabular(
-              TextStyle(
-                fontSize: 12.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                color: active ? widget.theme.colorScheme.primary : widget.muted,
+              webSans(
+                context,
+                fontSize: 11.5,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: active
+                    ? WebPalette.onPrimary(context)
+                    : WebPalette.ink2(context),
               ),
             ),
           ),
         ),
       ),
     );
-    final tooltip = widget.segment.tooltip;
-    return tooltip == null ? child : Tooltip(message: tooltip, child: child);
+    return widget.segment.tooltip == null
+        ? child
+        : Tooltip(message: widget.segment.tooltip!, child: child);
   }
 }
 
-/// Placeholder con pulso suave para estados de carga.
+/// Estado vacío unificado.
+class WebEmptyPanel extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String? message;
+  final Widget? action;
+  final double minHeight;
+
+  const WebEmptyPanel({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+    this.action,
+    this.minHeight = 140,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: BoxConstraints(minHeight: minHeight),
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      decoration: BoxDecoration(
+        color: WebPalette.surface2(context),
+        borderRadius: BorderRadius.circular(WebColors.radius),
+        border: Border.all(color: WebPalette.border(context)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 32, color: WebPalette.muted(context)),
+          const SizedBox(height: 10),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: webSans(
+              context,
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: WebPalette.title(context),
+            ),
+          ),
+          if (message != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              message!,
+              textAlign: TextAlign.center,
+              style: webSans(
+                context,
+                fontSize: 12,
+                color: WebPalette.muted(context),
+                height: 1.35,
+              ),
+            ),
+          ],
+          if (action != null) ...[
+            const SizedBox(height: 12),
+            action!,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Placeholder de carga unificado.
 class WebSkeleton extends StatefulWidget {
   final double? width;
   final double? height;
@@ -517,8 +841,8 @@ class WebSkeleton extends StatefulWidget {
   const WebSkeleton({
     super.key,
     this.width,
-    this.height = 16,
-    this.radius = 10,
+    this.height = 14,
+    this.radius = WebColors.radiusXs,
   });
 
   @override
@@ -546,8 +870,6 @@ class _WebSkeletonState extends State<WebSkeleton>
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final base = isDark ? AppColors.darkSurfaceAlt : const Color(0xFFE8ECE7);
     return FadeTransition(
       opacity: Tween<double>(begin: 0.45, end: 0.9).animate(
         CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
@@ -556,7 +878,7 @@ class _WebSkeletonState extends State<WebSkeleton>
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
-          color: base,
+          color: WebPalette.surface3(context),
           borderRadius: BorderRadius.circular(widget.radius),
         ),
       ),
@@ -564,79 +886,15 @@ class _WebSkeletonState extends State<WebSkeleton>
   }
 }
 
-/// Estado vacío compacto para paneles de la consola web.
-class WebEmptyPanel extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String? message;
-  final Widget? action;
-  final double minHeight;
-
-  const WebEmptyPanel({
-    super.key,
-    required this.icon,
-    required this.title,
-    this.message,
-    this.action,
-    this.minHeight = 150,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = webMuted(context);
-    return Container(
-      constraints: BoxConstraints(minHeight: minHeight),
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
-      decoration: BoxDecoration(
-        color: webSunken(context),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: webBorder(context)),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TintedIcon(icon: icon, size: 44, iconSize: 21),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: theme.colorScheme.onSurface.withValues(alpha: 0.78),
-              letterSpacing: -0.1,
-            ),
-          ),
-          if (message != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              message!,
-              textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 12.5, color: muted, height: 1.4),
-            ),
-          ],
-          if (action != null) ...[
-            const SizedBox(height: 14),
-            action!,
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-/// Punto de estado con halo que late suavemente.
+/// Punto de estado con pulso suave.
 class WebPulseDot extends StatefulWidget {
   final Color color;
   final double size;
 
   const WebPulseDot({
     super.key,
-    this.color = AppColors.mint,
-    this.size = 7,
+    this.color = WebColors.lightSuccess,
+    this.size = 6,
   });
 
   @override
@@ -665,14 +923,14 @@ class _WebPulseDotState extends State<WebPulseDot>
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: widget.size * 2.4,
-      height: widget.size * 2.4,
+      width: widget.size * 2.2,
+      height: widget.size * 2.2,
       child: AnimatedBuilder(
         animation: _controller,
         builder: (context, _) {
           final t = _controller.value;
-          final ringOpacity = (1 - t) * 0.5;
-          final ringScale = 0.55 + t * 0.9;
+          final ringOpacity = (1 - t) * 0.45;
+          final ringScale = 0.6 + t * 0.85;
           return Stack(
             alignment: Alignment.center,
             children: [
@@ -685,7 +943,7 @@ class _WebPulseDotState extends State<WebPulseDot>
                     height: widget.size,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      border: Border.all(color: widget.color, width: 1.4),
+                      border: Border.all(color: widget.color, width: 1.2),
                     ),
                   ),
                 ),
@@ -696,17 +954,69 @@ class _WebPulseDotState extends State<WebPulseDot>
                 decoration: BoxDecoration(
                   color: widget.color,
                   shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: widget.color.withValues(alpha: 0.45),
-                      blurRadius: 6,
-                    ),
-                  ],
                 ),
               ),
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+/// Encabezado de sección compacto dentro de una pantalla web.
+class WebSectionHeader extends StatelessWidget {
+  final String title;
+  final int? count;
+  final Widget? trailing;
+
+  const WebSectionHeader({
+    super.key,
+    required this.title,
+    this.count,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        children: [
+          Text(
+            title.toUpperCase(),
+            style: webSans(
+              context,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: WebPalette.muted(context),
+              letterSpacing: 0.7,
+            ),
+          ),
+          if (count != null) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: WebPalette.primarySoft(context),
+                borderRadius: BorderRadius.circular(WebColors.radiusXs),
+              ),
+              child: Text(
+                '$count',
+                style: webTabular(
+                  webSans(
+                    context,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: WebPalette.primaryInk(context),
+                  ),
+                ),
+              ),
+            ),
+          ],
+          const Spacer(),
+          if (trailing != null) trailing!,
+        ],
       ),
     );
   }

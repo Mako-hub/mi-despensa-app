@@ -349,12 +349,39 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
               Expanded(
                 child: _groupBySupplier && supplierNames.isNotEmpty
                     ? _buildGroupedList(shoppingListItems, supplierNames)
-                    : ListView.builder(
-                        padding: const EdgeInsets.only(top: 10),
-                        itemCount: shoppingListItems.length,
-                        itemBuilder: (context, index) =>
-                            _buildShoppingItem(shoppingListItems[index]),
-                      ),
+                    : (embedded
+                        ? ListView.builder(
+                            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                            itemCount: (shoppingListItems.length / 2).ceil(),
+                            itemBuilder: (context, rowIndex) {
+                              final i = rowIndex * 2;
+                              return Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: _buildShoppingItem(
+                                          shoppingListItems[i]),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: i + 1 < shoppingListItems.length
+                                          ? _buildShoppingItem(
+                                              shoppingListItems[i + 1])
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          )
+                        : ListView.builder(
+                            padding: const EdgeInsets.only(top: 10),
+                            itemCount: shoppingListItems.length,
+                            itemBuilder: (context, index) =>
+                                _buildShoppingItem(shoppingListItems[index]),
+                          )),
               ),
               _buildBottomBar(shoppingListItems),
             ],
@@ -390,12 +417,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                     ],
                   ],
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: bodyContent,
-                  ),
-                ),
+                Expanded(child: bodyContent),
               ],
             ),
           );
@@ -434,6 +456,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     List<InventoryItem> items,
     Map<String, String> supplierNames,
   ) {
+    final embedded = WebShellScope.isEmbedded(context);
     final grouped = <String, List<InventoryItem>>{};
     final fallback = context.tr('unassigned_supplier');
     for (final item in items) {
@@ -468,7 +491,26 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 ],
               ),
             ),
-            ...entry.value.map(_buildShoppingItem),
+            if (embedded)
+              ...[
+                for (int i = 0; i < entry.value.length; i += 2)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: _buildShoppingItem(entry.value[i])),
+                        const SizedBox(width: 6),
+                        if (i + 1 < entry.value.length)
+                          Expanded(child: _buildShoppingItem(entry.value[i + 1]))
+                        else
+                          const Expanded(child: SizedBox()),
+                      ],
+                    ),
+                  ),
+              ]
+            else
+              ...entry.value.map(_buildShoppingItem),
           ],
         );
       }).toList(),
@@ -476,6 +518,7 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
   }
 
   Widget _buildShoppingItem(InventoryItem item) {
+    final embedded = WebShellScope.isEmbedded(context);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
@@ -486,16 +529,20 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
     final isLow = item.quantity < item.minimumStockLevel;
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      margin: embedded
+          ? EdgeInsets.zero
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 13, 10, 10),
+        padding: embedded
+            ? const EdgeInsets.fromLTRB(8, 6, 6, 6)
+            : const EdgeInsets.fromLTRB(14, 13, 10, 10),
         child: Column(
           children: [
             Row(
               children: [
                 TintedIcon(
                   icon: Icons.shopping_basket_outlined,
-                  size: 44,
+                  size: embedded ? 28 : 44,
                   color: isLow ? AppColors.amber : null,
                 ),
                 const SizedBox(width: 12),

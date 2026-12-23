@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 
@@ -819,6 +820,7 @@ class InventoryItemCard extends StatelessWidget {
     final bool canManage = appConfig.canManageRestaurant(restaurantId);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final embedded = WebShellScope.isEmbedded(context);
     final expiryPill = _buildExpiryPill(context, isDark);
     final lang = context.langCode;
 
@@ -836,33 +838,35 @@ class InventoryItemCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(16),
         onTap: () => _showDetails(context),
         child: Padding(
-          padding: const EdgeInsets.all(14),
+          padding: EdgeInsets.all(embedded ? 6 : 14),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildProductAvatar(context),
+                  _buildProductAvatar(context, size: embedded ? 32 : 46),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
+                      mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
                           item.productName,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
+                          style: TextStyle(
+                            fontSize: embedded ? 14 : 16,
                             fontWeight: FontWeight.w700,
                             letterSpacing: -0.3,
                           ),
                         ),
-                        const SizedBox(height: 4),
+                        SizedBox(height: embedded ? 2 : 4),
                         Wrap(
                           spacing: 6,
-                          runSpacing: 4,
+                          runSpacing: embedded ? 0 : 4,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             _buildStatusBadge(context, isDark),
@@ -879,7 +883,7 @@ class InventoryItemCard extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (locatorParts.isNotEmpty) ...[
+                        if (!embedded && locatorParts.isNotEmpty) ...[
                           const SizedBox(height: 4),
                           Text(
                             locatorParts.join(' · '),
@@ -956,15 +960,17 @@ class InventoryItemCard extends StatelessWidget {
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              Divider(
-                height: 1,
-                thickness: 0.8,
-                color: isDark
-                    ? Colors.white.withValues(alpha: 0.08)
-                    : Colors.black.withValues(alpha: 0.06),
-              ),
-              const SizedBox(height: 10),
+              if (!embedded) ...[
+                const SizedBox(height: 12),
+                Divider(
+                  height: 1,
+                  thickness: 0.8,
+                  color: isDark
+                      ? Colors.white.withValues(alpha: 0.08)
+                      : Colors.black.withValues(alpha: 0.06),
+                ),
+                const SizedBox(height: 10),
+              ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -975,8 +981,9 @@ class InventoryItemCard extends StatelessWidget {
                             _toggleShoppingList(context, !item.onShoppingList)
                         : null,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 6),
+                      padding: EdgeInsets.symmetric(
+                          horizontal: embedded ? 6 : 10,
+                          vertical: embedded ? 3 : 6),
                       decoration: BoxDecoration(
                         color: item.onShoppingList
                             ? (isDark
@@ -1055,8 +1062,9 @@ class InventoryItemCard extends StatelessWidget {
                                       : item.quantity - 1)
                               : null,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: embedded ? 6 : 10,
+                                vertical: embedded ? 3 : 6),
                             child: Icon(
                               Icons.remove_rounded,
                               size: 16,
@@ -1071,8 +1079,9 @@ class InventoryItemCard extends StatelessWidget {
                               ? () => _showQuickAdjustSheet(context)
                               : null,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 6),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: embedded ? 4 : 8,
+                                vertical: embedded ? 3 : 6),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1109,8 +1118,9 @@ class InventoryItemCard extends StatelessWidget {
                                   _updateQuantity(context, item.quantity + 1)
                               : null,
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 6),
+                            padding: EdgeInsets.symmetric(
+                                horizontal: embedded ? 6 : 10,
+                                vertical: embedded ? 3 : 6),
                             child: Icon(
                               Icons.add_rounded,
                               size: 16,

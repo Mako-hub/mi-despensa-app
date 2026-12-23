@@ -7,6 +7,7 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
@@ -328,21 +329,21 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     final shell = WebShellScope.maybeOf(context);
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 0, 28, 32),
+      padding: WebColors.pagePadding,
       children: [
         if (_error != null) ...[
           _buildErrorBanner(context),
-          const SizedBox(height: 16),
+          const SizedBox(height: WebColors.gap),
         ],
         _buildWebMetricsGrid(stats),
-        const SizedBox(height: 18),
+        const SizedBox(height: WebColors.sectionGap),
         if (stats.itemCount == 0) ...[
           _buildInventoryCta(context, shell),
-          const SizedBox(height: 18),
+          const SizedBox(height: WebColors.sectionGap),
         ],
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 16.0;
+            const gap = WebColors.gap;
             final columns = constraints.maxWidth >= 860 ? 2 : 1;
             final width =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -493,7 +494,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     final cards = _buildKpiCards(stats);
     return LayoutBuilder(
       builder: (context, constraints) {
-        const gap = 14.0;
+        const gap = 7.0;
         final columns = constraints.maxWidth >= 1080
             ? 5
             : constraints.maxWidth >= 780
@@ -585,11 +586,11 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
 
   Widget _buildWebSkeleton(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(28, 0, 28, 32),
+      padding: WebColors.pagePadding,
       children: [
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 14.0;
+            const gap = WebColors.gap;
             final columns = constraints.maxWidth >= 1080
                 ? 5
                 : constraints.maxWidth >= 780
@@ -608,17 +609,21 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
                     width: width,
                     child: const WebHoverCard(
                       lift: false,
-                      padding: EdgeInsets.all(16),
+                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          WebSkeleton(width: 38, height: 38, radius: 12),
-                          SizedBox(height: 14),
-                          WebSkeleton(width: 90, height: 12, radius: 6),
-                          SizedBox(height: 9),
-                          WebSkeleton(width: 110, height: 26, radius: 8),
-                          SizedBox(height: 9),
-                          WebSkeleton(width: 70, height: 10, radius: 5),
+                          Row(
+                            children: [
+                              Expanded(child: WebSkeleton(height: 10, radius: 4)),
+                              SizedBox(width: 8),
+                              WebSkeleton(width: 24, height: 24, radius: 6),
+                            ],
+                          ),
+                          SizedBox(height: 8),
+                          WebSkeleton(width: 88, height: 22, radius: 6),
+                          SizedBox(height: 6),
+                          WebSkeleton(width: 64, height: 10, radius: 4),
                         ],
                       ),
                     ),
@@ -627,10 +632,10 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
             );
           },
         ),
-        const SizedBox(height: 18),
+        const SizedBox(height: WebColors.sectionGap),
         LayoutBuilder(
           builder: (context, constraints) {
-            const gap = 16.0;
+            const gap = WebColors.gap;
             final columns = constraints.maxWidth >= 860 ? 2 : 1;
             final width =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
@@ -643,25 +648,25 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
                     width: width,
                     child: const WebHoverCard(
                       lift: false,
-                      padding: EdgeInsets.all(18),
+                      padding: WebColors.cardPadding,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              WebSkeleton(width: 42, height: 42, radius: 12),
-                              SizedBox(width: 12),
-                              WebSkeleton(width: 140, height: 14, radius: 6),
+                              WebSkeleton(width: 28, height: 28, radius: 6),
+                              SizedBox(width: 8),
+                              WebSkeleton(width: 140, height: 13, radius: 5),
                             ],
                           ),
-                          SizedBox(height: 18),
-                          WebSkeleton(height: 14, radius: 6),
                           SizedBox(height: 14),
-                          WebSkeleton(height: 8, radius: 5),
-                          SizedBox(height: 16),
-                          WebSkeleton(height: 14, radius: 6),
-                          SizedBox(height: 14),
-                          WebSkeleton(height: 8, radius: 5),
+                          WebSkeleton(height: 12, radius: 5),
+                          SizedBox(height: 10),
+                          WebSkeleton(height: 7, radius: 4),
+                          SizedBox(height: 12),
+                          WebSkeleton(height: 12, radius: 5),
+                          SizedBox(height: 10),
+                          WebSkeleton(height: 7, radius: 4),
                         ],
                       ),
                     ),
@@ -691,7 +696,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     final visible = entries.take(6).toList();
 
     return WebHoverCard(
-      padding: const EdgeInsets.all(18),
+      padding: const EdgeInsets.all(10),
       lift: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -699,35 +704,34 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
           Row(
             children: [
               Container(
-                width: 42,
-                height: 42,
+                width: 28,
+                height: 28,
                 decoration: BoxDecoration(
                   color: barColor.withValues(alpha: isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Icon(icon, size: 20, color: barColor),
+                child: Icon(icon, size: 15, color: barColor),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   title,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.25,
-                    height: 1.2,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.1,
                   ),
                 ),
               ),
               if (visible.isNotEmpty) ...[
-                const SizedBox(width: 10),
+                const SizedBox(width: 8),
                 Text(
                   '\$${total.toStringAsFixed(0)}',
                   style: webTabular(
                     TextStyle(
-                      fontSize: 14,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w700,
                       color: muted,
                     ),
@@ -736,7 +740,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
               ],
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 10),
           if (visible.isEmpty)
             WebEmptyPanel(
               icon: Icons.insert_chart_outlined_rounded,
@@ -788,56 +792,59 @@ class _KpiCard extends StatelessWidget {
     final muted = webMuted(context);
 
     return WebHoverCard(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       lift: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: isDark ? 0.2 : 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, size: 19, color: color),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            height: 31,
-            child: Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: muted,
-                height: 1.25,
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                    color: muted,
+                    letterSpacing: 0.06,
+                  ),
+                ),
               ),
-            ),
+              Container(
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: isDark ? 0.2 : 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Icon(icon, size: 14, color: color),
+              ),
+            ],
           ),
-          const SizedBox(height: 3),
+          const SizedBox(height: 4),
           Text(
             value,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: webTabular(
               TextStyle(
-                fontSize: 27,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.9,
-                height: 1.12,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.03,
+                height: 1.1,
                 color: highlight ? color : theme.colorScheme.onSurface,
               ),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             subtitle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11.5, color: muted),
+            style: TextStyle(fontSize: 10.5, color: muted),
           ),
         ],
       ),

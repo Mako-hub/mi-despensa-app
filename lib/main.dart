@@ -35,6 +35,7 @@ import 'package:mi_despensa_app/screens/settings/user_management_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_dashboard_screen.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -103,8 +104,8 @@ class MyApp extends StatelessWidget {
       title: 'Mi Despensa',
       debugShowCheckedModeBanner: false,
       themeMode: themeProvider.themeMode,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: kIsWeb ? WebThemeData.light() : AppTheme.light,
+      darkTheme: kIsWeb ? WebThemeData.dark() : AppTheme.dark,
       locale: localeProvider.locale,
       supportedLocales: [
         for (final code in AppStrings.supportedCodes) Locale(code),

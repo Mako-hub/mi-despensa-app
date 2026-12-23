@@ -374,142 +374,159 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
     final lang = context.langCode;
 
-    return Column(
-      children: _restaurantUsers.map((user) {
-        final isMe = user.uid == appConfig.currentUser?.uid;
-        final isOwner = user.uid == restaurant.ownerId;
-        final effectiveRole = restaurant.roleForUser(user.uid) ?? user.role;
-        final roleText = AppStrings.roleLabel(lang, effectiveRole);
-        final name = user.name?.trim().isNotEmpty == true
-            ? user.name!
-            : (user.email ?? context.tr('unnamed_user'));
-        final initial =
-            name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'U';
+    return LayoutBuilder(
+      builder: (_, constraints) {
+        const gap = 8.0;
+        final cols = constraints.maxWidth >= 1100
+            ? 3
+            : constraints.maxWidth >= 680
+                ? 2
+                : 1;
+        final cardWidth = (constraints.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(
+          spacing: gap,
+          runSpacing: gap,
+          children: _restaurantUsers.map((user) {
+            final isMe = user.uid == appConfig.currentUser?.uid;
+            final isOwner = user.uid == restaurant.ownerId;
+            final effectiveRole = restaurant.roleForUser(user.uid) ?? user.role;
+            final roleText = AppStrings.roleLabel(lang, effectiveRole);
+            final name = user.name?.trim().isNotEmpty == true
+                ? user.name!
+                : (user.email ?? context.tr('unnamed_user'));
+            final initial =
+                name.trim().isNotEmpty ? name.trim()[0].toUpperCase() : 'U';
 
-        return Card(
-          margin: const EdgeInsets.only(bottom: 8),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Text(
-                    initial,
-                    style: TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            return SizedBox(
+              width: cardWidth,
+              child: Card(
+                margin: EdgeInsets.zero,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+                  child: Row(
                     children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
+                      Container(
+                        width: 38,
+                        height: 38,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .primary
+                              .withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Text(
+                          initial,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: Theme.of(context).colorScheme.primary,
+                          ),
                         ),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        user.email ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11.5, color: muted),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: -0.2,
+                              ),
+                            ),
+                            const SizedBox(height: 1),
+                            Text(
+                              user.email ?? '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 11, color: muted),
+                            ),
+                            const SizedBox(height: 5),
+                            StatusPill(
+                              label: isMe
+                                  ? context.tr(
+                                      'role_you_badge', {'role': roleText})
+                                  : roleText,
+                              color: Theme.of(context).colorScheme.primary,
+                            ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(height: 6),
-                      StatusPill(
-                        label: isMe
-                            ? context.tr('role_you_badge', {'role': roleText})
-                            : roleText,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
+                      if (!isMe && !isOwner)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            PopupMenuButton<UserRole>(
+                              icon: Icon(Icons.manage_accounts_outlined,
+                                  color: muted, size: 20),
+                              tooltip: context.tr('change_role_tooltip'),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              onSelected: (newRole) async {
+                                try {
+                                  await appConfig.updateUserRoleInRestaurant(
+                                      user.uid, restaurant.id, newRole);
+                                  if (mounted) {
+                                    final newRoleLabel = AppStrings.roleLabel(
+                                        context.langCodeRead, newRole);
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(context.trRead(
+                                            'role_updated_msg',
+                                            {'role': newRoleLabel})),
+                                      ),
+                                    );
+                                  }
+                                  _loadUsers();
+                                } catch (e) {
+                                  if (mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(context.trRead(
+                                            'error_with_detail', {'error': e})),
+                                      ),
+                                    );
+                                  }
+                                }
+                              },
+                              itemBuilder: (menuCtx) => [
+                                PopupMenuItem(
+                                  value: UserRole.restaurantManager,
+                                  child: Text(menuCtx.tr('role_opt_manager')),
+                                ),
+                                PopupMenuItem(
+                                  value: UserRole.employee,
+                                  child: Text(menuCtx.tr('role_opt_employee')),
+                                ),
+                                PopupMenuItem(
+                                  value: UserRole.viewer,
+                                  child: Text(menuCtx.tr('role_opt_viewer')),
+                                ),
+                              ],
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.person_remove_outlined,
+                                  color: AppColors.danger, size: 20),
+                              tooltip: context.tr('revoke_access_btn'),
+                              onPressed: () => _revokeUser(user, appConfig),
+                            ),
+                          ],
+                        ),
                     ],
                   ),
                 ),
-                if (!isMe && !isOwner)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      PopupMenuButton<UserRole>(
-                        icon: Icon(Icons.manage_accounts_outlined,
-                            color: muted, size: 21),
-                        tooltip: context.tr('change_role_tooltip'),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        onSelected: (newRole) async {
-                          try {
-                            await appConfig.updateUserRoleInRestaurant(
-                                user.uid, restaurant.id, newRole);
-                            if (mounted) {
-                              final newRoleLabel = AppStrings.roleLabel(
-                                  context.langCodeRead, newRole);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(context.trRead(
-                                      'role_updated_msg',
-                                      {'role': newRoleLabel})),
-                                ),
-                              );
-                            }
-                            _loadUsers();
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(context.trRead(
-                                      'error_with_detail', {'error': e})),
-                                ),
-                              );
-                            }
-                          }
-                        },
-                        itemBuilder: (menuCtx) => [
-                          PopupMenuItem(
-                            value: UserRole.restaurantManager,
-                            child: Text(menuCtx.tr('role_opt_manager')),
-                          ),
-                          PopupMenuItem(
-                            value: UserRole.employee,
-                            child: Text(menuCtx.tr('role_opt_employee')),
-                          ),
-                          PopupMenuItem(
-                            value: UserRole.viewer,
-                            child: Text(menuCtx.tr('role_opt_viewer')),
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.person_remove_outlined,
-                            color: AppColors.danger, size: 21),
-                        tooltip: context.tr('revoke_access_btn'),
-                        onPressed: () => _revokeUser(user, appConfig),
-                      ),
-                    ],
-                  ),
-              ],
-            ),
-          ),
+              ),
+            );
+          }).toList(),
         );
-      }).toList(),
+      },
     );
   }
 }

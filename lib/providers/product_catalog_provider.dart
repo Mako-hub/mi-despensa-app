@@ -89,6 +89,25 @@ class ProductCatalogProvider with ChangeNotifier {
     }
   }
 
+  Future<void> updateCategory(
+    ProductCategory category,
+    String restaurantId, {
+    String? userEmail,
+    String? userId,
+  }) async {
+    try {
+      await _firestoreService.updateCategory(category, restaurantId);
+      final idx = _categories.indexWhere((c) => c.id == category.id);
+      if (idx != -1) {
+        _categories[idx] = category;
+        _categories.sort((a, b) => a.name.compareTo(b.name));
+        notifyListeners();
+      }
+    } catch (e) {
+      throw Exception('Failed to update category: $e');
+    }
+  }
+
   Future<void> deleteCategory(
     String categoryId,
     String restaurantId, {

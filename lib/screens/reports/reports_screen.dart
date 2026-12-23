@@ -11,6 +11,7 @@ import 'package:mi_despensa_app/screens/reports/movement_report_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class ReportsScreen extends StatelessWidget {
@@ -233,15 +234,15 @@ class ReportsScreen extends StatelessWidget {
                       message: context.tr('reports_select_restaurant_msg'),
                     )
                   : ListView(
-                      padding: const EdgeInsets.fromLTRB(28, 0, 28, 32),
+                      padding: WebColors.pagePadding,
                       children: [
-                        _WebSectionLabel(
+                        WebSectionHeader(
                           title: context.tr('reports_available'),
                           count: 5,
                         ),
                         _buildWebCardGrid(reportCards.take(5).toList()),
-                        const SizedBox(height: 18),
-                        _WebSectionLabel(
+                        const SizedBox(height: WebColors.sectionGap),
+                        WebSectionHeader(
                           title: context.tr('quick_export'),
                           count: 1,
                         ),
@@ -352,7 +353,7 @@ class ReportsScreen extends StatelessWidget {
           rows.add(
             Padding(
               padding: EdgeInsets.only(
-                bottom: i + 2 >= cards.length ? 0 : 12,
+                bottom: i + 2 >= cards.length ? 0 : WebColors.gap,
               ),
               child: right == null
                   ? left
@@ -361,7 +362,7 @@ class ReportsScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Expanded(child: left),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: WebColors.gap),
                           Expanded(child: right),
                         ],
                       ),
@@ -427,7 +428,7 @@ class ReportsScreen extends StatelessWidget {
     if (embedded) {
       return WebHoverCard(
         onTap: onTap,
-        padding: const EdgeInsets.all(16),
+        padding: WebColors.cardPadding,
         child: row,
       );
     }
@@ -441,51 +442,6 @@ class ReportsScreen extends StatelessWidget {
           padding: const EdgeInsets.all(15),
           child: row,
         ),
-      ),
-    );
-  }
-}
-
-class _WebSectionLabel extends StatelessWidget {
-  final String title;
-  final int count;
-
-  const _WebSectionLabel({required this.title, required this.count});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(2, 4, 2, 10),
-      child: Row(
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.1,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.primary.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              '$count',
-              style: webTabular(
-                TextStyle(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }

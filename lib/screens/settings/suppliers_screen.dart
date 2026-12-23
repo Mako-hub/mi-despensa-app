@@ -6,6 +6,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class SuppliersScreen extends StatefulWidget {
@@ -176,40 +177,109 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   );
                 }
 
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
-                  itemCount: suppliers.length,
-                  itemBuilder: (context, index) {
-                    final s = suppliers[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 8),
-                      child: ListTile(
-                        leading: const TintedIcon(
-                            icon: Icons.local_shipping_outlined),
-                        title: Text(
-                          s.name,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
-                        ),
-                        subtitle: Text(
-                          [
-                            if (s.category != null) s.category!,
-                            if (s.phone != null) s.phone!,
-                            if (s.notes != null) s.notes!,
-                          ].join(' · '),
-                          style: TextStyle(fontSize: 12, color: muted),
-                        ),
-                        onTap: canManage
-                            ? () =>
-                                _openSupplierDialog(restaurant.id, existing: s)
-                            : null,
-                        trailing: canManage
-                            ? IconButton(
-                                icon: const Icon(Icons.delete_outline_rounded,
-                                    color: AppColors.danger, size: 20),
-                                onPressed: () =>
-                                    inv.deleteSupplier(s.id, restaurant.id),
-                              )
-                            : null,
+                return LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = WebColors.gap;
+                    final cols = constraints.maxWidth >= 1100
+                        ? 3
+                        : constraints.maxWidth >= 680
+                            ? 2
+                            : 1;
+                    final innerW = constraints.maxWidth - (WebColors.pagePadH * 2);
+                    final cardWidth = (innerW - gap * (cols - 1)) / cols;
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.all(WebColors.pagePadH),
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: suppliers.map((s) {
+                          final meta = [
+                            if (s.category != null && s.category!.trim().isNotEmpty)
+                              s.category!.trim(),
+                            if (s.phone != null && s.phone!.trim().isNotEmpty)
+                              s.phone!.trim(),
+                            if (s.email != null && s.email!.trim().isNotEmpty)
+                              s.email!.trim(),
+                          ].join(' · ');
+                          return SizedBox(
+                            width: cardWidth,
+                            child: Card(
+                              margin: EdgeInsets.zero,
+                              child: ListTile(
+                                contentPadding:
+                                    const EdgeInsets.fromLTRB(12, 6, 4, 6),
+                                leading: const TintedIcon(
+                                  icon: Icons.local_shipping_outlined,
+                                  size: 36,
+                                  iconSize: 18,
+                                ),
+                                title: Text(
+                                  s.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5,
+                                  ),
+                                ),
+                                subtitle: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (meta.isNotEmpty)
+                                      Text(
+                                        meta,
+                                        style: TextStyle(
+                                            fontSize: 11.5, color: muted),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    if (s.notes != null &&
+                                        s.notes!.trim().isNotEmpty)
+                                      Text(
+                                        s.notes!.trim(),
+                                        style: TextStyle(
+                                            fontSize: 11, color: muted),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                  ],
+                                ),
+                                onTap: canManage
+                                    ? () => _openSupplierDialog(restaurant.id,
+                                        existing: s)
+                                    : null,
+                                trailing: canManage
+                                    ? Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            icon: const Icon(
+                                                Icons.edit_outlined,
+                                                size: 18),
+                                            tooltip: context.tr('edit'),
+                                            onPressed: () =>
+                                                _openSupplierDialog(
+                                              restaurant.id,
+                                              existing: s,
+                                            ),
+                                          ),
+                                          IconButton(
+                                            icon: const Icon(
+                                                Icons.delete_outline_rounded,
+                                                color: AppColors.danger,
+                                                size: 18),
+                                            tooltip: context.tr('delete'),
+                                            onPressed: () => inv.deleteSupplier(
+                                                s.id, restaurant.id),
+                                          ),
+                                        ],
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          );
+                        }).toList(),
                       ),
                     );
                   },

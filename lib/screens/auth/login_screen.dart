@@ -254,6 +254,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                               obscureText: _obscurePassword,
+                              onFieldSubmitted: (_) => _isLoading ? null : _signIn(),
                               validator: (v) => FormValidators.validatePassword(
                                 v,
                                 lang: context.langCodeRead,

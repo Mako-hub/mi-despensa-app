@@ -118,7 +118,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               subtitle: context.tr('web_operations_subtitle'),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(28, 0, 28, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: SingleChildScrollView(
@@ -127,10 +127,10 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                     animation: _tabController,
                     builder: (context, _) {
                       return Container(
-                        padding: const EdgeInsets.all(4),
+                        padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
-                          color: webSunken(context),
-                          borderRadius: BorderRadius.circular(14),
+                          color: WebPalette.surface(context),
+                          borderRadius: BorderRadius.circular(10),
                           border: Border.all(color: webBorder(context)),
                         ),
                         child: Row(
@@ -218,40 +218,101 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             title: context.tr('out_86_section', {'count': items86.length}),
             subtitle: context.tr('out_86_subtitle'),
           ),
-          ...items86.map((item) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: const TintedIcon(
-                    icon: Icons.block_rounded,
-                    color: AppColors.danger,
-                  ),
-                  title: Text(
-                    item.productName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    [
-                      context.tr('stock_prefix',
-                          {'qty': item.quantity, 'unit': item.inventoryUnit}),
-                      if (item.station != null)
-                        HospitalityPresets.stationLabel(item.station!, lang),
-                    ].join(' · '),
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                  trailing: canAdjust &&
-                          item.isOutOfService86 &&
-                          item.quantity > 0
-                      ? TextButton(
-                          onPressed: () => inv.toggleOutOfService86(
-                            item: item,
-                            restaurantId: restaurant.id,
-                            is86: false,
+          ...[
+            for (int i = 0; i < items86.length; i += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: const TintedIcon(
+                            icon: Icons.block_rounded,
+                            color: AppColors.danger,
                           ),
-                          child: Text(context.tr('remove_86_btn')),
-                        )
-                      : const StatusPill(label: '86', color: AppColors.danger),
+                          title: Text(
+                            items86[i].productName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            [
+                              context.tr('stock_prefix', {
+                                'qty': items86[i].quantity,
+                                'unit': items86[i].inventoryUnit
+                              }),
+                              if (items86[i].station != null)
+                                HospitalityPresets.stationLabel(
+                                    items86[i].station!, lang),
+                            ].join(' · '),
+                            style: TextStyle(fontSize: 12, color: muted),
+                          ),
+                          trailing: canAdjust &&
+                                  items86[i].isOutOfService86 &&
+                                  items86[i].quantity > 0
+                              ? TextButton(
+                                  onPressed: () => inv.toggleOutOfService86(
+                                    item: items86[i],
+                                    restaurantId: restaurant.id,
+                                    is86: false,
+                                  ),
+                                  child: Text(context.tr('remove_86_btn')),
+                                )
+                              : const StatusPill(
+                                  label: '86', color: AppColors.danger),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (i + 1 < items86.length)
+                      Expanded(
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          child: ListTile(
+                            leading: const TintedIcon(
+                              icon: Icons.block_rounded,
+                              color: AppColors.danger,
+                            ),
+                            title: Text(
+                              items86[i + 1].productName,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              [
+                                context.tr('stock_prefix', {
+                                  'qty': items86[i + 1].quantity,
+                                  'unit': items86[i + 1].inventoryUnit
+                                }),
+                                if (items86[i + 1].station != null)
+                                  HospitalityPresets.stationLabel(
+                                      items86[i + 1].station!, lang),
+                              ].join(' · '),
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                            trailing: canAdjust &&
+                                    items86[i + 1].isOutOfService86 &&
+                                    items86[i + 1].quantity > 0
+                                ? TextButton(
+                                    onPressed: () => inv.toggleOutOfService86(
+                                      item: items86[i + 1],
+                                      restaurantId: restaurant.id,
+                                      is86: false,
+                                    ),
+                                    child: Text(context.tr('remove_86_btn')),
+                                  )
+                                : const StatusPill(
+                                    label: '86', color: AppColors.danger),
+                          ),
+                        ),
+                      )
+                    else
+                      const Expanded(child: SizedBox()),
+                  ],
                 ),
-              )),
+              ),
+          ],
           const SizedBox(height: 16),
         ],
         if (lowItems.isNotEmpty) ...[
@@ -259,37 +320,87 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             title: context.tr('low_units_section', {'count': lowItems.length}),
             subtitle: context.tr('low_units_subtitle'),
           ),
-          ...lowItems.map((item) => Card(
-                margin: const EdgeInsets.only(bottom: 8),
-                child: ListTile(
-                  leading: const TintedIcon(
-                    icon: Icons.warning_amber_rounded,
-                    color: AppColors.amber,
-                  ),
-                  title: Text(
-                    item.productName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                  subtitle: Text(
-                    context.tr('remaining_stock_line', {
-                      'qty': item.quantity,
-                      'unit': item.inventoryUnit,
-                      'min': item.minimumStockLevel,
-                    }),
-                    style: TextStyle(fontSize: 12, color: muted),
-                  ),
-                  trailing: canAdjust
-                      ? OutlinedButton(
-                          onPressed: () => inv.toggleOutOfService86(
-                            item: item,
-                            restaurantId: restaurant.id,
-                            is86: true,
+          ...[
+            for (int i = 0; i < lowItems.length; i += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Card(
+                        margin: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: const TintedIcon(
+                            icon: Icons.warning_amber_rounded,
+                            color: AppColors.amber,
                           ),
-                          child: Text(context.tr('mark_86_btn')),
-                        )
-                      : null,
+                          title: Text(
+                            lowItems[i].productName,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          subtitle: Text(
+                            context.tr('remaining_stock_line', {
+                              'qty': lowItems[i].quantity,
+                              'unit': lowItems[i].inventoryUnit,
+                              'min': lowItems[i].minimumStockLevel,
+                            }),
+                            style: TextStyle(fontSize: 12, color: muted),
+                          ),
+                          trailing: canAdjust
+                              ? OutlinedButton(
+                                  onPressed: () => inv.toggleOutOfService86(
+                                    item: lowItems[i],
+                                    restaurantId: restaurant.id,
+                                    is86: true,
+                                  ),
+                                  child: Text(context.tr('mark_86_btn')),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    if (i + 1 < lowItems.length)
+                      Expanded(
+                        child: Card(
+                          margin: EdgeInsets.zero,
+                          child: ListTile(
+                            leading: const TintedIcon(
+                              icon: Icons.warning_amber_rounded,
+                              color: AppColors.amber,
+                            ),
+                            title: Text(
+                              lowItems[i + 1].productName,
+                              style: const TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            subtitle: Text(
+                              context.tr('remaining_stock_line', {
+                                'qty': lowItems[i + 1].quantity,
+                                'unit': lowItems[i + 1].inventoryUnit,
+                                'min': lowItems[i + 1].minimumStockLevel,
+                              }),
+                              style: TextStyle(fontSize: 12, color: muted),
+                            ),
+                            trailing: canAdjust
+                                ? OutlinedButton(
+                                    onPressed: () => inv.toggleOutOfService86(
+                                      item: lowItems[i + 1],
+                                      restaurantId: restaurant.id,
+                                      is86: true,
+                                    ),
+                                    child: Text(context.tr('mark_86_btn')),
+                                  )
+                                : null,
+                          ),
+                        ),
+                      )
+                    else
+                      const Expanded(child: SizedBox()),
+                  ],
                 ),
-              )),
+              ),
+          ],
         ],
       ],
     );
@@ -1304,11 +1415,9 @@ class _WebTabPillState extends State<_WebTabPill> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final primary = theme.colorScheme.primary;
     final active = widget.active;
-    final surface = theme.cardTheme.color ?? theme.colorScheme.surface;
-    final inactiveColor = theme.colorScheme.onSurface.withValues(alpha: 0.62);
+    final inactiveColor = WebPalette.ink2(context);
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -1318,38 +1427,33 @@ class _WebTabPillState extends State<_WebTabPill> {
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
+          duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
-          height: 38,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: 30,
+          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
             color: active
-                ? surface
+                ? primary
                 : _hover
-                    ? theme.colorScheme.onSurface
-                        .withValues(alpha: isDark ? 0.07 : 0.045)
+                    ? WebPalette.surface2(context)
                     : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: active ? webBorder(context) : Colors.transparent,
-            ),
-            boxShadow: active ? webRestShadow(context) : null,
+            borderRadius: BorderRadius.circular(7),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
                 widget.icon,
-                size: 16,
-                color: active ? primary : inactiveColor,
+                size: 15,
+                color: active ? WebPalette.onPrimary(context) : inactiveColor,
               ),
-              const SizedBox(width: 7),
+              const SizedBox(width: 6),
               Text(
                 widget.label,
                 style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                  color: active ? primary : inactiveColor,
+                  fontSize: 12,
+                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                  color: active ? WebPalette.onPrimary(context) : inactiveColor,
                 ),
               ),
             ],

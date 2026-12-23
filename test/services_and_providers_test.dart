@@ -310,6 +310,12 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
+  Future<void> updateCategory(
+      ProductCategory category, String restaurantId) async {
+    categories.putIfAbsent(restaurantId, () => {})[category.id] = category;
+  }
+
+  @override
   Future<List<Supplier>> getSuppliers(String restaurantId) async {
     return (suppliers[restaurantId] ?? {}).values.toList();
   }
@@ -997,6 +1003,7 @@ void main() {
         'pdf_col_deficit',
         'status_in_stock',
         'pdf_system_user',
+        'menus_dinner',
       };
 
       for (final code in AppStrings.supportedCodes) {

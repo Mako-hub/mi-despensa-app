@@ -431,6 +431,16 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
+  Future<void> updateCategory(ProductCategory category, String restaurantId) async {
+    await _firestore
+        .collection('restaurants')
+        .doc(restaurantId)
+        .collection('categories')
+        .doc(category.id)
+        .update({'name': category.name});
+  }
+
+  @override
   Future<List<Supplier>> getSuppliers(String restaurantId) async {
     final query = await _firestore
         .collection('restaurants')

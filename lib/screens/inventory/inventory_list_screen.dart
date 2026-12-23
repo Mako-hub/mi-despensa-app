@@ -414,12 +414,15 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
             : Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                    padding: embedded
+                        ? const EdgeInsets.fromLTRB(16, 0, 16, 8)
+                        : const EdgeInsets.fromLTRB(16, 6, 16, 8),
                     child: TextField(
                       controller: _searchController,
                       decoration: InputDecoration(
+                        isDense: embedded,
                         hintText: context.tr('search_hint'),
-                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        prefixIcon: const Icon(Icons.search_rounded, size: 18),
                         suffixIcon: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -544,22 +547,82 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                     ),
                                   ],
                                 )
-                              : ListView.builder(
-                                  padding: const EdgeInsets.only(bottom: 90),
-                                  itemCount: items.length,
-                                  itemBuilder: (context, index) {
-                                    final item = items[index];
-                                    return InventoryItemCard(
-                                      item: item,
-                                      restaurantId: restaurant.id,
-                                      locationName:
-                                          locationNames[item.locationId],
-                                      categoryName:
-                                          categoryNames[item.categoryId],
-                                      onUpdate: () {},
-                                    );
-                                  },
-                                ),
+                              : (embedded
+                                  ? LayoutBuilder(
+                                      builder: (context, constraints) {
+                                        final cols =
+                                            constraints.maxWidth >= 1080
+                                                ? 3
+                                                : constraints.maxWidth >= 700
+                                                    ? 2
+                                                    : 1;
+                                        return ListView.builder(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              16, 4, 16, 20),
+                                          itemCount: (items.length / cols)
+                                              .ceil(),
+                                          itemBuilder: (context, rowIndex) {
+                                            final start = rowIndex * cols;
+                                            return Padding(
+                                              padding: const EdgeInsets.only(
+                                                  bottom: 8),
+                                              child: Row(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  for (int c = 0;
+                                                      c < cols;
+                                                      c++) ...[
+                                                    if (c > 0)
+                                                      const SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: start + c <
+                                                              items.length
+                                                          ? InventoryItemCard(
+                                                              item: items[
+                                                                  start + c],
+                                                              restaurantId:
+                                                                  restaurant.id,
+                                                              locationName:
+                                                                  locationNames[
+                                                                      items[start +
+                                                                              c]
+                                                                          .locationId],
+                                                              categoryName:
+                                                                  categoryNames[
+                                                                      items[start +
+                                                                              c]
+                                                                          .categoryId],
+                                                              onUpdate: () {},
+                                                            )
+                                                          : const SizedBox
+                                                              .shrink(),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        );
+                                      },
+                                    )
+                                  : ListView.builder(
+                                      padding:
+                                          const EdgeInsets.only(bottom: 90),
+                                      itemCount: items.length,
+                                      itemBuilder: (context, index) {
+                                        final item = items[index];
+                                        return InventoryItemCard(
+                                          item: item,
+                                          restaurantId: restaurant.id,
+                                          locationName:
+                                              locationNames[item.locationId],
+                                          categoryName:
+                                              categoryNames[item.categoryId],
+                                          onUpdate: () {},
+                                        );
+                                      },
+                                    )),
                     ),
                   ),
                 ],
@@ -576,27 +639,14 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   subtitle: context.tr('web_inventory_subtitle'),
                   actions: [
                     if (restaurant != null && canManage)
-                      FilledButton.icon(
+                      WebPrimaryButton(
+                        label: context.tr('add_product_title'),
+                        icon: Icons.add_rounded,
                         onPressed: () => _addNewItem(restaurant.id),
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        label: Text(context.tr('add_product_title')),
-                        style: FilledButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 13),
-                          textStyle: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
                       ),
                   ],
                 ),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: bodyContent,
-                  ),
-                ),
+                Expanded(child: bodyContent),
               ],
             ),
           );

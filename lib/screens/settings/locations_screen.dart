@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
@@ -298,6 +299,129 @@ class _LocationsScreenState extends State<LocationsScreen> {
     }
   }
 
+  Future<void> _showEditLocationDialog(
+    InventoryLocation existing,
+    String restaurantId,
+  ) async {
+    final inventory =
+        Provider.of<InventoryManagementProvider>(context, listen: false);
+    final controller = TextEditingController(text: existing.name);
+    final minCtrl =
+        TextEditingController(text: (existing.minTempCelsius ?? 0).toString());
+    final maxCtrl =
+        TextEditingController(text: (existing.maxTempCelsius ?? 4).toString());
+    bool isCold = existing.isColdStorage;
+    String? error;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          title: Text(ctx.tr('edit')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: controller,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                    labelText: ctx.tr('name'),
+                    hintText: ctx.tr('location_name_hint'),
+                    errorText: error,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(ctx.tr('cold_haccp_switch'),
+                      style: const TextStyle(fontSize: 13.5)),
+                  value: isCold,
+                  onChanged: (v) => setLocalState(() => isCold = v),
+                ),
+                if (isCold)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: minCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true, signed: true),
+                          decoration: InputDecoration(
+                              labelText: ctx.tr('min_temp_label')),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: TextField(
+                          controller: maxCtrl,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true, signed: true),
+                          decoration: InputDecoration(
+                              labelText: ctx.tr('max_temp_label')),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(ctx.tr('cancel')),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                final value = controller.text.trim();
+                if (value.isEmpty) {
+                  setLocalState(() => error = ctx.trRead('write_a_name'));
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: Text(ctx.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final name = controller.text.trim();
+    final minT =
+        isCold ? FormValidators.parseLocalizedDouble(minCtrl.text) : null;
+    final maxT =
+        isCold ? FormValidators.parseLocalizedDouble(maxCtrl.text) : null;
+    controller.dispose();
+    minCtrl.dispose();
+    maxCtrl.dispose();
+    if (confirmed != true || name.isEmpty || !mounted) return;
+
+    try {
+      await inventory.updateLocation(InventoryLocation(
+        id: existing.id,
+        name: name,
+        restaurantId: restaurantId,
+        isColdStorage: isCold,
+        minTempCelsius: minT,
+        maxTempCelsius: maxT,
+      ));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(context.trRead('location_created_msg', {'name': name})),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text(context.trRead('locations_add_error', {'error': e}))),
+      );
+    }
+  }
+
   Future<void> _deleteLocation(
     InventoryLocation location,
     int productCount,
@@ -512,72 +636,210 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           ),
                         )
                       else
-                        ...locations.map((location) {
-                          final productCount = inventory.inventoryItems
-                              .where((i) => i.locationId == location.id)
-                              .length;
-                          final accent = _colorFor(location.name);
-
-                          return Card(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(14, 12, 8, 12),
-                              child: Row(
-                                children: [
-                                  TintedIcon(
-                                    icon: _iconFor(location.name),
-                                    color: accent,
-                                    size: 44,
-                                  ),
-                                  const SizedBox(width: 13),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          location.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w700,
-                                            letterSpacing: -0.2,
+                        (kIsWeb
+                            ? Padding(
+                                padding: const EdgeInsets.only(top: 8),
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) {
+                                    const spacing = 8.0;
+                                    final cols = constraints.maxWidth >= 1100
+                                        ? 3
+                                        : constraints.maxWidth >= 680
+                                            ? 2
+                                            : 1;
+                                    final cardWidth = (constraints.maxWidth -
+                                            spacing * (cols - 1)) /
+                                        cols;
+                                    return Wrap(
+                                      spacing: spacing,
+                                      runSpacing: spacing,
+                                      children: locations.map((location) {
+                                        final productCount = inventory
+                                            .inventoryItems
+                                            .where((i) =>
+                                                i.locationId == location.id)
+                                            .length;
+                                        final accent = _colorFor(location.name);
+                                        return SizedBox(
+                                          width: cardWidth,
+                                          child: Card(
+                                            margin: EdgeInsets.zero,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                      10, 10, 6, 10),
+                                              child: Row(
+                                                children: [
+                                                  TintedIcon(
+                                                    icon:
+                                                        _iconFor(location.name),
+                                                    color: accent,
+                                                    size: 32,
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          location.name,
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style:
+                                                              const TextStyle(
+                                                            fontSize: 13,
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                        ),
+                                                        Text(
+                                                          productCount == 0
+                                                              ? context.tr(
+                                                                  'no_assigned_products')
+                                                              : context.trPlural(
+                                                                  'assigned_products_count',
+                                                                  productCount),
+                                                          style: TextStyle(
+                                                              fontSize: 11,
+                                                              color: muted),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  if (canManage) ...[
+                                                    IconButton(
+                                                      icon: const Icon(
+                                                          Icons.edit_outlined,
+                                                          size: 18),
+                                                      tooltip:
+                                                          context.tr('edit'),
+                                                      onPressed: () =>
+                                                          _showEditLocationDialog(
+                                                        location,
+                                                        restaurant.id,
+                                                      ),
+                                                    ),
+                                                    IconButton(
+                                                      icon: const Icon(
+                                                          Icons
+                                                              .delete_outline_rounded,
+                                                          color:
+                                                              AppColors.danger,
+                                                          size: 18),
+                                                      tooltip: context.tr(
+                                                          'delete_location_tooltip'),
+                                                      onPressed: () =>
+                                                          _deleteLocation(
+                                                        location,
+                                                        productCount,
+                                                        restaurant.id,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
+                                              ),
+                                            ),
                                           ),
+                                        );
+                                      }).toList(),
+                                    );
+                                  },
+                                ),
+                              )
+                            : ListView(
+                                shrinkWrap: true,
+                                physics: const NeverScrollableScrollPhysics(),
+                                children: [
+                                  ...locations.map((location) {
+                                    final productCount = inventory
+                                        .inventoryItems
+                                        .where(
+                                            (i) => i.locationId == location.id)
+                                        .length;
+                                    final accent = _colorFor(location.name);
+                                    return Card(
+                                      margin: const EdgeInsets.only(bottom: 8),
+                                      child: Padding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                            14, 12, 8, 12),
+                                        child: Row(
+                                          children: [
+                                            TintedIcon(
+                                              icon: _iconFor(location.name),
+                                              color: accent,
+                                              size: 44,
+                                            ),
+                                            const SizedBox(width: 13),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
+                                                  Text(
+                                                    location.name,
+                                                    maxLines: 1,
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
+                                                    style: const TextStyle(
+                                                      fontSize: 14.5,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      letterSpacing: -0.2,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    productCount == 0
+                                                        ? context.tr(
+                                                            'no_assigned_products')
+                                                        : context.trPlural(
+                                                            'assigned_products_count',
+                                                            productCount),
+                                                    style: TextStyle(
+                                                        fontSize: 12,
+                                                        color: muted),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                            if (canManage) ...[
+                                              IconButton(
+                                                icon: const Icon(
+                                                    Icons.edit_outlined,
+                                                    size: 21),
+                                                tooltip: context.tr('edit'),
+                                                onPressed: () =>
+                                                    _showEditLocationDialog(
+                                                  location,
+                                                  restaurant.id,
+                                                ),
+                                              ),
+                                              IconButton(
+                                                icon: const Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    color: AppColors.danger,
+                                                    size: 21),
+                                                tooltip: context.tr(
+                                                    'delete_location_tooltip'),
+                                                onPressed: () =>
+                                                    _deleteLocation(
+                                                  location,
+                                                  productCount,
+                                                  restaurant.id,
+                                                ),
+                                              ),
+                                            ],
+                                          ],
                                         ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          productCount == 0
-                                              ? context
-                                                  .tr('no_assigned_products')
-                                              : context.trPlural(
-                                                  'assigned_products_count',
-                                                  productCount),
-                                          style: TextStyle(
-                                              fontSize: 12, color: muted),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  if (canManage)
-                                    IconButton(
-                                      icon: const Icon(
-                                          Icons.delete_outline_rounded,
-                                          color: AppColors.danger,
-                                          size: 21),
-                                      tooltip:
-                                          context.tr('delete_location_tooltip'),
-                                      onPressed: () => _deleteLocation(
-                                        location,
-                                        productCount,
-                                        restaurant.id,
                                       ),
-                                    ),
+                                    );
+                                  }),
                                 ],
-                              ),
-                            ),
-                          );
-                        }),
+                              )),
                     ],
                   ),
                 );
