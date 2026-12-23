@@ -1,17 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
-import 'package:uuid/uuid.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
-import 'package:mi_despensa_app/screens/web/web_ui.dart';
-import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/date_ranges.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/operations_actions.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class OperationsHubScreen extends StatefulWidget {
@@ -31,6 +30,23 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
   String? _stockTakeLocationId;
   final Map<String, TextEditingController> _countControllers = {};
   bool _savingStockTake = false;
+
+  OperationsActions get _actions => OperationsActions(
+      context.read<AppConfigProvider>().selectedRestaurant?.id ?? '');
+
+  /// PDF de temperaturas del período que elija el usuario.
+  Future<void> _shareTemperatures() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: now,
+      initialDateRange: DateTimeRange(
+          start: DateTime(now.year, now.month, now.day - 29), end: now),
+    );
+    if (picked == null || !mounted) return;
+    await _actions.shareTemperatures(context, fullDays(picked));
+  }
 
   @override
   void initState() {
@@ -83,7 +99,6 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
 
     final canAdjust = appConfig.canAdjustStock(restaurant.id);
     final canManage = appConfig.canManageRestaurant(restaurant.id);
-    final embedded = WebShellScope.isEmbedded(context);
     const tabSpecs = <(IconData, String)>[
       (Icons.block_rounded, 'tab_86'),
       (Icons.fact_check_outlined, 'tab_count'),
@@ -106,61 +121,6 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
         );
       },
     );
-
-    if (embedded) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        body: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            WebPageHeader(
-              title: context.tr('operations'),
-              subtitle: context.tr('web_operations_subtitle'),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: AnimatedBuilder(
-                    animation: _tabController,
-                    builder: (context, _) {
-                      return Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: WebPalette.surface(context),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: webBorder(context)),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < tabSpecs.length; i++)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  right: i == tabSpecs.length - 1 ? 0 : 2,
-                                ),
-                                child: _WebTabPill(
-                                  icon: tabSpecs[i].$1,
-                                  label: context.tr(tabSpecs[i].$2),
-                                  active: _tabController.index == i,
-                                  onTap: () => _tabController.animateTo(i),
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-            Expanded(child: body),
-          ],
-        ),
-      );
-    }
 
     return Scaffold(
       appBar: AppBar(
@@ -277,7 +237,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             ),
                             title: Text(
                               items86[i + 1].productName,
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Text(
                               [
@@ -372,7 +333,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             ),
                             title: Text(
                               lowItems[i + 1].productName,
-                              style: const TextStyle(fontWeight: FontWeight.w700),
+                              style:
+                                  const TextStyle(fontWeight: FontWeight.w700),
                             ),
                             subtitle: Text(
                               context.tr('remaining_stock_line', {
@@ -421,14 +383,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             .toList();
 
     for (final item in filtered) {
-      _countControllers.putIfAbsent(
-        item.id,
-        () => TextEditingController(
-          text: item.quantity.truncateToDouble() == item.quantity
-              ? item.quantity.toInt().toString()
-              : item.quantity.toString(),
-        ),
-      );
+      _countControllers.putIfAbsent(item.id, TextEditingController.new);
     }
 
     return Column(
@@ -532,6 +487,12 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                 decoration: InputDecoration(
                                   isDense: true,
                                   labelText: context.tr('real_qty_label'),
+                                  // El stock vigente va como guía y no como
+                                  // texto: guardarlo pisaría cambios ajenos.
+                                  hintText: InventoryItemActions.formatQuantity(
+                                      item.quantity),
+                                  floatingLabelBehavior:
+                                      FloatingLabelBehavior.always,
                                   suffixText: item.inventoryUnit.length <= 3
                                       ? item.inventoryUnit
                                       : null,
@@ -555,9 +516,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                 ),
-                onPressed: _savingStockTake
-                    ? null
-                    : () => _submitStockTake(inv, restaurant.id, filtered),
+                onPressed:
+                    _savingStockTake ? null : () => _submitStockTake(filtered),
                 icon: _savingStockTake
                     ? const SizedBox(
                         width: 18,
@@ -575,42 +535,22 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     );
   }
 
-  Future<void> _submitStockTake(
-    InventoryManagementProvider inv,
-    String restaurantId,
-    List<InventoryItem> items,
-  ) async {
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-    final fallbackUser = context.trRead('unknown');
-    final counts = <String, double>{};
+  Future<void> _submitStockTake(List<InventoryItem> items) async {
+    // Vacío (null) confirma el stock vigente sin escribirlo.
+    final counts = <String, double?>{};
     for (final item in items) {
-      final parsed =
-          FormValidators.parseLocalizedDouble(_countControllers[item.id]?.text);
-      if (parsed != null) counts[item.id] = parsed;
+      final text = _countControllers[item.id]?.text.trim() ?? '';
+      final parsed = FormValidators.parseLocalizedDouble(text);
+      if (text.isEmpty || parsed != null) counts[item.id] = parsed;
     }
 
     setState(() => _savingStockTake = true);
-    try {
-      final count = await inv.applyStockTake(
-        restaurantId: restaurantId,
-        countedQuantities: counts,
-        userEmail: user?.email ?? fallbackUser,
-        userId: user?.uid,
-      );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(context.trRead('count_saved_msg', {'count': count}))),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(context.trRead('count_save_error', {'error': e}))),
-      );
-    } finally {
-      if (mounted) setState(() => _savingStockTake = false);
+    final saved = await _actions.saveCount(context, counts);
+    if (!mounted) return;
+    setState(() => _savingStockTake = false);
+    if (!saved) return;
+    for (final id in counts.keys) {
+      _countControllers[id]?.clear();
     }
   }
 
@@ -642,19 +582,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               OutlinedButton.icon(
                 icon: const Icon(Icons.picture_as_pdf_outlined, size: 17),
                 label: Text(context.tr('pdf_haccp_btn')),
-                onPressed: () async {
-                  final l = context.langCodeRead;
-                  final pdfBytes = await PdfService.generateTemperatureHaccpPdf(
-                    logs,
-                    AppStrings.translate(l, 'pdf_haccp_title'),
-                    restaurant.name,
-                    lang: l,
-                  );
-                  await Printing.sharePdf(
-                    bytes: pdfBytes,
-                    filename: 'temperaturas_haccp.pdf',
-                  );
-                },
+                onPressed: _shareTemperatures,
               ),
           ],
         ),
@@ -704,7 +632,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 isThreeLine: true,
                 trailing: canAdjust
                     ? ElevatedButton(
-                        onPressed: () => _showRecordTempDialog(inv, loc),
+                        onPressed: () => _actions.measure(context, loc),
                         child: Text(context.tr('measure_btn')),
                       )
                     : null,
@@ -747,86 +675,6 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     );
   }
 
-  Future<void> _showRecordTempDialog(
-    InventoryManagementProvider inv,
-    InventoryLocation location,
-  ) async {
-    final tempController = TextEditingController();
-    final notesController = TextEditingController();
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ctx.tr('temperature_modal_title', {'name': location.name})),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: tempController,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true, signed: true),
-              decoration: InputDecoration(
-                labelText: ctx.tr('temperature_celsius_label'),
-                hintText: ctx.tr('range_hint', {
-                  'min': location.minTempCelsius ?? 0,
-                  'max': location.maxTempCelsius ?? 4,
-                }),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: notesController,
-              decoration:
-                  InputDecoration(labelText: ctx.tr('observation_optional')),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.tr('cancel'))),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(ctx.tr('register_btn')),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && mounted) {
-      final temp = FormValidators.parseLocalizedDouble(tempController.text);
-      if (temp != null) {
-        final log = await inv.recordTemperature(
-          location: location,
-          temperatureCelsius: temp,
-          recordedBy: user?.name?.isNotEmpty == true
-              ? user!.name!
-              : (user?.email ?? context.trRead('staff_fallback')),
-          notes: notesController.text,
-        );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              log.isInRange
-                  ? context.trRead(
-                      'temp_in_range_msg', {'temp': temp.toStringAsFixed(1)})
-                  : context.trRead('temp_out_range_msg', {
-                      'temp': temp.toStringAsFixed(1),
-                      'name': location.name,
-                    }),
-            ),
-          ),
-        );
-      }
-    }
-    tempController.dispose();
-    notesController.dispose();
-  }
-
   // ==================== TAB 4: LIMPIEZA / STEWARDING ====================
 
   Widget _buildCleaningTab(
@@ -836,11 +684,6 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     bool canManage,
   ) {
     final tasks = inv.cleaningTasks;
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-    final userName = user?.name?.isNotEmpty == true
-        ? user!.name!
-        : (user?.email ?? context.tr('staff_fallback'));
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
     final lang = context.langCode;
@@ -855,21 +698,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.auto_awesome_outlined, size: 17),
                   label: Text(context.tr('load_suggested_tasks')),
-                  onPressed: () async {
-                    final added = await inv.seedDefaultCleaningTasks(
-                      restaurant.id,
-                      lang: context.langCodeRead,
-                    );
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(added == 0
-                            ? context.trRead('suggested_tasks_exist')
-                            : context.trRead(
-                                'suggested_tasks_added', {'count': added})),
-                      ),
-                    );
-                  },
+                  onPressed: () => _actions.loadSuggestedTasks(context),
                 ),
               ),
               const SizedBox(width: 10),
@@ -877,7 +706,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 child: ElevatedButton.icon(
                   icon: const Icon(Icons.add_rounded, size: 18),
                   label: Text(context.tr('new_task_btn')),
-                  onPressed: () => _showAddCleaningDialog(inv, restaurant.id),
+                  onPressed: () => _actions.addCleaningTask(context),
                 ),
               ),
             ],
@@ -891,7 +720,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           )
         else
           ...tasks.map((task) {
-            final done = task.isCompletedToday;
+            final done = task.isDoneAt(DateTime.now());
             return Card(
               margin: const EdgeInsets.only(bottom: 8),
               child: Padding(
@@ -909,7 +738,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             color: done ? AppColors.forestMid : muted,
                           ),
                           onPressed: canAdjust
-                              ? () => inv.completeCleaningTask(task, userName)
+                              ? () => _actions.completeTask(context, task)
                               : null,
                         ),
                         Expanded(
@@ -948,8 +777,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                           IconButton(
                             icon: const Icon(Icons.delete_outline_rounded,
                                 color: AppColors.danger, size: 20),
-                            onPressed: () =>
-                                inv.deleteCleaningTask(task.id, restaurant.id),
+                            onPressed: () => _actions.deleteTask(context, task),
                           ),
                       ],
                     ),
@@ -989,100 +817,6 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           }),
       ],
     );
-  }
-
-  Future<void> _showAddCleaningDialog(
-    InventoryManagementProvider inv,
-    String restaurantId,
-  ) async {
-    final titleCtrl = TextEditingController();
-    final chemCtrl = TextEditingController();
-    String zone = HospitalityPresets.stations.first;
-    String freq = 'daily';
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(ctx.tr('new_cleaning_task_title')),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration:
-                      InputDecoration(labelText: ctx.tr('task_required_label')),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: zone,
-                  decoration: InputDecoration(labelText: ctx.tr('zone_label')),
-                  items: HospitalityPresets.stations
-                      .map((s) => DropdownMenuItem(
-                            value: s,
-                            child: Text(HospitalityPresets.stationLabel(
-                                s, ctx.langCode)),
-                          ))
-                      .toList(),
-                  onChanged: (v) => setLocal(() => zone = v ?? zone),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: freq,
-                  decoration:
-                      InputDecoration(labelText: ctx.tr('frequency_label')),
-                  items: [
-                    DropdownMenuItem(
-                        value: 'shift', child: Text(ctx.tr('freq_shift'))),
-                    DropdownMenuItem(
-                        value: 'daily', child: Text(ctx.tr('freq_daily'))),
-                    DropdownMenuItem(
-                        value: 'weekly', child: Text(ctx.tr('freq_weekly'))),
-                  ],
-                  onChanged: (v) => setLocal(() => freq = v ?? freq),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: chemCtrl,
-                  maxLines: 2,
-                  decoration: InputDecoration(
-                    labelText: ctx.tr('chemical_safety_field'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(ctx.tr('cancel'))),
-            ElevatedButton(
-              onPressed: () {
-                if (titleCtrl.text.trim().isNotEmpty) {
-                  Navigator.pop(ctx, true);
-                }
-              },
-              child: Text(ctx.tr('create')),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true) {
-      await inv.saveCleaningTask(CleaningTask(
-        id: const Uuid().v4(),
-        title: titleCtrl.text.trim(),
-        zone: zone,
-        frequency: freq,
-        chemicalNotes:
-            chemCtrl.text.trim().isNotEmpty ? chemCtrl.text.trim() : null,
-        restaurantId: restaurantId,
-      ));
-    }
-    titleCtrl.dispose();
-    chemCtrl.dispose();
   }
 
   // ==================== TAB 5: EQUIPOS Y UTENSILIOS ====================
@@ -1191,7 +925,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                           icon: const Icon(Icons.swap_horiz_rounded, size: 17),
                           label: Text(context.tr('transfer_move_btn')),
                           onPressed: () =>
-                              _showTransferDialog(inv, item, restaurant.id),
+                              _actions.transfer(this.context, item),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -1209,7 +943,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                                 : context.tr('report_issue_btn'),
                           ),
                           onPressed: () =>
-                              _showStatusDialog(inv, item, restaurant.id),
+                              _actions.changeStatus(this.context, item),
                         ),
                       ),
                     ],
@@ -1220,246 +954,6 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
           ),
         );
       },
-    );
-  }
-
-  Future<void> _showTransferDialog(
-    InventoryManagementProvider inv,
-    InventoryItem item,
-    String restaurantId,
-  ) async {
-    String? toLocId = item.locationId;
-    String? toStation = item.station;
-    final subCtrl = TextEditingController(text: item.subLocation ?? '');
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-    final fallbackUser = context.trRead('unknown');
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(ctx.tr('transfer_title', {'name': item.productName})),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String?>(
-                  value: inv.locations.any((l) => l.id == toLocId)
-                      ? toLocId
-                      : null,
-                  decoration:
-                      InputDecoration(labelText: ctx.tr('new_location_label')),
-                  items: inv.locations
-                      .map((l) =>
-                          DropdownMenuItem(value: l.id, child: Text(l.name)))
-                      .toList(),
-                  onChanged: (v) => setLocal(() => toLocId = v),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: subCtrl,
-                  decoration: InputDecoration(
-                    labelText: ctx.tr('sub_location_transfer_label'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String?>(
-                  value: HospitalityPresets.stations.contains(toStation)
-                      ? toStation
-                      : null,
-                  decoration: InputDecoration(
-                      labelText: ctx.tr('destination_station_label')),
-                  items: HospitalityPresets.stations
-                      .map((s) => DropdownMenuItem(
-                            value: s,
-                            child: Text(HospitalityPresets.stationLabel(
-                                s, ctx.langCode)),
-                          ))
-                      .toList(),
-                  onChanged: (v) => setLocal(() => toStation = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(ctx.tr('cancel'))),
-            ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(ctx.tr('confirm_transfer_btn'))),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true) {
-      String? locName;
-      for (final l in inv.locations) {
-        if (l.id == toLocId) locName = l.name;
-      }
-      await inv.transferItem(
-        item: item,
-        restaurantId: restaurantId,
-        toLocationId: toLocId,
-        toLocationName: locName,
-        toSubLocation: subCtrl.text.trim(),
-        toStation: toStation,
-        newStatus: EquipmentStatus.inUse,
-        userEmail: user?.email ?? fallbackUser,
-        userId: user?.uid,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.trRead('transfer_recorded_msg'))),
-        );
-      }
-    }
-    subCtrl.dispose();
-  }
-
-  Future<void> _showStatusDialog(
-    InventoryManagementProvider inv,
-    InventoryItem item,
-    String restaurantId,
-  ) async {
-    final isCurrentlyMaint =
-        item.equipmentStatus == EquipmentStatus.maintenance;
-    EquipmentStatus nextStatus = isCurrentlyMaint
-        ? EquipmentStatus.available
-        : EquipmentStatus.maintenance;
-    final notesCtrl = TextEditingController();
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-    final fallbackUser = context.trRead('unknown');
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(
-              ctx.tr('equipment_status_title', {'name': item.productName})),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              DropdownButtonFormField<EquipmentStatus>(
-                value: nextStatus,
-                decoration:
-                    InputDecoration(labelText: ctx.tr('new_status_label')),
-                items: EquipmentStatus.values
-                    .map((s) => DropdownMenuItem(
-                          value: s,
-                          child: Text(HospitalityPresets.equipmentStatusLabel(
-                              s, ctx.langCode)),
-                        ))
-                    .toList(),
-                onChanged: (v) => setLocal(() => nextStatus = v ?? nextStatus),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: ctx.tr('technical_issue_label'),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(ctx.tr('cancel'))),
-            ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(ctx.tr('save'))),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true) {
-      await inv.updateEquipmentStatus(
-        item: item,
-        restaurantId: restaurantId,
-        status: nextStatus,
-        userEmail: user?.email ?? fallbackUser,
-        userId: user?.uid,
-        issueNotes: notesCtrl.text,
-      );
-    }
-    notesCtrl.dispose();
-  }
-}
-
-class _WebTabPill extends StatefulWidget {
-  final IconData icon;
-  final String label;
-  final bool active;
-  final VoidCallback onTap;
-
-  const _WebTabPill({
-    required this.icon,
-    required this.label,
-    required this.active,
-    required this.onTap,
-  });
-
-  @override
-  State<_WebTabPill> createState() => _WebTabPillState();
-}
-
-class _WebTabPillState extends State<_WebTabPill> {
-  bool _hover = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
-    final active = widget.active;
-    final inactiveColor = WebPalette.ink2(context);
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 140),
-          curve: Curves.easeOut,
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
-          decoration: BoxDecoration(
-            color: active
-                ? primary
-                : _hover
-                    ? WebPalette.surface2(context)
-                    : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                widget.icon,
-                size: 15,
-                color: active ? WebPalette.onPrimary(context) : inactiveColor,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                widget.label,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                  color: active ? WebPalette.onPrimary(context) : inactiveColor,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

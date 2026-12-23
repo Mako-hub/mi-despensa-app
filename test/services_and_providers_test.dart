@@ -85,7 +85,8 @@ class FakeAuthService implements AuthService {
 class FakeFirestoreService implements FirestoreService {
   final Map<String, AppUser> users = {};
   final Map<String, Restaurant> restaurants = {};
-  final Map<String, Product> products = {};
+  final Map<String, Map<String, Product>> products = {};
+  final List<(String, String, bool)> accessSyncs = [];
   final Map<String, Map<String, InventoryItem>> inventory = {};
   final Map<String, Map<String, InventoryLocation>> locations = {};
   final Map<String, Map<String, ProductCategory>> categories = {};
@@ -120,26 +121,12 @@ class FakeFirestoreService implements FirestoreService {
   Future<List<AppUser>> getAllUsers() async => users.values.toList();
 
   @override
-  Future<List<AppUser>> getUsersByRestaurant(String restaurantId) async {
-    return users.values
-        .where((u) => u.assignedRestaurants.contains(restaurantId))
-        .toList();
-  }
+  Future<List<AppUser>> getRestaurantMembers(Restaurant restaurant) async =>
+      [for (final uid in restaurant.assignedUsers) users[uid]!];
 
   @override
   Future<void> removeUserFromRestaurant(
       String userId, String restaurantId) async {
-    final u = users[userId];
-    if (u != null) {
-      users[userId] = AppUser(
-        uid: u.uid,
-        email: u.email,
-        name: u.name,
-        role: u.role,
-        assignedRestaurants:
-            u.assignedRestaurants.where((id) => id != restaurantId).toList(),
-      );
-    }
     final r = restaurants[restaurantId];
     if (r != null) {
       final newRoles = Map<String, String>.from(r.userRoles)..remove(userId);
@@ -182,65 +169,85 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> updateRestaurant(Restaurant restaurant) async {
-    restaurants[restaurant.id] = restaurant;
+  Future<void> updateRestaurantDetails(Restaurant restaurant) async {
+    restaurants[restaurant.id] = restaurants[restaurant.id]!.copyWith(
+      name: restaurant.name,
+      address: restaurant.address,
+      phoneNumber: restaurant.phoneNumber,
+      managerNotes: restaurant.managerNotes,
+    );
   }
 
   @override
-  Future<void> deleteRestaurant(String restaurantId) async {
-    restaurants.remove(restaurantId);
-    inventory.remove(restaurantId);
-    locations.remove(restaurantId);
-    categories.remove(restaurantId);
-    for (final entry in users.entries.toList()) {
-      final u = entry.value;
-      if (u.assignedRestaurants.contains(restaurantId)) {
-        users[entry.key] = AppUser(
-          uid: u.uid,
-          email: u.email,
-          name: u.name,
-          role: u.role,
-          assignedRestaurants:
-              u.assignedRestaurants.where((id) => id != restaurantId).toList(),
-        );
-      }
-    }
+  Future<void> deleteRestaurant(Restaurant restaurant) async {
+    restaurants.remove(restaurant.id);
+    inventory.remove(restaurant.id);
+    locations.remove(restaurant.id);
+    categories.remove(restaurant.id);
+    products.remove(restaurant.id);
   }
 
   @override
-  Future<Restaurant?> getRestaurantByJoinCode(String joinCode) async {
+  Future<String?> getRestaurantIdByJoinCode(String joinCode) async {
     for (final r in restaurants.values) {
-      if (r.joinCode.toUpperCase() == joinCode.toUpperCase()) return r;
+      if (r.joinCode == joinCode) return r.id;
     }
     return null;
   }
 
   @override
-  Future<void> createProduct(Product product) async {
-    products[product.id] = product;
+  Future<void> joinRestaurant(
+      AppUser user, String restaurantId, String joinCode) async {
+    final r = restaurants[restaurantId]!;
+    restaurants[restaurantId] = r.copyWith(
+      assignedUsers: [...r.assignedUsers, user.uid],
+      userRoles: {...r.userRoles, user.uid: UserRole.viewer.toString()},
+    );
   }
 
   @override
-  Future<Product> getProduct(String productId) async {
-    return products[productId]!;
+  Future<void> replaceJoinCode(Restaurant restaurant, String newCode) async {
+    restaurants[restaurant.id] =
+        restaurants[restaurant.id]!.copyWith(joinCode: newCode);
   }
 
   @override
-  Future<List<Product>> getAllProducts() async =>
-      products.values.where((p) => !p.isArchived).toList();
+  Future<void> syncRestaurantAccess(
+    AppUser user,
+    Restaurant restaurant, {
+    required bool canManageStaff,
+  }) async {
+    accessSyncs.add((user.uid, restaurant.id, canManageStaff));
+  }
+
+  @override
+  Future<void> createProduct(Product product, String restaurantId) async {
+    products.putIfAbsent(restaurantId, () => {})[product.id] = product;
+  }
+
+  @override
+  Future<Product?> getProduct(String productId, String restaurantId) async =>
+      products[restaurantId]?[productId];
+
+  @override
+  Future<List<Product>> getAllProducts(String restaurantId) async =>
+      (products[restaurantId] ?? {})
+          .values
+          .where((p) => !p.isArchived)
+          .toList();
 
   @override
   Future<List<Product>> getProductsByCategory(
       String categoryId, String restaurantId) async {
-    return products.values
-        .where((p) => p.categoryId == categoryId && !p.isArchived)
-        .toList();
+    final all = await getAllProducts(restaurantId);
+    return all.where((p) => p.categoryId == categoryId).toList();
   }
 
   @override
-  Future<void> createInventoryItem(
-      InventoryItem item, String restaurantId) async {
+  Future<void> createInventoryItem(InventoryItem item, String restaurantId,
+      {ActivityLogEntry? log}) async {
     inventory.putIfAbsent(restaurantId, () => {})[item.id] = item;
+    if (log != null) logs.add(log);
   }
 
   @override
@@ -261,14 +268,37 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> updateInventoryItem(
-      InventoryItem item, String restaurantId) async {
-    inventory.putIfAbsent(restaurantId, () => {})[item.id] = item;
+  Future<void> patchInventoryItem(
+    String itemId,
+    String restaurantId,
+    Map<String, dynamic> changes, {
+    double quantityDelta = 0,
+    ActivityLogEntry? log,
+  }) async {
+    final stored = inventory[restaurantId]![itemId]!;
+    inventory[restaurantId]![itemId] = InventoryItem.fromMap({
+      ...stored.toMap(),
+      ...changes,
+      if (quantityDelta != 0) 'quantity': stored.quantity + quantityDelta,
+    }, itemId);
+    if (log != null) logs.add(log);
   }
 
   @override
-  Future<void> deleteInventoryItem(String itemId, String restaurantId) async {
+  Future<void> deleteInventoryItem(String itemId, String restaurantId,
+      {ActivityLogEntry? log}) async {
     inventory[restaurantId]?.remove(itemId);
+    if (log != null) logs.add(log);
+  }
+
+  @override
+  Future<void> setShoppingQuantities(
+      String restaurantId, Map<String, double> quantityByItemId) async {
+    for (final entry in quantityByItemId.entries) {
+      final items = inventory[restaurantId]!;
+      items[entry.key] = items[entry.key]!
+          .copyWith(onShoppingList: true, quantityToBuy: entry.value);
+    }
   }
 
   @override
@@ -285,7 +315,11 @@ class FakeFirestoreService implements FirestoreService {
   @override
   Future<void> updateLocation(InventoryLocation location) async {
     locations.putIfAbsent(location.restaurantId, () => {})[location.id] =
-        location;
+        location.copyWith(
+      lastTempCelsius:
+          locations[location.restaurantId]?[location.id]?.lastTempCelsius,
+      lastTempAt: locations[location.restaurantId]?[location.id]?.lastTempAt,
+    );
   }
 
   @override
@@ -338,8 +372,24 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> addTemperatureLog(TemperatureLog log) async {
+  Future<List<TemperatureLog>> getTemperatureLogsBetween(
+      String restaurantId, DateTime start, DateTime end) async {
+    return [
+      for (final log in temperatureLogs[restaurantId] ?? <TemperatureLog>[])
+        if (!log.timestamp.toDate().isBefore(start) &&
+            !log.timestamp.toDate().isAfter(end))
+          log,
+    ];
+  }
+
+  @override
+  Future<void> recordTemperature(TemperatureLog log) async {
     temperatureLogs.putIfAbsent(log.restaurantId, () => []).insert(0, log);
+    locations[log.restaurantId]?.update(
+      log.locationId,
+      (location) => location.copyWith(
+          lastTempCelsius: log.temperatureCelsius, lastTempAt: log.timestamp),
+    );
   }
 
   @override
@@ -350,6 +400,16 @@ class FakeFirestoreService implements FirestoreService {
   @override
   Future<void> saveCleaningTask(CleaningTask task) async {
     cleaningTasks.putIfAbsent(task.restaurantId, () => {})[task.id] = task;
+  }
+
+  @override
+  Future<void> completeCleaningTask(String taskId, String restaurantId,
+      {required Timestamp completedAt, required String completedBy}) async {
+    cleaningTasks[restaurantId]?.update(
+      taskId,
+      (task) => task.copyWith(
+          lastCompletedAt: completedAt, lastCompletedBy: completedBy),
+    );
   }
 
   @override
@@ -597,9 +657,8 @@ void main() {
 
       await config.removeUserFromRestaurant('u-worker', 'r1');
 
-      // La cuenta del trabajador sigue existiendo y conserva 'r2'
+      // La cuenta del trabajador sigue existiendo
       expect(firestore.users.containsKey('u-worker'), isTrue);
-      expect(firestore.users['u-worker']!.assignedRestaurants, ['r2']);
       // Ya no figura en el restaurante r1
       expect(firestore.restaurants['r1']!.assignedUsers.contains('u-worker'),
           isFalse);
@@ -634,6 +693,87 @@ void main() {
       expect(config.selectedRestaurant?.id, 'r1');
       expect(config.selectedRestaurant?.locationsInitialized, isTrue);
       expect(firestore.restaurants['r1']!.assignedUsers, contains('u2'));
+    });
+
+    group('sesión y códigos de ingreso', () {
+      Restaurant venue(String id, List<String> members, String code) =>
+          Restaurant(
+            id: id,
+            name: id,
+            address: 'Dir',
+            ownerId: 'u-owner',
+            assignedUsers: members,
+            userRoles: {'u-owner': UserRole.owner.toString()},
+            joinCode: code,
+          );
+      AppUser user(String uid, List<String> ids) =>
+          AppUser(uid: uid, role: UserRole.viewer, assignedRestaurants: ids);
+
+      test('ignora locales del perfil de los que fue revocado', () async {
+        firestore.restaurants['r1'] = venue('r1', ['u-owner'], 'AAAA1111');
+        firestore.restaurants['r2'] =
+            venue('r2', ['u-owner', 'u2'], 'BBBB2222');
+
+        await config.syncAfterAuth(user('u2', ['r1', 'r2']));
+
+        expect(config.currentUser?.assignedRestaurants, ['r2']);
+        expect(config.selectedRestaurant?.id, 'r2');
+      });
+
+      test('carga los locales recién cuando se verifica el correo', () async {
+        auth.emailVerified = false;
+        firestore.restaurants['r1'] =
+            venue('r1', ['u-owner', 'u2'], 'AAAA1111');
+        await config.syncAfterAuth(user('u2', ['r1']));
+        expect(config.selectedRestaurant, isNull);
+
+        auth.emailVerified = true;
+        await config.checkEmailVerified();
+        expect(config.selectedRestaurant?.id, 'r1');
+      });
+
+      test('al unirse por código siempre entra como observador', () async {
+        firestore.restaurants['r1'] = venue('r1', ['u-owner'], 'AAAA1111');
+        await config.syncAfterAuth(user('u2', []));
+
+        await config.joinRestaurantByCode(' aaaa1111 ');
+
+        expect(config.roleForRestaurant('r1'), UserRole.viewer);
+        expect(config.currentUser?.assignedRestaurants, ['r1']);
+        await expectLater(
+            config.joinRestaurantByCode('AAAA1111'), throwsException);
+      });
+
+      test('rechaza códigos inexistentes o con formato inválido', () async {
+        await config.syncAfterAuth(user('u2', []));
+        for (final code in ['ZZZZ9999', 'a/b', '']) {
+          await expectLater(config.joinRestaurantByCode(code), throwsException);
+        }
+        expect(config.isLoading, isFalse);
+      });
+
+      test('el dueño regenera un código de 8 caracteres', () async {
+        firestore.restaurants['r1'] = venue('r1', ['u-owner'], 'AAAA1111');
+        await config.syncAfterAuth(user('u-owner', ['r1']));
+
+        final code = await config.regenerateJoinCode('r1');
+
+        expect(code, matches(RegExp(r'^[A-Z0-9]{8}$')));
+        expect(firestore.restaurants['r1']!.joinCode, code);
+        expect(config.selectedRestaurant?.joinCode, code);
+        expect(firestore.accessSyncs, contains(('u-owner', 'r1', true)));
+      });
+    });
+
+    test('el catálogo de un local no muestra productos de otro', () async {
+      final catalog = ProductCatalogProvider(firestore);
+      await catalog.addProduct(
+          Product(id: 'p1', name: 'Lomo', unit: 'kg', isArchived: false), 'r1');
+
+      await catalog.loadProducts('r2');
+      expect(catalog.products, isEmpty);
+      await catalog.loadProducts('r1');
+      expect(catalog.products.single.name, 'Lomo');
     });
 
     test(
@@ -719,6 +859,115 @@ void main() {
       expect(provider.inventoryItems, isEmpty);
       expect(firestore.logs.last.eventType, 'ITEM_DELETED');
       expect(firestore.logs.last.userEmail, 'chef@test.com');
+    });
+
+    group('cambios simultáneos', () {
+      late InventoryItem seen;
+
+      /// Otra persona modifica el ítem sin que este dispositivo se entere.
+      Future<void> elsewhere(Map<String, dynamic> changes) =>
+          firestore.patchInventoryItem('i1', 'r1', changes);
+      InventoryItem stored() => firestore.inventory['r1']!['i1']!;
+
+      setUp(() async {
+        seen = _makeItem(id: 'i1', name: 'Tomate', qty: 10, avgCost: 2);
+        await provider.addInventoryItem(seen, 'r1');
+      });
+
+      test('dos descuentos a la vez se acumulan', () async {
+        await elsewhere({'quantity': 8.0});
+        await provider.adjustInventoryQuantity(seen, 'r1', -3, 'a@test.com');
+        expect(stored().quantity, 5);
+      });
+
+      test('editar otros datos no revierte el stock', () async {
+        await elsewhere({'quantity': 4.0});
+        await provider.updateInventoryItem(
+            seen.copyWith(productName: 'Tomate perita'), 'r1',
+            original: seen);
+        expect(stored().quantity, 4);
+        expect(stored().productName, 'Tomate perita');
+      });
+
+      test('marcar 86, mermar y recibir respetan el stock del servidor',
+          () async {
+        await elsewhere({'quantity': 6.0});
+        await provider.toggleOutOfService86(
+            item: seen, restaurantId: 'r1', is86: true);
+        expect(stored().quantity, 6);
+        await provider.recordWasteOrBreakage(
+            item: seen,
+            restaurantId: 'r1',
+            lostQuantity: 1,
+            reason: 'x',
+            userEmail: 'a');
+        expect(stored().quantity, 5);
+        await provider.receivePurchaseItem(
+            item: seen,
+            restaurantId: 'r1',
+            receivedOrderQty: 2,
+            clearFromShoppingList: true,
+            userEmail: 'a');
+        expect(stored().quantity, 7);
+      });
+
+      test('no baja de cero ni cobra más merma que el stock', () async {
+        final lost = await provider.recordWasteOrBreakage(
+            item: seen,
+            restaurantId: 'r1',
+            lostQuantity: 50,
+            reason: 'x',
+            userEmail: 'a');
+        expect(lost, 10);
+        expect(stored().quantity, 0);
+        expect(stored().isOutOfService86, isTrue);
+        expect(firestore.logs.last.details['estimatedLoss'], 20);
+
+        final logs = firestore.logs.length;
+        await provider.adjustInventoryQuantity(seen, 'r1', -1, 'a');
+        expect(stored().quantity, 0);
+        expect(firestore.logs, hasLength(logs));
+      });
+
+      test('con sincronización activa no cuenta dos veces', () async {
+        provider.startWatchingInventory('r1');
+        await pumpEventQueue();
+        await provider.adjustInventoryQuantity(seen, 'r1', -3, 'a');
+        // El stream es quien trae el valor nuevo.
+        expect(provider.inventoryItems.single.quantity, 10);
+        expect(stored().quantity, 7);
+      });
+
+      test('un conteo sin escribir confirma el stock sin pisarlo', () async {
+        await elsewhere({'quantity': 15.0});
+        await provider.applyStockTake(
+            restaurantId: 'r1',
+            countedQuantities: {'i1': null},
+            userEmail: 'a');
+        expect(stored().quantity, 15);
+        expect(stored().lastStockTakeDate, isNotNull);
+      });
+
+      test('al cambiar de local no quedan los artículos del anterior',
+          () async {
+        provider.startWatchingInventory('r1');
+        await pumpEventQueue();
+        expect(provider.inventoryItems, isNotEmpty);
+        provider.startWatchingInventory('r2');
+        expect(provider.inventoryItems, isEmpty);
+      });
+
+      test('selección a Compras pide lo que falta para el máximo', () async {
+        await provider.addInventoryItem(
+            _makeItem(id: 'i2', name: 'Lleno', qty: 50), 'r1');
+        final items = [
+          provider.inventoryItems.first.copyWith(maximumStockLevel: 25),
+          provider.inventoryItems.last,
+        ];
+        expect(await provider.addItemsToShoppingList('r1', items), 2);
+        expect(stored().quantityToBuy, 15);
+        expect(firestore.inventory['r1']!['i2']!.quantityToBuy, 1);
+      });
     });
 
     test('seedDefaultLocations crea las 5 sugeridas sin duplicar existentes',
@@ -920,11 +1169,11 @@ void main() {
         () async {
       final added = await provider.seedDefaultCleaningTasks('r1');
       expect(added, HospitalityPresets.defaultCleaningTasks.length);
-      expect(provider.cleaningTasks.first.isCompletedToday, isFalse);
+      expect(provider.cleaningTasks.first.isDoneAt(DateTime.now()), isFalse);
 
       await provider.completeCleaningTask(
           provider.cleaningTasks.first, 'María (Limpieza)');
-      expect(provider.cleaningTasks.first.isCompletedToday, isTrue);
+      expect(provider.cleaningTasks.first.isDoneAt(DateTime.now()), isTrue);
       expect(provider.cleaningTasks.first.lastCompletedBy, 'María (Limpieza)');
     });
 
@@ -985,6 +1234,7 @@ void main() {
         'mode_manual',
         'loc_freezer',
         'stock_prefix',
+        'web_inv_col_stock',
         'staff_fallback',
         'brand_label',
         'equip_available',

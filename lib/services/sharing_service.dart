@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/utils/movement.dart';
 
 enum ReportType {
   inventory,
@@ -295,7 +297,6 @@ class SharingServiceImpl implements SharingService {
           _t(lang, 'pdf_col_days_left'),
         ]);
         final now = DateTime.now();
-        final today = DateTime(now.year, now.month, now.day);
         for (final item in inventoryItems) {
           final exp = item.expiryDate?.toDate();
           rows.add([
@@ -306,7 +307,7 @@ class SharingServiceImpl implements SharingService {
                 ? DateFormat.yMd(lang).format(exp)
                 : _t(lang, 'pdf_not_available'),
             exp != null
-                ? exp.difference(today).inDays
+                ? daysToExpiry(item, now)
                 : _t(lang, 'pdf_not_available'),
           ]);
         }
@@ -323,23 +324,16 @@ class SharingServiceImpl implements SharingService {
           _t(lang, 'pdf_col_user'),
           _t(lang, 'pdf_col_detail'),
         ]);
-        final grouped = Map<String, List<Map<String, dynamic>>>.from(
-            movementData['movementData'] ?? {});
-        grouped.forEach((productName, events) {
-          for (final m in events) {
-            final ts = m['timestamp'];
-            final dateStr = ts != null
-                ? DateFormat.yMd(lang).add_Hm().format((ts as dynamic).toDate())
-                : '';
-            rows.add([
-              dateStr,
-              productName,
-              m['eventType'] ?? '',
-              m['user'] ?? _t(lang, 'pdf_system_user'),
-              (m['details'] ?? {}).toString(),
-            ]);
-          }
-        });
+        final date = DateFormat.yMd(lang).add_Hm();
+        for (final movement in Movement.fromReport(movementData, lang)) {
+          rows.add([
+            if (movement.date case final day?) date.format(day) else '',
+            movement.product,
+            Movement.typeLabel(movement.type, lang),
+            movement.user,
+            movement.describe(lang),
+          ]);
+        }
         break;
 
       case ReportType.inventory:

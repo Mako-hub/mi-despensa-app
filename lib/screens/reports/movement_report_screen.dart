@@ -6,7 +6,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
-import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/movement.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class MovementReportScreen extends StatefulWidget {
@@ -127,57 +127,6 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
         ),
       ),
     );
-  }
-
-  String _getEventDescription(
-      String lang, String eventType, Map<String, dynamic> details) {
-    switch (eventType) {
-      case 'ITEM_CREATED':
-        return AppStrings.translate(
-            lang, 'event_item_created', {'qty': details['initialQuantity']});
-      case 'ITEM_EDITED':
-        return AppStrings.translate(lang, 'event_item_edited');
-      case 'ITEM_DELETED':
-        return AppStrings.translate(lang, 'event_item_deleted');
-      case 'STOCK_CHANGE':
-        final diff = (details['diff'] as num?) ?? 0;
-        final sign = diff > 0 ? '+' : '';
-        return AppStrings.translate(lang, 'event_stock_change', {
-          'diff': '$sign$diff',
-          'finalQty': details['final'],
-        });
-      case 'STOCK_TAKE':
-        final diff = (details['diff'] as num?) ?? 0;
-        final sign = diff > 0 ? '+' : '';
-        return AppStrings.translate(lang, 'event_stock_take', {
-          'diff': '$sign$diff',
-          'finalQty': details['final'],
-        });
-      case 'WASTE_OR_BREAKAGE':
-        final rawReason = (details['reason'] ?? '').toString();
-        final reason = rawReason.isEmpty
-            ? AppStrings.translate(lang, 'no_reason')
-            : HospitalityPresets.wasteReasonLabel(rawReason, lang);
-        return AppStrings.translate(lang, 'event_waste', {
-          'qty': details['quantity'],
-          'reason': reason,
-        });
-      case 'EQUIPMENT_TRANSFER':
-        final target = details['toLocation'] ??
-            details['toStation'] ??
-            AppStrings.translate(lang, 'other_sector');
-        return AppStrings.translate(lang, 'event_transfer', {'target': target});
-      case 'MAINTENANCE_REPORTED':
-        return AppStrings.translate(lang, 'event_maintenance', {
-          'status': details['status'] ??
-              AppStrings.translate(lang, 'maintenance_default'),
-          'notes': details['notes'] ?? '',
-        });
-      case 'INVENTORY_UPDATED':
-        return AppStrings.translate(lang, 'event_inventory_updated');
-      default:
-        return AppStrings.translate(lang, 'event_other', {'type': eventType});
-    }
   }
 
   @override
@@ -381,8 +330,15 @@ class _MovementReportScreenState extends State<MovementReportScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Text(
-                                            _getEventDescription(
-                                                lang, type, m['details']),
+                                            Movement(
+                                              date: null,
+                                              type: type,
+                                              product: productName,
+                                              user: '${m['user']}',
+                                              details:
+                                                  Map<String, dynamic>.from(
+                                                      m['details'] as Map),
+                                            ).describe(lang),
                                             style: const TextStyle(
                                               fontSize: 13,
                                               fontWeight: FontWeight.w600,

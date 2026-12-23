@@ -10,6 +10,7 @@ class ReportingProvider with ChangeNotifier {
   Map<String, dynamic>? _inventoryMovementReport;
   List<InventoryItem>? _expiryReport;
 
+  int _movementRequest = 0;
   bool _isGeneratingReport = false;
   String? _currentError;
 
@@ -54,17 +55,23 @@ class ReportingProvider with ChangeNotifier {
 
   Future<void> generateInventoryMovementReport(
       String restaurantId, DateTime startDate, DateTime endDate) async {
+    final request = ++_movementRequest;
     _setGeneratingReport(true);
     _currentError = null;
 
+    Map<String, dynamic>? report;
+    String? error;
     try {
-      _inventoryMovementReport = await _reportingService
-          .generateInventoryMovementReport(restaurantId, startDate, endDate);
+      report = await _reportingService.generateInventoryMovementReport(
+          restaurantId, startDate, endDate);
     } catch (e) {
-      _currentError = "Error generating report: $e";
-    } finally {
-      _setGeneratingReport(false);
+      error = "Error generating report: $e";
     }
+    // Ya se pidió otro período o local: esta respuesta no debe pisarlo.
+    if (request != _movementRequest) return;
+    _inventoryMovementReport = report ?? _inventoryMovementReport;
+    _currentError = error;
+    _setGeneratingReport(false);
   }
 
   Future<void> generateExpiryReport(

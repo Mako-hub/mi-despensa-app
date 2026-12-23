@@ -1,17 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
-import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
-import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
-import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 
 class InventoryItemCard extends StatelessWidget {
   final InventoryItem item;
@@ -29,155 +26,16 @@ class InventoryItemCard extends StatelessWidget {
     this.categoryName,
   });
 
-  Future<void> _updateQuantity(BuildContext context, double newQuantity) async {
-    final inventoryProvider =
-        Provider.of<InventoryManagementProvider>(context, listen: false);
-    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-    final user = appConfig.currentUser;
-
-    try {
-      await inventoryProvider.updateInventoryQuantity(
-        item.id,
-        restaurantId,
-        newQuantity,
-        user?.email ?? context.trRead('unknown'),
-        userId: user?.uid,
+  InventoryItemActions get _actions => InventoryItemActions(
+        item: item,
+        restaurantId: restaurantId,
+        locationName: locationName,
+        onUpdate: onUpdate,
       );
-      onUpdate();
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(context.trRead('error_with_detail', {'error': e}))),
-      );
-    }
-  }
-
-  Future<void> _toggleShoppingList(BuildContext context, bool value) async {
-    final inventoryProvider =
-        Provider.of<InventoryManagementProvider>(context, listen: false);
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-    try {
-      final updatedItem = item.copyWith(onShoppingList: value);
-      await inventoryProvider.updateInventoryItem(
-        updatedItem,
-        restaurantId,
-        userEmail: user?.email,
-        userId: user?.uid,
-        logActivity: false,
-      );
-      onUpdate();
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text(context.trRead('shopping_list_update_error', {'error': e})),
-        ),
-      );
-    }
-  }
-
-  Future<void> _printQr(BuildContext context) async {
-    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-    final lang = context.langCodeRead;
-    final subtitle = [
-      if (locationName != null && locationName!.isNotEmpty) locationName!,
-      if (item.subLocation != null && item.subLocation!.isNotEmpty)
-        item.subLocation!,
-      if (item.station != null && item.station!.isNotEmpty)
-        HospitalityPresets.stationLabel(item.station!, lang),
-    ].join(' · ');
-
-    final pdfBytes = await PdfService.generateQrLabelsPdf(
-      [
-        QrLabelSpec(
-          code: 'ITEM:${item.id}',
-          title: item.productName,
-          subtitle: subtitle,
-        ),
-      ],
-      AppStrings.translate(lang, 'qr_label_title', {'name': item.productName}),
-      appConfig.selectedRestaurant?.name ??
-          AppStrings.translate(lang, 'app_name'),
-      lang: lang,
-    );
-    await Printing.sharePdf(
-      bytes: pdfBytes,
-      filename: 'qr_${item.id}.pdf',
-    );
-  }
-
-  void _editItem(BuildContext context) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => AddEditProductScreen(
-          existingItem: item,
-          restaurantId: restaurantId,
-        ),
-      ),
-    ).then((_) => onUpdate());
-  }
-
-  Future<void> _deleteItem(BuildContext context) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ctx.tr('delete_product_title')),
-        content: Text(
-          ctx.tr('delete_product_msg', {'name': item.productName}),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(ctx.tr('cancel')),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.danger,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(ctx.tr('delete')),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true || !context.mounted) return;
-
-    final inventoryProvider =
-        Provider.of<InventoryManagementProvider>(context, listen: false);
-    final user =
-        Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-
-    try {
-      await inventoryProvider.deleteInventoryItem(
-        item.id,
-        restaurantId,
-        userEmail: user?.email,
-        userId: user?.uid,
-      );
-      onUpdate();
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context
-              .trRead('product_deleted_msg', {'name': item.productName})),
-        ),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trRead('delete_error', {'error': e}))),
-      );
-    }
-  }
 
   void _showQuickAdjustSheet(BuildContext context) {
-    final qtyCtrl = TextEditingController(text: _formatQuantity(item.quantity));
+    final qtyCtrl = TextEditingController(
+        text: InventoryItemActions.formatQuantity(item.quantity));
     final unitLower = item.inventoryUnit.toLowerCase();
     final isBottleLike = unitLower.contains('bot') ||
         unitLower == 'l' ||
@@ -244,14 +102,15 @@ class InventoryItemCard extends StatelessWidget {
                       for (final delta in const [-5.0, -0.5, 0.5, 5.0, 10.0])
                         ActionChip(
                           label: Text(
-                              '${delta > 0 ? '+' : ''}${_formatQuantity(delta)}'),
+                              '${delta > 0 ? '+' : ''}${InventoryItemActions.formatQuantity(delta)}'),
                           onPressed: () {
                             final current = FormValidators.parseLocalizedDouble(
                                     qtyCtrl.text) ??
                                 item.quantity;
                             final next =
                                 (current + delta).clamp(0.0, double.infinity);
-                            qtyCtrl.text = _formatQuantity(next);
+                            qtyCtrl.text =
+                                InventoryItemActions.formatQuantity(next);
                           },
                         ),
                     ],
@@ -269,7 +128,7 @@ class InventoryItemCard extends StatelessWidget {
                     ),
                     onPressed: () {
                       Navigator.pop(ctx);
-                      _showWasteDialog(context);
+                      _actions.recordWaste(context);
                     },
                   ),
                 ),
@@ -281,7 +140,7 @@ class InventoryItemCard extends StatelessWidget {
                           FormValidators.parseLocalizedDouble(qtyCtrl.text);
                       if (parsed != null && parsed >= 0) {
                         Navigator.pop(ctx);
-                        _updateQuantity(context, parsed);
+                        _actions.setQuantity(context, parsed);
                       }
                     },
                     child: Text(ctx.tr('apply')),
@@ -293,118 +152,6 @@ class InventoryItemCard extends StatelessWidget {
         ),
       ),
     ).whenComplete(qtyCtrl.dispose);
-  }
-
-  Future<void> _showWasteDialog(BuildContext context) async {
-    final qtyCtrl = TextEditingController(text: '1');
-    final notesCtrl = TextEditingController();
-    String reason = item.isAsset
-        ? 'Rotura de vajilla o equipo'
-        : HospitalityPresets.wasteReasons.first;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(ctx.tr('record_waste_title')),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  ctx.tr('current_stock_summary', {
-                    'name': item.productName,
-                    'qty': _formatQuantity(item.quantity),
-                    'unit': item.inventoryUnit,
-                  }),
-                  style: const TextStyle(fontSize: 13),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: qtyCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: ctx.tr(
-                        'lost_quantity_label', {'unit': item.inventoryUnit}),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  value: reason,
-                  decoration:
-                      InputDecoration(labelText: ctx.tr('reason_label')),
-                  items: HospitalityPresets.wasteReasons
-                      .map((r) => DropdownMenuItem(
-                            value: r,
-                            child: Text(HospitalityPresets.wasteReasonLabel(
-                                r, ctx.langCode)),
-                          ))
-                      .toList(),
-                  onChanged: (v) => setLocal(() => reason = v ?? reason),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: notesCtrl,
-                  decoration: InputDecoration(
-                    labelText: ctx.tr('observation_optional'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.tr('cancel')),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.danger,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(ctx.tr('record_loss_btn')),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true && context.mounted) {
-      final lost = FormValidators.parseLocalizedDouble(qtyCtrl.text) ?? 0;
-      if (lost > 0) {
-        final inv =
-            Provider.of<InventoryManagementProvider>(context, listen: false);
-        final user =
-            Provider.of<AppConfigProvider>(context, listen: false).currentUser;
-        await inv.recordWasteOrBreakage(
-          item: item,
-          restaurantId: restaurantId,
-          lostQuantity: lost,
-          reason: reason,
-          userEmail: user?.email ?? context.trRead('unknown'),
-          userId: user?.uid,
-          notes: notesCtrl.text,
-        );
-        onUpdate();
-        if (context.mounted) {
-          final reasonLabel =
-              HospitalityPresets.wasteReasonLabel(reason, context.langCodeRead);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(context.trRead('loss_recorded_msg', {
-                'qty': _formatQuantity(lost),
-                'unit': item.inventoryUnit,
-                'reason': reasonLabel,
-              })),
-            ),
-          );
-        }
-      }
-    }
-    qtyCtrl.dispose();
-    notesCtrl.dispose();
   }
 
   void _showDetails(BuildContext context) {
@@ -502,14 +249,14 @@ class InventoryItemCard extends StatelessWidget {
                   icon: Icons.inventory_2_outlined,
                   label: sheetCtx.tr('current_stock'),
                   value:
-                      '${_formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                      '${InventoryItemActions.formatQuantity(item.quantity)} ${item.inventoryUnit}',
                 ),
                 _buildDetailRow(
                   sheetCtx,
                   icon: Icons.notifications_active_outlined,
                   label: sheetCtx.tr('min_stock'),
                   value:
-                      '${_formatQuantity(item.minimumStockLevel)} ${item.inventoryUnit}',
+                      '${InventoryItemActions.formatQuantity(item.minimumStockLevel)} ${item.inventoryUnit}',
                 ),
                 if (item.equipmentStatus != null)
                   _buildDetailRow(
@@ -593,7 +340,7 @@ class InventoryItemCard extends StatelessWidget {
                         label: const Text('QR'),
                         onPressed: () {
                           Navigator.pop(sheetCtx);
-                          _printQr(context);
+                          _actions.printQr(context);
                         },
                       ),
                     ),
@@ -607,7 +354,7 @@ class InventoryItemCard extends StatelessWidget {
                               style: const TextStyle(color: AppColors.danger)),
                           onPressed: () {
                             Navigator.pop(sheetCtx);
-                            _showWasteDialog(context);
+                            _actions.recordWaste(context);
                           },
                         ),
                       ),
@@ -662,13 +409,6 @@ class InventoryItemCard extends StatelessWidget {
         ],
       ),
     );
-  }
-
-  String _formatQuantity(double q) {
-    if (q.truncateToDouble() == q) {
-      return q.toInt().toString();
-    }
-    return q.toStringAsFixed(1);
   }
 
   Widget _buildProductAvatar(BuildContext context, {double size = 46}) {
@@ -873,7 +613,8 @@ class InventoryItemCard extends StatelessWidget {
                             if (expiryPill != null) expiryPill,
                             Text(
                               context.tr('min_short', {
-                                'qty': _formatQuantity(item.minimumStockLevel),
+                                'qty': InventoryItemActions.formatQuantity(
+                                    item.minimumStockLevel),
                                 'unit': item.inventoryUnit,
                               }),
                               style: TextStyle(
@@ -909,19 +650,13 @@ class InventoryItemCard extends StatelessWidget {
                     onSelected: (value) {
                       if (value == 'details') _showDetails(context);
                       if (value == 'adjust') _showQuickAdjustSheet(context);
-                      if (value == 'waste') _showWasteDialog(context);
-                      if (value == 'qr') _printQr(context);
+                      if (value == 'waste') _actions.recordWaste(context);
+                      if (value == 'qr') _actions.printQr(context);
                       if (value == 'toggle86') {
-                        Provider.of<InventoryManagementProvider>(context,
-                                listen: false)
-                            .toggleOutOfService86(
-                          item: item,
-                          restaurantId: restaurantId,
-                          is86: !item.isOutOfService86,
-                        );
+                        _actions.toggle86(context);
                       }
-                      if (value == 'edit') _editItem(context);
-                      if (value == 'delete') _deleteItem(context);
+                      if (value == 'edit') _actions.edit(context);
+                      if (value == 'delete') _actions.delete(context);
                     },
                     itemBuilder: (menuCtx) => [
                       PopupMenuItem(
@@ -977,8 +712,8 @@ class InventoryItemCard extends StatelessWidget {
                   InkWell(
                     borderRadius: BorderRadius.circular(20),
                     onTap: canAdjust
-                        ? () =>
-                            _toggleShoppingList(context, !item.onShoppingList)
+                        ? () => _actions.toggleShoppingList(
+                            context, !item.onShoppingList)
                         : null,
                     child: Container(
                       padding: EdgeInsets.symmetric(
@@ -1055,11 +790,7 @@ class InventoryItemCard extends StatelessWidget {
                           borderRadius: const BorderRadius.horizontal(
                               left: Radius.circular(24)),
                           onTap: (canAdjust && item.quantity > 0)
-                              ? () => _updateQuantity(
-                                  context,
-                                  (item.quantity - 1) < 0
-                                      ? 0
-                                      : item.quantity - 1)
+                              ? () => _actions.adjustQuantity(context, -1)
                               : null,
                           child: Padding(
                             padding: EdgeInsets.symmetric(
@@ -1086,7 +817,7 @@ class InventoryItemCard extends StatelessWidget {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Text(
-                                  '${_formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                                  '${InventoryItemActions.formatQuantity(item.quantity)} ${item.inventoryUnit}',
                                   style: TextStyle(
                                     fontSize: 13,
                                     fontWeight: FontWeight.w700,
@@ -1114,8 +845,7 @@ class InventoryItemCard extends StatelessWidget {
                           borderRadius: const BorderRadius.horizontal(
                               right: Radius.circular(24)),
                           onTap: canAdjust
-                              ? () =>
-                                  _updateQuantity(context, item.quantity + 1)
+                              ? () => _actions.adjustQuantity(context, 1)
                               : null,
                           child: Padding(
                             padding: EdgeInsets.symmetric(

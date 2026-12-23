@@ -126,6 +126,9 @@ List<BoxShadow> webRestShadow(BuildContext context) {
 /// Usa siempre [WebPalette.title] (`#FFFFFF` en modo oscuro — idéntico a
 /// "Mi Despensa" en el sidebar — y `#181713` en modo claro).
 class WebPageHeader extends StatelessWidget {
+  static const double _minTitleWidth = 220;
+  static const double _titleActionsGap = 12;
+
   final String title;
   final Color? titleColor;
   final String? subtitle;
@@ -218,12 +221,21 @@ class WebPageHeader extends StatelessWidget {
             children: [
               Expanded(child: titleBlock),
               if (actions.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: actions,
+                const SizedBox(width: _titleActionsGap),
+                // Con muchas acciones bajan de línea en vez de desbordar.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth -
+                        _minTitleWidth -
+                        _titleActionsGap,
+                  ),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions,
+                  ),
                 ),
               ],
             ],
@@ -458,9 +470,7 @@ class _WebPrimaryButtonState extends State<WebPrimaryButton> {
                 : WebPalette.surface3(context),
             borderRadius: BorderRadius.circular(WebColors.radiusSm),
             border: Border.all(
-              color: enabled
-                  ? Colors.transparent
-                  : WebPalette.border(context),
+              color: enabled ? Colors.transparent : WebPalette.border(context),
             ),
           ),
           child: Row(

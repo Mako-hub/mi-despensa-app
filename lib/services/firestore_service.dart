@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/data_models.dart';
 
 abstract class FirestoreService {
@@ -8,7 +9,9 @@ abstract class FirestoreService {
   Future<void> updateUser(AppUser user);
   Future<void> deleteUser(String userId);
   Future<List<AppUser>> getAllUsers();
-  Future<List<AppUser>> getUsersByRestaurant(String restaurantId);
+
+  /// Equipo del local, a partir de sus fichas en `members`.
+  Future<List<AppUser>> getRestaurantMembers(Restaurant restaurant);
   Future<void> removeUserFromRestaurant(String userId, String restaurantId);
   Future<void> updateUserRoleInRestaurant(
       String userId, String restaurantId, UserRole newRole);
@@ -17,29 +20,61 @@ abstract class FirestoreService {
   Future<void> createRestaurant(Restaurant restaurant);
   Future<Restaurant> getRestaurant(String restaurantId);
   Future<List<Restaurant>> getRestaurantsByUser(String userId);
-  Future<void> updateRestaurant(Restaurant restaurant);
-  Future<void> deleteRestaurant(String restaurantId);
-  Future<Restaurant?> getRestaurantByJoinCode(String joinCode);
+
+  /// Actualiza solo los datos descriptivos; nunca miembros, roles ni código.
+  Future<void> updateRestaurantDetails(Restaurant restaurant);
+  Future<void> deleteRestaurant(Restaurant restaurant);
+  Future<String?> getRestaurantIdByJoinCode(String joinCode);
+  Future<void> joinRestaurant(
+      AppUser user, String restaurantId, String joinCode);
+  Future<void> replaceJoinCode(Restaurant restaurant, String newCode);
+
+  /// Mantiene la ficha de [user] y, si [canManageStaff], registra el código de
+  /// locales creados antes de que existiera `joinCodes`.
+  Future<void> syncRestaurantAccess(
+    AppUser user,
+    Restaurant restaurant, {
+    required bool canManageStaff,
+  });
 
   // Operaciones CRUD para productos
-  Future<void> createProduct(Product product);
-  Future<Product> getProduct(String productId);
-  Future<List<Product>> getAllProducts();
+  Future<void> createProduct(Product product, String restaurantId);
+  Future<Product?> getProduct(String productId, String restaurantId);
+  Future<List<Product>> getAllProducts(String restaurantId);
   Future<List<Product>> getProductsByCategory(
       String categoryId, String restaurantId);
 
   // Operaciones CRUD para items de inventario
-  Future<void> createInventoryItem(InventoryItem item, String restaurantId);
+  /// [log] se guarda en la misma operación que el cambio: o quedan los dos o
+  /// ninguno, también al sincronizar después de estar sin conexión.
+  Future<void> createInventoryItem(InventoryItem item, String restaurantId,
+      {ActivityLogEntry? log});
   Future<InventoryItem> getInventoryItem(String itemId, String restaurantId);
   Future<List<InventoryItem>> getInventoryItemsByRestaurant(
       String restaurantId);
   Stream<List<InventoryItem>> watchInventoryItems(String restaurantId);
-  Future<void> updateInventoryItem(InventoryItem item, String restaurantId);
-  Future<void> deleteInventoryItem(String itemId, String restaurantId);
+
+  /// Escribe solo [changes]. [quantityDelta] suma o resta sobre el stock que
+  /// tenga el servidor, así dos ajustes simultáneos no se pisan.
+  Future<void> patchInventoryItem(
+    String itemId,
+    String restaurantId,
+    Map<String, dynamic> changes, {
+    double quantityDelta = 0,
+    ActivityLogEntry? log,
+  });
+  Future<void> deleteInventoryItem(String itemId, String restaurantId,
+      {ActivityLogEntry? log});
+
+  /// Pone los ítems en Compras con la cantidad indicada, sin tocar su stock.
+  Future<void> setShoppingQuantities(
+      String restaurantId, Map<String, double> quantityByItemId);
 
   // Operaciones para ubicaciones
   Future<List<InventoryLocation>> getLocations(String restaurantId);
   Future<void> createLocation(InventoryLocation location);
+
+  /// Guarda la ficha sin tocar la última temperatura medida.
   Future<void> updateLocation(InventoryLocation location);
   Future<void> deleteLocation(String locationId, String restaurantId);
 
@@ -57,11 +92,19 @@ abstract class FirestoreService {
   // Operaciones HACCP: temperaturas de frío
   Future<List<TemperatureLog>> getTemperatureLogs(String restaurantId,
       {int limit = 50});
-  Future<void> addTemperatureLog(TemperatureLog log);
+
+  /// Mediciones entre [start] y [end] inclusive, de la más nueva a la más vieja.
+  Future<List<TemperatureLog>> getTemperatureLogsBetween(
+      String restaurantId, DateTime start, DateTime end);
+
+  /// Guarda la medición y la deja como última temperatura de su ubicación.
+  Future<void> recordTemperature(TemperatureLog log);
 
   // Operaciones de limpieza / stewarding
   Future<List<CleaningTask>> getCleaningTasks(String restaurantId);
   Future<void> saveCleaningTask(CleaningTask task);
+  Future<void> completeCleaningTask(String taskId, String restaurantId,
+      {required Timestamp completedAt, required String completedBy});
   Future<void> deleteCleaningTask(String taskId, String restaurantId);
 
   // Operaciones para registro de actividad

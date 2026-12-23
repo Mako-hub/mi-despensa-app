@@ -79,6 +79,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   bool _isAnalyzing = false;
   bool _isExistingProduct = false;
   Product? _selectedExistingProduct;
+  bool _catalogDetailsLoaded = false;
   String? _persistentProductId;
   String? _persistentInventoryItemId;
 
@@ -96,9 +97,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         AppStrings.translate(AppStrings.currentLocaleCode, 'unit_default');
     _loadInitialData().then((_) {
       if (!mounted) return;
-      if (widget.existingItem != null) {
-        _populateCatalogDetailsForExisting();
-      } else if (widget.initialBarcode != null &&
+      if (widget.existingItem == null &&
+          widget.initialBarcode != null &&
           widget.initialBarcode!.trim().isNotEmpty) {
         _entryMode = ProductEntryMode.barcode;
         _handleScannedBarcode(widget.initialBarcode!.trim());
@@ -141,9 +141,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
       await Future.wait([
         catalog.loadCategories(widget.restaurantId),
-        catalog.loadProducts(),
+        catalog.loadProducts(widget.restaurantId),
         inventory.loadLocationsForRestaurant(widget.restaurantId),
         inventory.loadSuppliers(widget.restaurantId),
+        _loadCatalogDetails(),
       ]);
     } catch (e) {
       debugPrint('Error al cargar datos: $e');
@@ -189,24 +190,26 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     _persistentInventoryItemId = item.id;
   }
 
-  void _populateCatalogDetailsForExisting() {
+  /// Completa los datos que solo viven en el catálogo. Guardar sin haberlos
+  /// leído los borraría, por eso [_saveProduct] reintenta si esto falló.
+  Future<void> _loadCatalogDetails() async {
     final item = widget.existingItem;
-    if (item == null) return;
-    final catalog = Provider.of<ProductCatalogProvider>(context, listen: false);
-    for (final product in catalog.products) {
-      if (product.id == item.productId) {
-        setState(() {
-          _brandController.text = product.brand ?? '';
-          _descriptionController.text = product.description ?? '';
-          _skuController.text = product.sku ?? '';
-          if (_barcodeController.text.isEmpty) {
-            _barcodeController.text = product.barcode ?? '';
-          }
-          _existingImageUrl ??= product.imageUrl;
-        });
-        break;
-      }
+    if (item == null || _catalogDetailsLoaded) return;
+    final product = await Provider.of<FirestoreService>(context, listen: false)
+        .getProduct(item.productId, widget.restaurantId);
+    if (!mounted) return;
+    void fillIfEmpty(TextEditingController controller, String? value) {
+      if (controller.text.isEmpty) controller.text = value ?? '';
     }
+
+    setState(() {
+      _catalogDetailsLoaded = true;
+      fillIfEmpty(_brandController, product?.brand);
+      fillIfEmpty(_descriptionController, product?.description);
+      fillIfEmpty(_skuController, product?.sku);
+      fillIfEmpty(_barcodeController, product?.barcode);
+      _existingImageUrl ??= product?.imageUrl;
+    });
   }
 
   String _formatNum(double value) {
@@ -636,6 +639,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
     setState(() => _isLoading = true);
     try {
+      await _loadCatalogDetails();
+      if (!mounted) return;
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       final inventory =
           Provider.of<InventoryManagementProvider>(context, listen: false);
@@ -653,7 +658,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             _productImageBytes ?? await _productImage!.readAsBytes();
         imageUrl = await firestore.uploadImage(
           imageBytes,
-          'products/$_persistentProductId',
+          'restaurants/${widget.restaurantId}/products/$_persistentProductId',
           contentType: _productImage!.mimeType ?? 'image/jpeg',
         );
       }
@@ -683,7 +688,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         isArchived: false,
       );
 
-      await firestore.createProduct(product);
+      await firestore.createProduct(product, widget.restaurantId);
 
       final inventoryItem = InventoryItem(
         id: _persistentInventoryItemId!,
@@ -734,6 +739,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         await inventory.updateInventoryItem(
           inventoryItem,
           widget.restaurantId,
+          original: widget.existingItem!,
           userEmail: user?.email,
           userId: user?.uid,
         );

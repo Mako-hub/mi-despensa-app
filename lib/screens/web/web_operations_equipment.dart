@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_data_table.dart';
+import 'package:mi_despensa_app/screens/web/web_table_page.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/widgets/operations_actions.dart';
+
+/// Equipos y utensilios: estado, ubicación, traslados y fallas.
+class WebOperationsEquipment extends StatefulWidget {
+  final String restaurantId;
+
+  const WebOperationsEquipment({super.key, required this.restaurantId});
+
+  @override
+  State<WebOperationsEquipment> createState() => _WebOperationsEquipmentState();
+}
+
+class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
+  OperationsActions get _actions => OperationsActions(widget.restaurantId);
+
+  static EquipmentStatus _statusOf(InventoryItem item) =>
+      item.equipmentStatus ?? EquipmentStatus.available;
+
+  /// Primero lo que está en el taller.
+  static int _urgency(InventoryItem item) => switch (_statusOf(item)) {
+        EquipmentStatus.maintenance => 0,
+        EquipmentStatus.retired => 1,
+        EquipmentStatus.inUse => 2,
+        EquipmentStatus.available => 3,
+      };
+
+  static WebTone _tone(InventoryItem item) => switch (_statusOf(item)) {
+        EquipmentStatus.maintenance => WebTone.danger,
+        EquipmentStatus.retired => WebTone.neutral,
+        EquipmentStatus.inUse => WebTone.warning,
+        EquipmentStatus.available => WebTone.success,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.langCode;
+    final canAdjust =
+        context.watch<AppConfigProvider>().canAdjustStock(widget.restaurantId);
+    final inventory = context.watch<InventoryManagementProvider>();
+    final names = InventoryNames(
+        locations: {for (final l in inventory.locations) l.id: l.name});
+    final rows = [
+      for (final item in inventory.inventoryItems)
+        if (item.isAsset) item,
+    ]..sort((a, b) => a.productName.compareTo(b.productName));
+    if (rows.isEmpty) {
+      return WebTablePage(
+        child: WebTableEmpty(
+          icon: Icons.build_outlined,
+          title: context.tr('no_equipment_title'),
+          message: context.tr('no_equipment_msg'),
+        ),
+      );
+    }
+
+    String? stationOf(InventoryItem item) {
+      final station = item.station ?? '';
+      return station.isEmpty
+          ? null
+          : HospitalityPresets.stationLabel(station, lang);
+    }
+
+    return WebTablePage(
+      child: WebDataTable<InventoryItem>(
+        rows: rows,
+        idOf: (item) => item.id,
+        initialSort: 1,
+        columns: [
+          WebColumn(
+            label: context.tr('web_col_equipment'),
+            flex: 4,
+            sortKey: (item) => InventoryQuery.fold(item.productName),
+            cell: (context, item) => _buildName(item),
+          ),
+          WebColumn(
+            label: context.tr('web_col_status'),
+            width: 140,
+            sortKey: _urgency,
+            cell: (context, item) => WebToneBadge(
+              HospitalityPresets.equipmentStatusLabel(_statusOf(item), lang),
+              tone: _tone(item),
+            ),
+          ),
+          WebColumn(
+            label: context.tr('filter_location'),
+            flex: 3,
+            sortKey: names.location,
+            cell: (context, item) =>
+                WebCellText(names.location(item), tooltip: true),
+          ),
+          WebColumn(
+            label: context.tr('web_inv_col_station'),
+            flex: 2,
+            sortKey: stationOf,
+            cell: (context, item) => WebCellText(stationOf(item)),
+          ),
+          WebColumn(
+            label: context.tr('web_col_notes'),
+            flex: 3,
+            minTableWidth: 1000,
+            cell: (context, item) =>
+                WebCellText(item.technicalNotes, tooltip: true),
+          ),
+          if (canAdjust) ...[
+            WebColumn(
+              label: '',
+              width: 124,
+              alignEnd: true,
+              cell: (_, item) => WebRowButton(
+                label: context.tr('transfer_move_btn'),
+                onPressed: () => _actions.transfer(this.context, item),
+              ),
+            ),
+            WebColumn(
+              label: '',
+              width: 124,
+              cell: (_, item) => WebRowButton(
+                label: context.tr(_statusOf(item) == EquipmentStatus.maintenance
+                    ? 'mark_ok_btn'
+                    : 'report_issue_btn'),
+                onPressed: () => _actions.changeStatus(this.context, item),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Nombre y, si hay, las notas técnicas: la columna se oculta en angosto.
+  Widget _buildName(InventoryItem item) {
+    final notes = item.technicalNotes?.trim() ?? '';
+    return Row(
+      children: [
+        Flexible(
+          child: WebCellText(item.productName, strong: true, tooltip: true),
+        ),
+        if (notes.isNotEmpty) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: notes,
+            child: Icon(Icons.sticky_note_2_outlined,
+                size: 15, color: WebPalette.muted(context)),
+          ),
+        ],
+      ],
+    );
+  }
+}

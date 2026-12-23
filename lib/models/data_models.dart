@@ -733,7 +733,7 @@ class CleaningTask {
   final String id;
   final String title;
   final String zone;
-  final String frequency; // shift, daily, weekly
+  final String frequency; // shift, daily, weekly, monthly
   final String? chemicalNotes;
   final Timestamp? lastCompletedAt;
   final String? lastCompletedBy;
@@ -750,11 +750,18 @@ class CleaningTask {
     required this.restaurantId,
   });
 
-  bool get isCompletedToday {
-    if (lastCompletedAt == null) return false;
-    final dt = lastCompletedAt!.toDate();
-    final now = DateTime.now();
-    return dt.year == now.year && dt.month == now.month && dt.day == now.day;
+  /// Días que dura hecha la tarea según su frecuencia.
+  static const _validDays = {'weekly': 7, 'monthly': 30};
+
+  /// Si está cumplida en [now]: una semanal vale siete días, no solo hoy.
+  bool isDoneAt(DateTime now) {
+    final done = lastCompletedAt?.toDate();
+    if (done == null) return false;
+    // En UTC para que el cambio de hora no recorte un día.
+    final days = DateTime.utc(now.year, now.month, now.day)
+        .difference(DateTime.utc(done.year, done.month, done.day))
+        .inDays;
+    return days < (_validDays[frequency] ?? 1);
   }
 
   Map<String, dynamic> toMap() {

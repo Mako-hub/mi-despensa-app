@@ -11,12 +11,13 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/providers/theme_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/inventory_list_screen.dart';
-import 'package:mi_despensa_app/screens/inventory/shopping_list_screen.dart';
 import 'package:mi_despensa_app/screens/menus/weekly_menus_screen.dart';
-import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/reports/executive_dashboard_screen.dart';
-import 'package:mi_despensa_app/screens/reports/reports_screen.dart';
 import 'package:mi_despensa_app/screens/settings/settings_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_purchases_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 
@@ -182,11 +183,23 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                   key: ValueKey('summary_$restaurantId'),
                   restaurantId: restaurantId,
                 ),
-                const InventoryListScreen(),
-                const ShoppingListScreen(),
+                WebInventoryScreen(
+                  key: ValueKey('inventory_$restaurantId'),
+                  restaurantId: restaurantId,
+                ),
+                WebPurchasesScreen(
+                  key: ValueKey('purchases_$restaurantId'),
+                  restaurantId: restaurantId,
+                ),
                 const WeeklyMenusScreen(),
-                const OperationsHubScreen(),
-                const ReportsScreen(),
+                WebOperationsScreen(
+                  key: ValueKey('operations_$restaurantId'),
+                  restaurantId: restaurantId,
+                ),
+                WebReportsScreen(
+                  key: ValueKey('reports_$restaurantId'),
+                  restaurantId: restaurantId,
+                ),
                 const SettingsScreen(),
               ]
             : const <Widget>[
@@ -364,7 +377,8 @@ class _WebSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final borderColor = WebPalette.border(context);
     return Container(
-      width: extended ? WebColors.sidebarWidth : WebColors.sidebarCollapsedWidth,
+      width:
+          extended ? WebColors.sidebarWidth : WebColors.sidebarCollapsedWidth,
       decoration: BoxDecoration(
         color: WebPalette.sidebarBg(context),
         border: Border(right: BorderSide(color: borderColor, width: 1)),
@@ -1151,9 +1165,8 @@ class _WebLangChip extends StatelessWidget {
                   style: webSans(
                     ctx,
                     fontSize: 12.5,
-                    fontWeight: currentCode == code
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                    fontWeight:
+                        currentCode == code ? FontWeight.w700 : FontWeight.w500,
                     color: currentCode == code
                         ? WebPalette.primary(ctx)
                         : WebPalette.ink(ctx),
