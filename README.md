@@ -59,12 +59,13 @@ In high-volume kitchens and hotels with multiple stations, shifts, and staff tur
 
 Built with Flutter Web (`kIsWeb`) and a dedicated web layer under `lib/screens/web/`. It reuses the mobile screens where it makes sense and progressively adapts them to desktop, always on the shared Firebase backend.
 
-- **Responsive application shell** — full sidebar with workspace label and active-state pill (≥1180 px), collapsible icon rail (900–1180 px), and compact bottom navigation (<900 px). Animated fade/slide page transitions and a context bar with the active venue, live Firebase connection indicator, language selector, light/dark theme toggle and user/logout card.
-- **Executive dashboard** — KPI cards for stock value, waste cost/events (7 / 30 / 90-day period selector), low stock, 86 / out-of-service items and equipment in maintenance; value breakdowns by location and category plus waste by reason with animated bars. Includes loading skeletons, empty states, a direct CTA to inventory and manual refresh.
-- **Management modules embedded in the shell** — Inventory (search, station/type/stock/low/86/location filters, add-product action), Purchases (supplier grouping, text share, PDF purchase order), Operations (86 board, stock-take, HACCP cold chain, cleaning, equipment as compact pill tabs), Reports (executive, valuation, low stock, expiries, movements and quick CSV/PDF export in a two-column grid) and Settings (centered, focused workspace).
-- **Web-safe adaptations** — PDFs and CSV files are generated in memory (`bytes`) for browser download; camera scanners, ML Kit OCR/label AI and native sharing remain Android-only. Secondary screens pushed with `Navigator.push` keep their own AppBar and back button, and the mobile app layout is untouched outside the desktop shell.
-- **UI kit & design system** — shared Bistró Gourmet theme (light/dark) plus web components in `lib/screens/web/web_ui.dart`: hover/press/focus states, ≥40 px hit areas, layered soft borders and shadows, tabular figures for numbers, skeleton loaders, empty panels and pulse indicators.
-- **Shared data & full localization** — same Firebase Auth and Firestore project as Android, with the entire interface localized in **Spanish, English, German, Italian and French** through centralized dictionaries (`lib/l10n/strings_*.dart`, ~750 keys per language) with persisted language preference and localized PDFs, CSVs and validators.
+- **Responsive application shell** — fixed 232 px dark sidebar (≥1120 px), collapsible 68 px icon rail (900–1119 px), and compact bottom navigation (<900 px). Brand header and topbar aligned on a continuous 52 px line featuring the active venue, live connection dot, **quick global search (`Ctrl+K` / `⌘K`)**, language switcher, light/dark toggle, **real-time alerts bell** (86, low stock, maintenance), and avatar logout menu.
+- **Real-time sync** — the web shell starts Firestore's `watchInventoryItems` stream on launch (plus locations, suppliers and categories), so updates made on Android in the kitchen appear immediately on the web without refreshing.
+- **Executive dashboard** — compact KPI cards for stock value, waste cost/events (7 / 30 / 90 days), low stock, 86 / out-of-service items and equipment in maintenance; breakdowns by location, category and waste reason with skeleton loaders and empty states.
+- **Unified management modules** — Inventory (responsive 1/2/3-col grid, search & filters), Purchases (2-col grid, supplier grouping, text & PDF), **Weekly Menus** (lunch/dinner planner with covers selector, stock check and expiry priority), Operations (86 board, stock-take, HACCP cold chain, cleaning and equipment), Reports (2-col grid & quick CSV/PDF export) and **3-column Settings** (structure with live counts, team/preferences, account & live workspace summary). Suppliers, Categories, Locations and Staff management use responsive **3 / 2 / 1-column grids** with direct inline editing.
+- **Web-safe adaptations** — PDFs and CSV files are generated in memory (`bytes`) for browser download; camera scanners, ML Kit OCR/label AI and native sharing remain Android-only. Secondary screens pushed with `Navigator.push` keep their AppBar and back button while inheriting the same web theme.
+- **Unified web design system** — `WebThemeData` (`lib/theme/web_theme.dart`) applied globally on `kIsWeb` with **Inter** typography, **Light (warm paper)** and **Dark (obsidian + amber)** themes, consistent radii (`10 / 8 / 6`), 32 px controls and shared components in `lib/screens/web/web_ui.dart` (`WebPageHeader`, `WebCard`, `WebHoverCard`, `WebButton`, `WebPrimaryButton`, `WebSegmentedControl`, `WebEmptyPanel`, `WebSkeleton`). Android keeps `AppTheme` (*Bistró Gourmet*) untouched.
+- **Shared data & full localization** — same Firebase Auth and Firestore project as Android, with the entire interface (including Menus) localized in **Spanish, English, German, Italian and French** through centralized dictionaries (`lib/l10n/strings_*.dart`) with key-parity tests.
 - **Currently Android-only (web roadmap)** — on-device camera/ML Kit capture, Open Food Facts photo capture from camera, native share sheets and offline-first local persistence remain mobile features. The web console will keep growing with more analytics, dashboards and bulk administration workflows in the coming iterations.
 
 ---
@@ -88,11 +89,14 @@ lib/
 ├── screens/
 │   ├── auth/                     # Login, Sign up & Email Verification
 │   ├── inventory/                # Live Inventory, Add/Edit (Manual/Barcode/AI), Purchasing, CSV Import
+│   ├── menus/                    # Weekly menu planner (lunch/dinner) with stock check
 │   ├── operations/               # Operations Hub (86, Stock-Take, HACCP Cold Chain, Cleaning, Equipment)
 │   ├── reports/                  # Executive Dashboard, Valuation, Low Stock, Expiries, Movements
-│   ├── settings/                 # Settings, Locations, Categories, Suppliers, Staff/QR
-│   └── web/                      # Desktop shell, context bar & web UI kit (web_ui.dart)
-├── theme/app_theme.dart          # Bistró Gourmet design system (Light & Dark)
+│   ├── settings/                 # Settings (3-col), Locations, Categories, Suppliers, Staff/QR
+│   └── web/                      # Unified desktop shell, ⌘K search & web UI kit (web_ui.dart)
+├── theme/
+│   ├── app_theme.dart            # Bistró Gourmet design system (Android/iOS)
+│   └── web_theme.dart            # Unified web design system (Inter, Light & Dark)
 ├── utils/                        # Localized validators, culinary presets & default locations
 └── widgets/                      # Inventory cards, QR/barcode scanner, UI kit
 ```

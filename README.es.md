@@ -59,12 +59,13 @@ En cocinas de alto volumen y hoteles con múltiples sectores, turnos y alta rota
 
 Construida con Flutter Web (`kIsWeb`) y una capa web dedicada en `lib/screens/web/`. Reutiliza las pantallas móviles donde tiene sentido y las adapta progresivamente al escritorio, siempre sobre el mismo backend Firebase.
 
-- **Shell de aplicación responsive** — sidebar completa con etiqueta de espacio de trabajo y estado activo en píldora (≥1180 px), riel de iconos colapsable (900–1180 px) y navegación inferior compacta (<900 px). Transiciones de página con fade/slide animado y una barra de contexto con establecimiento activo, indicador de conexión con Firebase, selector de idioma, toggle de tema claro/oscuro y tarjeta de usuario con logout.
-- **Panel Ejecutivo** — tarjetas KPI de valor en stock, costo/eventos de mermas (selector de período 7 / 30 / 90 días), stock bajo, 86 / agotados y equipos en taller; desgloses de valor por ubicación y categoría más mermas por motivo con barras animadas. Incluye skeletons de carga, estados vacíos, CTA directo al inventario y refresco manual.
-- **Módulos de gestión integrados al shell** — Inventario (búsqueda, filtros por puesto/tipo/stock bajo/agotados/86/ubicación y acción de añadir producto), Compras (agrupación por proveedor, compartir texto, PDF de pedido), Operaciones (tablero 86, conteo, frío HACCP, limpieza y equipos en pestañas tipo píldora), Reportes (panel ejecutivo, valoración, stock bajo, vencimientos, movimientos y exportación rápida CSV/PDF en grilla de dos columnas) y Ajustes (espacio centrado y enfocado).
-- **Adaptaciones seguras para web** — los PDF y CSV se generan en memoria (`bytes`) para descargar desde el navegador; el escáner por cámara, el OCR/IA de etiquetas de ML Kit y el compartir nativo siguen siendo exclusivos de Android. Las pantallas secundarias abiertas con `Navigator.push` conservan su AppBar y botón de volver, y el layout móvil no se altera fuera del shell de escritorio.
-- **UI kit y sistema de diseño** — tema Bistró Gourmet compartido (claro/oscuro) más componentes web en `lib/screens/web/web_ui.dart`: estados hover/press/focus, áreas táctiles ≥40 px, bordes y sombras suaves en capas, cifras tabulares para números, skeletons de carga, paneles vacíos e indicadores con pulso.
-- **Datos compartidos y localización completa** — mismo proyecto Firebase Auth y Firestore que Android, con toda la interfaz en **español, inglés, alemán, italiano y francés** mediante diccionarios centralizados (`lib/l10n/strings_*.dart`, ~750 claves por idioma), preferencia de idioma persistida y PDFs, CSV y validadores localizados.
+- **Shell de aplicación responsive** — barra lateral oscura fija de 232 px (≥1120 px), riel de iconos colapsable de 68 px (900–1119 px) y navegación inferior compacta (<900 px). Cabecera y barra superior alineadas en una línea continua de 52 px con establecimiento activo, indicador de conexión en vivo, **búsqueda global rápida (`Ctrl+K` / `⌘K`)**, selector de idioma, cambio de tema claro/oscuro, **campana de alertas reales** (86, stock bajo, taller) y menú de avatar con cierre de sesión.
+- **Sincronización en tiempo real** — el shell web abre el stream `watchInventoryItems` de Firestore desde el arranque (además de ubicaciones, proveedores y categorías), por lo que los cambios hechos desde Android en cocina se reflejan al instante en la web sin recargar.
+- **Panel Ejecutivo** — tarjetas KPI compactas de valor en stock, costo/eventos de mermas (7 / 30 / 90 días), stock bajo, 86 / agotados y equipos en taller; desgloses por ubicación, categoría y motivo de merma con skeletons de carga y estados vacíos.
+- **Módulos de gestión integrados y unificados** — Inventario (grilla responsive 1/2/3 cols, búsqueda y filtros), Compras (grilla 2 cols, agrupación por proveedor, texto y PDF), **Menús semanales** (planificador almuerzo/cena con selector de cubiertos, verificación de stock y prioridad por vencimiento), Operaciones (tablero 86, conteo, frío HACCP, limpieza y equipos), Reportes (grilla 2 cols y exportación CSV/PDF) y **Ajustes en 3 columnas** (estructura con contadores en vivo, equipo/preferencias, cuenta y resumen del sistema). Proveedores, Categorías, Ubicaciones y Gestión de equipo usan grillas responsive de **3 / 2 / 1 columnas** con edición directa desde cada tarjeta.
+- **Adaptaciones seguras para web** — los PDF y CSV se generan en memoria (`bytes`) para descargar desde el navegador; el escáner por cámara, el OCR/IA de etiquetas de ML Kit y el compartir nativo siguen siendo exclusivos de Android. Las pantallas secundarias abiertas con `Navigator.push` conservan su AppBar y botón de volver, heredando el mismo tema web.
+- **Sistema de diseño web unificado** — `WebThemeData` (`lib/theme/web_theme.dart`) aplicado globalmente cuando `kIsWeb` con tipografía **Inter**, modo **Claro (papel cálido)** y **Oscuro (obsidiana + ámbar)**, radios consistentes (`10 / 8 / 6`), controles de 32 px y componentes compartidos en `lib/screens/web/web_ui.dart` (`WebPageHeader`, `WebCard`, `WebHoverCard`, `WebButton`, `WebPrimaryButton`, `WebSegmentedControl`, `WebEmptyPanel`, `WebSkeleton`). Android conserva `AppTheme` (*Bistró Gourmet*) intacto.
+- **Datos compartidos y localización completa** — mismo proyecto Firebase Auth y Firestore que Android, con toda la interfaz (incluido el módulo de Menús) en **español, inglés, alemán, italiano y francés** mediante diccionarios centralizados (`lib/l10n/strings_*.dart`) con tests de paridad de claves.
 - **Actualmente solo Android (hoja de ruta web)** — la captura por cámara/ML Kit en dispositivo, la foto de Open Food Facts desde cámara, el compartir nativo y la persistencia local offline-first siguen siendo funciones móviles. La consola web seguirá creciendo con más analítica, dashboards y flujos de administración masiva en las próximas iteraciones.
 
 ---
@@ -88,11 +89,14 @@ lib/
 ├── screens/
 │   ├── auth/                     # Login, Registro y Verificación de correo
 │   ├── inventory/                # Inventario en vivo, Alta/Edición (Manual/Código/IA), Compras, Import CSV
+│   ├── menus/                    # Planificador semanal de menús (almuerzo/cena) con control de stock
 │   ├── operations/               # Hub Operativo (86, Conteo, Frío HACCP, Limpieza, Equipos)
 │   ├── reports/                  # Panel Ejecutivo, Valoración, Stock Bajo, Vencimientos, Movimientos
-│   ├── settings/                 # Ajustes, Ubicaciones, Categorías, Proveedores, Personal/QR
-│   └── web/                      # Shell de escritorio, barra de contexto y UI kit web (web_ui.dart)
-├── theme/app_theme.dart          # Design system Bistró Gourmet (Light & Dark)
+│   ├── settings/                 # Ajustes (3 cols), Ubicaciones, Categorías, Proveedores, Personal/QR
+│   └── web/                      # Shell de escritorio unificado, búsqueda ⌘K y UI kit web (web_ui.dart)
+├── theme/
+│   ├── app_theme.dart            # Design system Bistró Gourmet para Android/iOS
+│   └── web_theme.dart            # Design system unificado (Inter, claro/oscuro) para Web
 ├── utils/                        # Validadores localizados, presets gastronómicos y ubicaciones por defecto
 └── widgets/                      # Tarjetas de inventario, escáner QR/barras, UI kit
 ```
