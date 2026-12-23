@@ -1,101 +1,187 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function isSignedIn() {
-      return request.auth != null;
+    // Exige correo verificado: la pantalla de verificación por sí sola no
+    // protege los datos, porque cualquiera puede llamar a Firestore directo.
+    function isVerified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    // Auth guarda el correo en minúsculas; hay perfiles escritos tal como se
+    // tipearon.
+    function isOwnEmail(email) {
+      return email.lower() == request.auth.token.email.lower();
     }
 
     function isGlobalAdmin() {
-      let userPath = /databases/$(database)/documents/users/$(request.auth.uid);
-      return isSignedIn()
-        && exists(userPath)
-        && get(userPath).data.get('role', '') in [
-          'UserRole.admin',
-          'UserRole.globalManager'
-        ];
+      return isVerified()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid))
+            .data.get('role', '') in ['UserRole.admin', 'UserRole.globalManager'];
     }
 
-    // Usa getAfter / existsAfter para soportar escrituras en el mismo batch
-    // donde se crea el restaurante junto con sus ubicaciones iniciales.
-    function hasRestaurantAfter(restaurantId) {
-      return existsAfter(/databases/$(database)/documents/restaurants/$(restaurantId));
+    // Rol según un documento de restaurante ya leído. Los permisos se evalúan
+    // siempre sobre el estado PREVIO a la escritura: con getAfter() alguien
+    // podría nombrarse dueño y autorizarse en la misma operación.
+    function roleIn(venue) {
+      return venue.get('ownerId', '') == request.auth.uid
+        ? 'UserRole.owner'
+        : (request.auth.uid in venue.get('assignedUsers', [])
+            ? venue.get('userRoles', {}).get(request.auth.uid, 'UserRole.viewer')
+            : '');
     }
 
-    function restaurantDataAfter(restaurantId) {
+    function venueData(restaurantId) {
+      return get(/databases/$(database)/documents/restaurants/$(restaurantId)).data;
+    }
+
+    function venueDataAfter(restaurantId) {
       return getAfter(/databases/$(database)/documents/restaurants/$(restaurantId)).data;
     }
 
     function isRestaurantMember(restaurantId) {
-      return isSignedIn() && (
-        isGlobalAdmin() || (
-          hasRestaurantAfter(restaurantId) && (
-            restaurantDataAfter(restaurantId).get('ownerId', '') == request.auth.uid ||
-            request.auth.uid in restaurantDataAfter(restaurantId).get('assignedUsers', [])
-          )
-        )
-      );
-    }
-
-    function roleInRestaurant(restaurantId) {
-      let res = restaurantDataAfter(restaurantId);
-      return res.get('ownerId', '') == request.auth.uid
-        ? 'UserRole.owner'
-        : res.get('userRoles', {}).get(request.auth.uid, '');
+      return isVerified()
+        && (roleIn(venueData(restaurantId)) != '' || isGlobalAdmin());
     }
 
     function canAdjustStock(restaurantId) {
-      return isGlobalAdmin() || (
-        isRestaurantMember(restaurantId) &&
-        roleInRestaurant(restaurantId) in [
-          'UserRole.owner',
-          'UserRole.restaurantManager',
-          'UserRole.employee'
-        ]
+      return isVerified() && (
+        roleIn(venueData(restaurantId)) in [
+          'UserRole.owner', 'UserRole.restaurantManager', 'UserRole.employee'
+        ] || isGlobalAdmin()
       );
     }
 
     function canManageRestaurant(restaurantId) {
-      return isGlobalAdmin() || (
-        isRestaurantMember(restaurantId) &&
-        roleInRestaurant(restaurantId) in [
-          'UserRole.owner',
-          'UserRole.restaurantManager'
-        ]
+      return isVerified() && (
+        roleIn(venueData(restaurantId)) in [
+          'UserRole.owner', 'UserRole.restaurantManager'
+        ] || isGlobalAdmin()
       );
     }
 
     function canManageStaff(restaurantId) {
-      return isGlobalAdmin() || (
-        isSignedIn() &&
-        hasRestaurantAfter(restaurantId) && (
-          restaurantDataAfter(restaurantId).get('ownerId', '') == request.auth.uid ||
-          roleInRestaurant(restaurantId) == 'UserRole.owner'
-        )
+      return isVerified() && (
+        roleIn(venueData(restaurantId)) == 'UserRole.owner' || isGlobalAdmin()
       );
     }
 
+    // Perfil privado. Los datos visibles para el equipo viven en
+    // restaurants/{id}/members. El rol global solo lo cambia un admin.
     match /users/{userId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.auth.uid == userId;
-      allow update: if isSignedIn() && (
-        request.auth.uid == userId ||
-        isGlobalAdmin() ||
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedRestaurants', 'role'])
+      function isSelf() {
+        return request.auth != null && request.auth.uid == userId;
+      }
+
+      allow read: if isSelf() || isGlobalAdmin();
+      allow create: if isSelf()
+        && request.resource.data.role == 'UserRole.viewer'
+        && isOwnEmail(request.resource.data.email);
+      allow update: if isGlobalAdmin() || (
+        isSelf()
+        && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'email', 'assignedRestaurants', 'lastJoinCode'])
+        && isOwnEmail(request.resource.data.email)
       );
       allow delete: if isGlobalAdmin();
     }
 
+    // Índice código → local. Se consulta por código exacto, nunca en lista.
+    match /joinCodes/{code} {
+      allow get: if isVerified();
+      allow create: if isVerified()
+        && code.size() >= 6
+        && request.resource.data.keys().hasOnly(['restaurantId'])
+        && venueDataAfter(request.resource.data.restaurantId).joinCode == code
+        && (
+          roleIn(venueDataAfter(request.resource.data.restaurantId)) == 'UserRole.owner'
+          || isGlobalAdmin()
+        );
+      allow delete: if isVerified()
+        && (resource == null || canManageStaff(resource.data.restaurantId));
+    }
+
     match /restaurants/{restaurantId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.resource.data.get('ownerId', '') == request.auth.uid;
-      allow update: if isSignedIn() && (
-        canManageStaff(restaurantId) ||
-        (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assignedUsers', 'userRoles']) &&
-          request.auth.uid in request.resource.data.get('assignedUsers', [])
+      function isValidNewVenue() {
+        let data = request.resource.data;
+        return data.ownerId == request.auth.uid
+          && data.assignedUsers == [request.auth.uid]
+          && data.userRoles.keys().hasOnly([request.auth.uid])
+          && data.userRoles[request.auth.uid] == 'UserRole.owner'
+          && joinCodePointsHere(data.joinCode);
+      }
+
+      function joinCodePointsHere(code) {
+        return getAfter(/databases/$(database)/documents/joinCodes/$(code))
+          .data.restaurantId == restaurantId;
+      }
+
+      function isValidStaffUpdate() {
+        let data = request.resource.data;
+        return data.ownerId == resource.data.ownerId
+          && data.ownerId in data.assignedUsers
+          && (data.joinCode == resource.data.joinCode || joinCodePointsHere(data.joinCode));
+      }
+
+      // Alta propia como observador. El código se demuestra escribiéndolo en
+      // el perfil privado (lastJoinCode) dentro del mismo batch.
+      function isJoiningWithCode() {
+        let data = request.resource.data;
+        let uid = request.auth.uid;
+        return !(uid in resource.data.assignedUsers)
+          && data.diff(resource.data).affectedKeys().hasOnly(['assignedUsers', 'userRoles'])
+          && data.assignedUsers == resource.data.assignedUsers.concat([uid])
+          && data.userRoles.diff(resource.data.userRoles).affectedKeys().hasOnly([uid])
+          && data.userRoles[uid] == 'UserRole.viewer'
+          && resource.data.joinCode.size() >= 6
+          && getAfter(/databases/$(database)/documents/users/$(uid))
+              .data.get('lastJoinCode', '') == resource.data.joinCode;
+      }
+
+      allow read: if isVerified() && (
+        request.auth.uid in resource.data.assignedUsers
+        || resource.data.ownerId == request.auth.uid
+        || isGlobalAdmin()
+      );
+      allow create: if isVerified() && isValidNewVenue();
+      allow update: if isVerified() && (
+        isJoiningWithCode()
+        || (
+          (roleIn(resource.data) == 'UserRole.owner' || isGlobalAdmin())
+          && isValidStaffUpdate()
         )
       );
-      allow delete: if canManageStaff(restaurantId);
+      allow delete: if isVerified()
+        && (roleIn(resource.data) == 'UserRole.owner' || isGlobalAdmin());
+
+      // Ficha visible para el equipo. No otorga permisos: el rol vive en el
+      // documento del restaurante.
+      match /members/{userId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update: if isVerified()
+          && request.auth.uid == userId
+          && roleIn(venueDataAfter(restaurantId)) != ''
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'email'])
+          && request.resource.data.uid == userId
+          && (request.resource.data.name == null || request.resource.data.name is string)
+          && isOwnEmail(request.resource.data.email);
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      match /products/{productId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /recipes/{recipeId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /weeklyMenus/{weekId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
 
       match /inventoryItems/{itemId} {
         allow read: if isRestaurantMember(restaurantId);
@@ -136,21 +222,19 @@ service cloud.firestore {
       }
     }
 
+    // Catálogo global anterior: se conserva para completar fichas viejas por
+    // id. Los productos nuevos viven en restaurants/{id}/products.
     match /products/{productId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
-      allow delete: if isGlobalAdmin();
+      allow get: if isVerified();
+      allow list, write: if isGlobalAdmin();
     }
 
     match /activityLog/{logId} {
-      allow read: if isSignedIn() && (
-        isGlobalAdmin() ||
-        (resource.data.get('restaurantId', null) != null && isRestaurantMember(resource.data.restaurantId))
-      );
-      allow create: if isSignedIn() && (
-        request.resource.data.get('restaurantId', null) == null ||
-        canAdjustStock(request.resource.data.restaurantId)
-      );
+      allow read: if isVerified()
+        && isRestaurantMember(resource.data.restaurantId);
+      allow create: if isVerified()
+        && request.resource.data.userId == request.auth.uid
+        && canAdjustStock(request.resource.data.restaurantId);
       allow update, delete: if false;
     }
   }
