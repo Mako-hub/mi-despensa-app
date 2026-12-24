@@ -19,6 +19,10 @@ class WebSheet {
         WebPalette.surface2(context),
       );
 
+  /// El ámbar de los títulos de columna, un poco más claro.
+  static Color groupColor(BuildContext context) =>
+      tint(context, WebPalette.isDark(context) ? 0.18 : 0.06);
+
   static Color rowLine(BuildContext context) =>
       WebPalette.border(context).withValues(alpha: 0.8);
 
@@ -226,6 +230,9 @@ class WebSheetSection extends StatelessWidget {
   final String? subtitle;
   final int? count;
   final double height;
+
+  /// null = gris de las barras.
+  final Color? color;
   final List<Widget> actions;
 
   const WebSheetSection({
@@ -234,6 +241,7 @@ class WebSheetSection extends StatelessWidget {
     this.subtitle,
     this.count,
     this.height = 36,
+    this.color,
     this.actions = const [],
   });
 
@@ -249,7 +257,7 @@ class WebSheetSection extends StatelessWidget {
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: WebPalette.surface2(context),
+        color: color ?? WebPalette.surface2(context),
         border: Border(top: BorderSide(color: WebPalette.border(context))),
       ),
       child: Row(

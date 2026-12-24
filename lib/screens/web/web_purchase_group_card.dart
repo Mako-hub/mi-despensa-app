@@ -71,6 +71,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
       subtitle: contact,
       // Dos renglones, para que los de abajo sigan alineados.
       height: WebSheet.rowHeight * 2,
+      color: WebSheet.groupColor(context),
       actions: [
         Text(
           webPurchaseTotal(context, group),
