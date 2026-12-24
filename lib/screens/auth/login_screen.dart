@@ -3,10 +3,11 @@ import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
-import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/screens/auth/register_screen.dart';
+import 'package:mi_despensa_app/widgets/brand_panel.dart';
+import 'package:mi_despensa_app/widgets/language_menu.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,6 +17,9 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  /// Desde este ancho la marca va al costado del formulario.
+  static const double _wideMinWidth = 780;
+
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -93,255 +97,227 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
-
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Consumer<LocaleProvider>(
-                      builder: (context, localeProvider, _) => Wrap(
-                        spacing: 4,
-                        children: AppStrings.supportedCodes.map((code) {
-                          final active = localeProvider.languageCode == code;
-                          return ChoiceChip(
-                            label: Text(
-                              code.toUpperCase(),
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                            visualDensity: VisualDensity.compact,
-                            selected: active,
-                            onSelected: (_) => localeProvider.setLanguage(code),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Center(
-                    child: Container(
-                      width: 92,
-                      height: 92,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(26),
-                        boxShadow: [
-                          BoxShadow(
-                            color: theme.colorScheme.primary
-                                .withValues(alpha: 0.24),
-                            blurRadius: 24,
-                            offset: const Offset(0, 10),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(26),
-                        child: Image.asset(
-                          'assets/icons/app_icon.png',
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  Text(
-                    'Mi Despensa',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontSize: 28,
-                      letterSpacing: -0.8,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    context.tr('app_subtitle'),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: muted),
-                  ),
-                  const SizedBox(height: 28),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              context.tr('login_title'),
-                              style: const TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              context.tr('login_subtitle'),
-                              style: TextStyle(fontSize: 12, color: muted),
-                            ),
-                            const SizedBox(height: 20),
-                            if (_error != null) ...[
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: theme.colorScheme.error
-                                      .withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: theme.colorScheme.error
-                                        .withValues(alpha: 0.35),
-                                  ),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Icon(Icons.error_outline,
-                                        size: 18,
-                                        color: theme.colorScheme.error),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        _error!,
-                                        style: TextStyle(
-                                          color: theme.colorScheme.error,
-                                          fontSize: 13,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                            ],
-                            TextFormField(
-                              controller: _emailController,
-                              decoration: InputDecoration(
-                                labelText: context.tr('email'),
-                                prefixIcon: const Icon(Icons.alternate_email),
-                              ),
-                              keyboardType: TextInputType.emailAddress,
-                              autofillHints: const [AutofillHints.email],
-                              validator: (v) => FormValidators.validateEmail(
-                                v,
-                                lang: context.langCodeRead,
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            TextFormField(
-                              controller: _passwordController,
-                              decoration: InputDecoration(
-                                labelText: context.tr('password'),
-                                prefixIcon: const Icon(Icons.lock_outline),
-                                suffixIcon: IconButton(
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
-                                    size: 20,
-                                  ),
-                                  onPressed: () => setState(() =>
-                                      _obscurePassword = !_obscurePassword),
-                                ),
-                              ),
-                              obscureText: _obscurePassword,
-                              onFieldSubmitted: (_) => _isLoading ? null : _signIn(),
-                              validator: (v) => FormValidators.validatePassword(
-                                v,
-                                lang: context.langCodeRead,
-                              ),
-                            ),
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton(
-                                onPressed: _isLoading ? null : _resetPassword,
-                                child: Text(context.tr('forgot_password')),
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            ElevatedButton(
-                              onPressed: _isLoading ? null : _signIn,
-                              child: _isLoading
-                                  ? const SizedBox(
-                                      height: 20,
-                                      width: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : Text(context.tr('sign_in')),
-                            ),
-                            const SizedBox(height: 16),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Divider(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.10),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 10),
-                                  child: Text(
-                                    context.tr('or_separator'),
-                                    style:
-                                        TextStyle(fontSize: 12, color: muted),
-                                  ),
-                                ),
-                                Expanded(
-                                  child: Divider(
-                                    color: theme.colorScheme.onSurface
-                                        .withValues(alpha: 0.10),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            OutlinedButton(
-                              onPressed: _isLoading
-                                  ? null
-                                  : () => Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                            builder: (context) =>
-                                                const RegisterScreen()),
-                                      ),
-                              child: Text(context.tr('create_account')),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= _wideMinWidth;
+              return SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  // El idioma se desliza con la tarjeta: nunca la tapa.
+                  child: Stack(
+                    fit: StackFit.passthrough,
                     children: [
-                      Icon(Icons.verified_user_outlined,
-                          size: 14, color: muted),
-                      const SizedBox(width: 6),
-                      Text(
-                        context.tr('secure_footer'),
-                        style: TextStyle(fontSize: 11, color: muted),
+                      Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 60,
+                          ),
+                          child: ConstrainedBox(
+                            constraints:
+                                BoxConstraints(maxWidth: wide ? 860 : 430),
+                            child: _buildCard(context, wide: wide),
+                          ),
+                        ),
+                      ),
+                      const Positioned(
+                        top: 12,
+                        right: 14,
+                        child: LanguageMenu(),
                       ),
                     ],
                   ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+  Widget _buildCard(BuildContext context, {required bool wide}) {
+    final form = Padding(
+      padding: wide
+          ? const EdgeInsets.fromLTRB(40, 34, 40, 34)
+          : const EdgeInsets.fromLTRB(22, 22, 22, 24),
+      child: _buildForm(context),
+    );
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: wide
+          ? IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(width: 370, child: BrandPanel()),
+                  Expanded(child: form),
+                ],
+              ),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [const BrandPanel(compact: true), form],
+            ),
+    );
+  }
+
+  Widget _buildForm(BuildContext context) {
+    final theme = Theme.of(context);
+    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.65);
+    final line = Expanded(
+      child: Divider(
+        color: theme.colorScheme.onSurface.withValues(alpha: 0.12),
+      ),
+    );
+    const buttonStyle = ButtonStyle(
+      minimumSize: WidgetStatePropertyAll(Size.fromHeight(42)),
+      visualDensity: VisualDensity.standard,
+    );
+    return Form(
+      key: _formKey,
+      child: AutofillGroup(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              context.tr('login_title'),
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontSize: 22, letterSpacing: -0.5),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              context.tr('login_subtitle'),
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(fontSize: 13, color: muted),
+            ),
+            const SizedBox(height: 22),
+            if (_error case final error?) ...[
+              _ErrorBox(error),
+              const SizedBox(height: 16),
+            ],
+            TextFormField(
+              controller: _emailController,
+              decoration: InputDecoration(
+                labelText: context.tr('email'),
+                prefixIcon: const Icon(Icons.alternate_email, size: 20),
+              ),
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.next,
+              autofillHints: const [AutofillHints.email],
+              validator: (v) => FormValidators.validateEmail(
+                v,
+                lang: context.langCodeRead,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextFormField(
+              controller: _passwordController,
+              decoration: InputDecoration(
+                labelText: context.tr('password'),
+                prefixIcon: const Icon(Icons.lock_outline, size: 20),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePassword
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                  ),
+                  onPressed: () =>
+                      setState(() => _obscurePassword = !_obscurePassword),
+                ),
+              ),
+              obscureText: _obscurePassword,
+              autofillHints: const [AutofillHints.password],
+              onFieldSubmitted: (_) => _isLoading ? null : _signIn(),
+              validator: (v) => FormValidators.validatePassword(
+                v,
+                lang: context.langCodeRead,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                onPressed: _isLoading ? null : _resetPassword,
+                child: Text(context.tr('forgot_password')),
+              ),
+            ),
+            const SizedBox(height: 10),
+            ElevatedButton(
+              style: buttonStyle,
+              onPressed: _isLoading ? null : _signIn,
+              child: _isLoading
+                  ? const SizedBox(
+                      height: 20,
+                      width: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : Text(context.tr('sign_in')),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Row(
+                children: [
+                  line,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Text(
+                      context.tr('or_separator'),
+                      style: TextStyle(fontSize: 12, color: muted),
+                    ),
+                  ),
+                  line,
                 ],
               ),
             ),
-          ),
+            OutlinedButton(
+              style: buttonStyle,
+              onPressed: _isLoading
+                  ? null
+                  : () => Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RegisterScreen(),
+                        ),
+                      ),
+              child: Text(context.tr('create_account')),
+            ),
+          ],
         ),
+      ),
+    );
+  }
+}
+
+class _ErrorBox extends StatelessWidget {
+  final String message;
+
+  const _ErrorBox(this.message);
+
+  @override
+  Widget build(BuildContext context) {
+    final color = Theme.of(context).colorScheme.error;
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.error_outline, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(message, style: TextStyle(color: color, fontSize: 13)),
+          ),
+        ],
       ),
     );
   }
