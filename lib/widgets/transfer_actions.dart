@@ -19,15 +19,21 @@ String transferStatusLabel(
     switch (transfer.status) {
       TransferStatus.sent => AppStrings.translate(
           lang,
-          transfer.isIncomingFor(venueId)
-              ? 'transfer_to_receive'
-              : 'transfer_on_the_way'),
+          switch ((transfer.isIncomingFor(venueId), transfer.isReturn)) {
+            (true, false) => 'transfer_to_receive',
+            (true, true) => 'transfer_return_to_receive',
+            (false, false) => 'transfer_on_the_way',
+            (false, true) => 'transfer_returning',
+          }),
       TransferStatus.cancelled =>
         AppStrings.translate(lang, 'transfer_cancelled'),
       TransferStatus.received when transfer.missing > 0 => AppStrings.translate(
           lang,
           'transfer_short',
           {'qty': transferQuantity(transfer, transfer.missing)}),
+      TransferStatus.received when transfer.returnedQuantity > 0 =>
+        AppStrings.translate(lang, 'transfer_returned',
+            {'qty': transferQuantity(transfer, transfer.returnedQuantity)}),
       TransferStatus.received =>
         AppStrings.translate(lang, 'transfer_received'),
     };
@@ -111,6 +117,7 @@ class TransferActions extends OperationsActions {
       await inventory.receiveTransfer(
         transfer: transfer,
         receivedQuantity: receipt.quantity,
+        returnedQuantity: receipt.quantity - receipt.kept,
         into: receipt.spot?.item,
         locationId: receipt.spot?.locationId,
         categoryId: categories
@@ -120,10 +127,18 @@ class TransferActions extends OperationsActions {
         user: user,
         userName: name,
       );
-      return AppStrings.translate(lang, 'transfer_received_msg', {
-        'qty': transferQuantity(transfer, receipt.quantity),
-        'name': transfer.productName,
-      });
+      final returned = receipt.quantity - receipt.kept;
+      return [
+        AppStrings.translate(lang, 'transfer_received_msg', {
+          'qty': transferQuantity(transfer, receipt.kept),
+          'name': transfer.productName,
+        }),
+        if (returned > 0)
+          AppStrings.translate(lang, 'transfer_return_hint', {
+            'qty': transferQuantity(transfer, returned),
+            'venue': transfer.fromVenueName,
+          }),
+      ].join(' ');
     });
   }
 
@@ -272,7 +287,8 @@ class _SendDialogState extends State<_SendDialog> {
 /// Dónde guardar lo que llega: sumarlo a [item] o un artículo nuevo.
 typedef _Spot = ({InventoryItem? item, String? locationId, String? name});
 
-typedef _Receipt = ({double quantity, _Spot? spot});
+/// Cuánto llegó, cuánto de eso se quedan y dónde se guarda.
+typedef _Receipt = ({double quantity, double kept, _Spot? spot});
 
 class _ReceiveDialog extends StatefulWidget {
   final StockTransfer transfer;
@@ -292,6 +308,10 @@ class _ReceiveDialog extends StatefulWidget {
 class _ReceiveDialogState extends State<_ReceiveDialog> {
   late final _quantity =
       TextEditingController(text: formatQuantity(widget.transfer.quantity));
+
+  /// Mientras no se toque, se quedan con todo lo que llegó.
+  late final _keep = TextEditingController(text: _quantity.text);
+  bool _keepEdited = false;
 
   /// Primero donde ya está ese producto, después las demás ubicaciones.
   late final List<_Spot> _spots = _buildSpots();
@@ -320,7 +340,18 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
   @override
   void dispose() {
     _quantity.dispose();
+    _keep.dispose();
     super.dispose();
+  }
+
+  double? get _kept {
+    // Lo que ya vuelve no se devuelve otra vez.
+    if (widget.transfer.isReturn) return _received;
+    final received = _received;
+    final value = FormValidators.parseLocalizedDouble(_keep.text);
+    return received != null && value != null && value >= 0 && value <= received
+        ? value
+        : null;
   }
 
   double? get _received {
@@ -332,13 +363,17 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
 
   void _submit() {
     final received = _received;
+    final kept = _kept;
     final spot = _spot;
-    if (received == null || (received > 0 && spot == null)) {
+    if (received == null || kept == null || (kept > 0 && spot == null)) {
       setState(() => _submitted = true);
       return;
     }
-    Navigator.pop<_Receipt>(context,
-        (quantity: received, spot: spot == null ? null : _spots[spot]));
+    Navigator.pop<_Receipt>(context, (
+      quantity: received,
+      kept: kept,
+      spot: spot == null ? null : _spots[spot],
+    ));
   }
 
   String _labelOf(_Spot spot) {
@@ -356,6 +391,8 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
     final transfer = widget.transfer;
     final received = _received;
     final missing = received == null ? 0.0 : transfer.quantity - received;
+    final kept = _kept;
+    final returned = received == null || kept == null ? 0.0 : received - kept;
     final note = transfer.note;
     return operationDialog(
       context,
@@ -373,7 +410,9 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
           controller: _quantity,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onChanged: (_) => setState(() {}),
+          onChanged: (text) => setState(() {
+            if (!_keepEdited) _keep.text = text;
+          }),
           onSubmitted: (_) => _submit(),
           decoration: InputDecoration(
             labelText: context.tr('transfer_received_quantity'),
@@ -389,7 +428,29 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
                 : null,
           ),
         ),
-        if (received != 0)
+        if (received != 0 && !transfer.isReturn)
+          TextField(
+            controller: _keep,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() => _keepEdited = true),
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: context.tr('transfer_kept_quantity'),
+              suffixText: transfer.unit,
+              helperText: returned > 0
+                  ? context.tr('transfer_return_hint', {
+                      'qty': transferQuantity(transfer, returned),
+                      'venue': transfer.fromVenueName,
+                    })
+                  : null,
+              helperMaxLines: 2,
+              errorText: received != null && kept == null
+                  ? context.tr('transfer_received_error',
+                      {'max': formatQuantity(received)})
+                  : null,
+            ),
+          ),
+        if (kept != 0)
           DropdownButtonFormField<int>(
             value: _spot,
             isExpanded: true,

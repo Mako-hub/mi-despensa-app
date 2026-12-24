@@ -1,7 +1,7 @@
 import { after, before, beforeEach, test } from 'node:test';
 import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
-  collection, deleteDoc, doc, getDoc, getDocs, increment, query, setDoc, where, writeBatch,
+  collection, deleteDoc, doc, getDoc, getDocs, increment, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
 import { contextOf, createEnv, seed } from './helpers.mjs';
 
@@ -109,6 +109,62 @@ test('no entra más de lo contado, ni otro producto, ni dos veces', async () => 
   await assertFails(receive('employee', { productId: 'p9' }));
   await assertSucceeds(receive('employee'));
   await assertFails(receive('employee'));
+});
+
+const giveBack = (uid, { received = 4, returned = 2, stock = received - returned, back = {}, extra = {}, skip } = {}) => {
+  const db = as(uid);
+  const batch = writeBatch(db);
+  if (skip !== 'cierre') {
+    batch.update(doc(db, T), close(uid, 'received', {
+      receivedQuantity: received, returnedQuantity: returned, returnId: 't2', ...extra,
+    }));
+  }
+  if (skip !== 'vuelta') {
+    batch.set(doc(db, 'companies/c1/transfers/t2'), transfer(uid, {
+      fromVenueId: 'v2', fromVenueName: 'V2', toVenueId: 'v1', toVenueName: 'V1',
+      venueIds: ['v2', 'v1'], itemId: 't1', quantity: returned, returnOf: 't1', ...back,
+    }));
+  }
+  if (stock > 0) batch.set(doc(db, 'restaurants/v2/inventoryItems/t1'), { productId: 'p1', quantity: stock });
+  return batch.commit();
+};
+
+test('un empleado devuelve lo que no hace falta y el origen lo recibe', async () => {
+  await assertSucceeds(send('manager'));
+  await assertSucceeds(giveBack('employee'));
+  await assertFails(giveBack('employee'));
+  const db = as('employee');
+  const back = 'companies/c1/transfers/t2';
+  await assertFails(updateDoc(doc(db, back), close('employee', 'received', {
+    receivedQuantity: 2, returnedQuantity: 1, returnId: 't3',
+  })));
+  await assertSucceeds(writeBatch(db)
+    .update(doc(db, back), close('employee', 'received', { receivedQuantity: 2 }))
+    .update(doc(db, 'restaurants/v1/inventoryItems/i1'), { quantity: increment(2) })
+    .commit());
+});
+
+test('se puede devolver todo', async () => {
+  await assertSucceeds(send('manager'));
+  await assertSucceeds(giveBack('employee', { returned: 4 }));
+});
+
+test('no se devuelve de más, ni otra cosa, ni a otro lado', async () => {
+  await assertSucceeds(send('manager'));
+  for (const options of [
+    { returned: 5, stock: 0 },
+    { returned: 0 },
+    { stock: 4 },
+    { back: { quantity: 3 } },
+    { back: { productId: 'p9' } },
+    { back: { fromVenueId: 'v1', toVenueId: 'v2', venueIds: ['v1', 'v2'] } },
+    { back: { returnOf: 'otro' } },
+    { extra: { returnId: 'otro' } },
+    { skip: 'vuelta' },
+    { skip: 'cierre', stock: 0 },
+  ]) await assertFails(giveBack('employee', options));
+  await assertFails(giveBack('other'));
+  await assertSucceeds(giveBack('employee'));
 });
 
 test('cancela quien administra el origen, y solo si no se recibió', async () => {

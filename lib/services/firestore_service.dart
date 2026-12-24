@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 
@@ -122,20 +123,38 @@ abstract class FirestoreService {
 
   /// Descuenta del origen y deja el envío en camino, todo o nada. [costs] son
   /// los precios que viajan; el destino los guarda sin que el origen los vea.
+  /// Con [request], ya aceptado, lo cierra en la misma operación.
   Future<void> sendTransfer(
     StockTransfer transfer, {
+    StockRequest? request,
     required Map<String, dynamic> itemChanges,
     Map<String, dynamic> costs = const {},
     ActivityLogEntry? log,
   });
 
+  /// Pedidos abiertos y últimos cerrados del local, hechos o recibidos, del más
+  /// nuevo al más viejo.
+  Stream<List<StockRequest>> watchRequests(String restaurantId);
+
+  Future<void> createRequest(StockRequest request);
+
+  /// Guarda que se rechazó o se canceló.
+  Future<void> closeRequest(StockRequest request);
+
+  /// Artículos de [venueIds], locales de la misma empresa que [restaurantId],
+  /// sin precios.
+  Future<Map<String, List<InventoryItem>>> getCompanyStock(
+      String restaurantId, List<String> venueIds);
+
   /// Precios que viajaron con el envío; null si no hay.
   Future<Map<String, dynamic>?> getTransferCosts(StockTransfer transfer);
 
-  /// Cierra el envío y suma lo contado: a [created], si es un artículo nuevo
+  /// Con [returning], lo que no hacía falta sale de vuelta en ese envío.
+  /// Cierra el envío y suma lo que se quedan: a [created], si es un artículo nuevo
   /// del destino, o a [itemId]. Sin ninguno, no llegó nada.
   Future<void> receiveTransfer(
     StockTransfer transfer, {
+    StockTransfer? returning,
     InventoryItem? created,
     String? itemId,
     Map<String, dynamic> itemChanges = const {},

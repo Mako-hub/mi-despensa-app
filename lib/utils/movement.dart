@@ -139,14 +139,19 @@ class Movement {
         return t('event_sent', {'venue': details['venue']});
       case 'TRANSFER_RECEIVED':
         final sent = details['sent'] as num? ?? 0;
-        final missing = sent - (details['diff'] as num? ?? 0);
-        return t(missing > 0 ? 'event_received_short' : 'event_received', {
+        final returned = details['returned'] as num? ?? 0;
+        final missing = sent - returned - (details['diff'] as num? ?? 0);
+        final text =
+            t(missing > 0 ? 'event_received_short' : 'event_received', {
           'venue': details['venue'],
           if (missing > 0) ...{
             'sent': number(sent),
             'missing': number(missing),
           },
         });
+        return returned > 0
+            ? '$text · ${t('transfer_returned', {'qty': number(returned)})}'
+            : text;
       case 'TRANSFER_CANCELLED':
         return t('event_send_cancelled', {'venue': details['venue']});
       case 'INVENTORY_UPDATED':

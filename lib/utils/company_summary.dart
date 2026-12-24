@@ -30,6 +30,7 @@ class VenueSummary {
 /// Un producto en toda la empresa, contado en una misma unidad.
 class CompanyProduct {
   final String id;
+  final String productId;
   final String name;
   final String unit;
 
@@ -38,6 +39,7 @@ class CompanyProduct {
 
   const CompanyProduct({
     required this.id,
+    required this.productId,
     required this.name,
     required this.unit,
     required this.quantities,
@@ -122,29 +124,37 @@ class CompanySummary {
     return totals;
   }
 
-  /// Los productos cuyo nombre o código contiene [search], por nombre.
-  List<CompanyProduct> products([String search = '']) {
-    final query = InventoryQuery(search: search);
-    final found = <String, CompanyProduct>{};
-    for (final summary in venues) {
-      final venueId = summary.venue.id;
-      for (final item
-          in query.apply(summary.items, const InventoryNames(), summary.now)) {
-        final key = '${item.productId}/${item.inventoryUnit}';
-        final quantities = found[key]?.quantities ?? const {};
-        found[key] = CompanyProduct(
-          id: key,
-          name: item.productName,
-          unit: item.inventoryUnit,
-          quantities: {
-            ...quantities,
-            venueId: (quantities[venueId] ?? 0) + item.quantity,
-          },
-        );
-      }
+  List<CompanyProduct> products([String search = '']) => companyProducts({
+        for (final summary in venues) summary.venue.id: summary.items,
+      }, search: search);
+}
+
+/// Los productos de [stock], los artículos de cada local por id, cuyo nombre o
+/// código contiene [search]. Por nombre.
+List<CompanyProduct> companyProducts(
+  Map<String, List<InventoryItem>> stock, {
+  String search = '',
+}) {
+  final query = InventoryQuery(search: search);
+  final now = DateTime.now();
+  final found = <String, CompanyProduct>{};
+  for (final MapEntry(key: venueId, value: items) in stock.entries) {
+    for (final item in query.apply(items, const InventoryNames(), now)) {
+      final key = '${item.productId}/${item.inventoryUnit}';
+      final quantities = found[key]?.quantities ?? const {};
+      found[key] = CompanyProduct(
+        id: key,
+        productId: item.productId,
+        name: item.productName,
+        unit: item.inventoryUnit,
+        quantities: {
+          ...quantities,
+          venueId: (quantities[venueId] ?? 0) + item.quantity,
+        },
+      );
     }
-    return found.values.toList()
-      ..sort((a, b) =>
-          InventoryQuery.fold(a.name).compareTo(InventoryQuery.fold(b.name)));
   }
+  return found.values.toList()
+    ..sort((a, b) =>
+        InventoryQuery.fold(a.name).compareTo(InventoryQuery.fold(b.name)));
 }

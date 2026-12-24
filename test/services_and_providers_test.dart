@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -415,6 +416,42 @@ class FakeFirestoreService implements FirestoreService {
     yield* _transfersChanged.stream.map((_) => own());
   }
 
+  final Map<String, StockRequest> requests = {};
+
+  void saveRequest(StockRequest request) {
+    requests[request.id] = request;
+    _transfersChanged.add(null);
+  }
+
+  @override
+  Stream<List<StockRequest>> watchRequests(String restaurantId) async* {
+    List<StockRequest> own() => [
+          for (final request in requests.values)
+            if ([request.fromVenueId, request.toVenueId].contains(restaurantId))
+              request,
+        ];
+    yield own();
+    yield* _transfersChanged.stream.map((_) => own());
+  }
+
+  @override
+  Future<void> createRequest(StockRequest request) async =>
+      saveRequest(request);
+
+  @override
+  Future<void> closeRequest(StockRequest request) async => saveRequest(request);
+
+  Object? companyStockError;
+
+  @override
+  Future<Map<String, List<InventoryItem>>> getCompanyStock(
+      String restaurantId, List<String> venueIds) async {
+    if (companyStockError case final error?) throw error;
+    return {
+      for (final id in venueIds) id: [...?inventory[id]?.values],
+    };
+  }
+
   void _saveTransfer(StockTransfer transfer, ActivityLogEntry? log) {
     transfers[transfer.id] = transfer;
     if (log != null) logs.add(log);
@@ -423,12 +460,14 @@ class FakeFirestoreService implements FirestoreService {
 
   @override
   Future<void> sendTransfer(StockTransfer transfer,
-      {required Map<String, dynamic> itemChanges,
+      {StockRequest? request,
+      required Map<String, dynamic> itemChanges,
       Map<String, dynamic> costs = const {},
       ActivityLogEntry? log}) async {
     await patchInventoryItem(transfer.itemId, transfer.fromVenueId, itemChanges,
         quantityDelta: -transfer.quantity);
     if (costs.isNotEmpty) itemCosts[transfer.id] = costs;
+    if (request != null) requests[request.id] = request;
     _saveTransfer(transfer, log);
   }
 
@@ -439,7 +478,8 @@ class FakeFirestoreService implements FirestoreService {
 
   @override
   Future<void> receiveTransfer(StockTransfer transfer,
-      {InventoryItem? created,
+      {StockTransfer? returning,
+      InventoryItem? created,
       String? itemId,
       Map<String, dynamic> itemChanges = const {},
       ActivityLogEntry? log}) async {
@@ -447,8 +487,9 @@ class FakeFirestoreService implements FirestoreService {
       await createInventoryItem(created, transfer.toVenueId);
     } else if (itemId != null) {
       await patchInventoryItem(itemId, transfer.toVenueId, itemChanges,
-          quantityDelta: transfer.receivedQuantity!);
+          quantityDelta: transfer.kept);
     }
+    if (returning != null) transfers[returning.id] = returning;
     _saveTransfer(transfer, log);
   }
 

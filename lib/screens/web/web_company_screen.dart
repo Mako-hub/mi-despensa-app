@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_company_stock.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
@@ -48,9 +49,6 @@ class WebCompanyScreen extends StatefulWidget {
 }
 
 class _WebCompanyScreenState extends State<WebCompanyScreen> {
-  /// Hasta esta cantidad, cada local tiene su columna en Productos.
-  static const _maxVenueColumns = 6;
-
   final _venuesTable = WebTableController<VenueSummary>();
   final _productsTable = WebTableController<CompanyProduct>();
   final _transfersTable = WebTableController<StockTransfer>();
@@ -245,14 +243,6 @@ class _WebCompanyScreenState extends State<WebCompanyScreen> {
 
   Widget _buildProducts(CompanySummary summary) {
     final rows = summary.products(_search);
-    final venues = [for (final row in summary.venues) row.venue];
-    String? quantity(CompanyProduct row, double? value) =>
-        value == null ? null : '${formatQuantity(value)} ${row.unit}';
-    String byVenue(CompanyProduct row) => [
-          for (final venue in venues)
-            if (row.quantities[venue.id] case final value?)
-              '${venue.name}: ${formatQuantity(value)}',
-        ].join(' · ');
     return WebTablePage(
       toolbar: [
         WebSearchField(
@@ -261,59 +251,13 @@ class _WebCompanyScreenState extends State<WebCompanyScreen> {
         ),
         WebStat(label: context.tr('web_showing'), value: '${rows.length}'),
       ],
-      child: rows.isEmpty
-          ? WebTableEmpty(
-              icon: Icons.search_off_rounded,
-              title: context.tr('no_results_title'),
-            )
-          : WebDataTable<CompanyProduct>(
-              controller: _productsTable,
-              rows: rows,
-              idOf: (row) => row.id,
-              columns: [
-                WebColumn(
-                  label: context.tr('web_inv_col_product'),
-                  flex: 3,
-                  sortKey: (row) => InventoryQuery.fold(row.name),
-                  text: (row) => row.name,
-                  cell: (context, row) =>
-                      WebCellText(row.name, strong: true, tooltip: true),
-                ),
-                if (venues.length <= _maxVenueColumns)
-                  for (final venue in venues)
-                    WebColumn(
-                      label: venue.name,
-                      flex: 2,
-                      alignEnd: true,
-                      sortKey: (row) => row.quantities[venue.id],
-                      text: (row) => quantity(row, row.quantities[venue.id]),
-                      cell: (context, row) => WebCellText(
-                        quantity(row, row.quantities[venue.id]),
-                        mono: true,
-                        color: row.quantities[venue.id] == 0
-                            ? WebPalette.danger(context)
-                            : null,
-                      ),
-                    )
-                else
-                  WebColumn(
-                    label: context.tr('company_tab_venues'),
-                    flex: 6,
-                    text: byVenue,
-                    cell: (context, row) =>
-                        WebCellText(byVenue(row), tooltip: true),
-                  ),
-                WebColumn(
-                  label: context.tr('web_inv_tile_total'),
-                  width: 130,
-                  alignEnd: true,
-                  sortKey: (row) => row.total,
-                  text: (row) => quantity(row, row.total),
-                  cell: (context, row) => WebCellText(quantity(row, row.total),
-                      mono: true, strong: true),
-                ),
-              ],
-            ),
+      child: WebCompanyProductsTable(
+        controller: _productsTable,
+        rows: rows,
+        venues: {
+          for (final row in summary.venues) row.venue.id: row.venue.name
+        },
+      ),
     );
   }
 
@@ -367,7 +311,7 @@ class _WebCompanyScreenState extends State<WebCompanyScreen> {
           column('company_to', (t) => t.toVenueName),
           WebColumn(
             label: context.tr('web_col_status'),
-            width: 150,
+            width: 190,
             sortKey: (t) => t.isPending ? 0 : 1,
             text: status,
             cell: (context, t) => WebToneText(status(t),

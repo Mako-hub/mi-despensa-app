@@ -127,7 +127,11 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
             .where((i) => i.equipmentStatus == EquipmentStatus.maintenance)
             .length;
         final incoming = inv.incomingTransfers.length;
-        final opsAlerts = items86 + inMaintenance + incoming;
+        // Los responde un gerente: al resto no le sirve el aviso.
+        final requests = appConfig.canManageRestaurant(restaurantId)
+            ? inv.incomingRequests.length
+            : 0;
+        final opsAlerts = items86 + inMaintenance + incoming + requests;
 
         final destinations = hasRestaurant
             ? <_WebDestination>[
@@ -289,6 +293,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                           lowStock: lowStock,
                           inMaintenance: inMaintenance,
                           incoming: incoming,
+                          requests: requests,
                           onLogout: () => confirmLogout(context),
                           onOpenSearch: () => _openQuickSearch(context),
                           onNavigate: _go,
@@ -348,6 +353,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                               lowStock: lowStock,
                               inMaintenance: inMaintenance,
                               incoming: incoming,
+                              requests: requests,
                               onLogout: () => confirmLogout(context),
                               onOpenSearch: () => _openQuickSearch(context),
                               onNavigate: _go,
@@ -843,6 +849,7 @@ class _WebTopbar extends StatelessWidget {
   final int lowStock;
   final int inMaintenance;
   final int incoming;
+  final int requests;
   final VoidCallback onLogout;
   final VoidCallback onOpenSearch;
   final ValueChanged<int> onNavigate;
@@ -855,6 +862,7 @@ class _WebTopbar extends StatelessWidget {
     required this.lowStock,
     required this.inMaintenance,
     required this.incoming,
+    required this.requests,
     required this.onLogout,
     required this.onOpenSearch,
     required this.onNavigate,
@@ -866,7 +874,8 @@ class _WebTopbar extends StatelessWidget {
     final localeProvider = Provider.of<LocaleProvider>(context);
     final themeProvider = Provider.of<ThemeProvider>(context);
     final isDark = WebPalette.isDark(context);
-    final totalAlerts = items86 + lowStock + inMaintenance + incoming;
+    final totalAlerts =
+        items86 + lowStock + inMaintenance + incoming + requests;
 
     return Container(
       height: WebColors.topbarHeight,
@@ -912,6 +921,7 @@ class _WebTopbar extends StatelessWidget {
             lowStock: lowStock,
             inMaintenance: inMaintenance,
             incoming: incoming,
+            requests: requests,
             onNavigate: onNavigate,
           ),
           const SizedBox(width: 6),
@@ -1009,6 +1019,7 @@ class _WebNotificationMenu extends StatelessWidget {
   final int lowStock;
   final int inMaintenance;
   final int incoming;
+  final int requests;
   final ValueChanged<int> onNavigate;
 
   const _WebNotificationMenu({
@@ -1017,6 +1028,7 @@ class _WebNotificationMenu extends StatelessWidget {
     required this.lowStock,
     required this.inMaintenance,
     required this.incoming,
+    required this.requests,
     required this.onNavigate,
   });
 
@@ -1107,6 +1119,23 @@ class _WebNotificationMenu extends StatelessWidget {
                   Expanded(
                     child: Text(
                       ctx.trRead('alert_incoming_count', {'count': incoming}),
+                      style: webSans(ctx, fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (requests > 0)
+            PopupMenuItem<int>(
+              value: 4,
+              child: Row(
+                children: [
+                  Icon(Icons.move_to_inbox_outlined,
+                      size: 16, color: WebPalette.warning(ctx)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ctx.trRead('alert_requests_count', {'count': requests}),
                       style: webSans(ctx, fontSize: 12.5),
                     ),
                   ),

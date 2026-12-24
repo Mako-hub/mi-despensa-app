@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_company_stock.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
@@ -53,6 +54,9 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
   String? _openItemId;
   bool _busy = false;
   bool _printing = false;
+
+  /// Ver lo que hay en todos los locales en lugar de este.
+  bool _wholeCompany = false;
 
   @override
   void dispose() {
@@ -132,6 +136,8 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
     final canAdjust = config.canAdjustStock(widget.restaurantId);
     final canManage = config.canManageRestaurant(widget.restaurantId);
     final canSend = TransferActions.canSend(context, widget.restaurantId);
+    // Los otros locales los ve quien puede pedirles o mandarles stock.
+    final wholeCompany = canSend && _wholeCompany;
     final now = widget.now();
     final names = InventoryNames(
       locations: {for (final l in inventory.locations) l.id: l.name},
@@ -184,10 +190,10 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
           LayoutBuilder(
             builder: (_, constraints) => WebSheetHeader(
               title: context.tr('nav_inventory'),
-              count: all.isEmpty
+              count: all.isEmpty || wholeCompany
                   ? null
                   : context.trPlural('items_singular_plural', visible.length),
-              actions: selected.isNotEmpty
+              actions: selected.isNotEmpty && !wholeCompany
                   ? _selectionActions(
                       selected,
                       actionsFor,
@@ -195,7 +201,23 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                       narrow: constraints.maxWidth < _labelsMinWidth,
                     )
                   : [
-                      if (all.isNotEmpty)
+                      if (canSend)
+                        WebSegmentedControl<bool>(
+                          segments: [
+                            WebSegment(
+                              value: false,
+                              label: context.tr('inventory_scope_venue'),
+                            ),
+                            WebSegment(
+                              value: true,
+                              label: context.tr('inventory_scope_company'),
+                            ),
+                          ],
+                          selected: wholeCompany,
+                          onChanged: (value) =>
+                              setState(() => _wholeCompany = value),
+                        ),
+                      if (all.isNotEmpty && !wholeCompany)
                         WebPrintButton(
                           dense: false,
                           enabled: visible.isNotEmpty,
@@ -216,7 +238,11 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                     ],
             ),
           ),
-          if (all.isEmpty)
+          if (wholeCompany)
+            Expanded(
+              child: WebCompanyStock(restaurantId: widget.restaurantId),
+            )
+          else if (all.isEmpty)
             Padding(
               padding: WebColors.pagePadding,
               child: _buildEmpty(inventory, canManage),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
@@ -21,11 +22,13 @@ class InventoryManagementProvider with ChangeNotifier {
   List<TemperatureLog> _temperatureLogs = [];
   List<CleaningTask> _cleaningTasks = [];
   List<StockTransfer> _transfers = const [];
+  List<StockRequest> _requests = const [];
   List<CompanyVenue> _companyVenues = const [];
   String? _transfersError;
 
   StreamSubscription<List<InventoryItem>>? _inventorySubscription;
   StreamSubscription<List<StockTransfer>>? _transfersSubscription;
+  StreamSubscription<List<StockRequest>>? _requestsSubscription;
   StreamSubscription<List<CompanyVenue>>? _venuesSubscription;
   String? _watchingRestaurantId;
   bool _watchingCosts = false;
@@ -69,6 +72,17 @@ class InventoryManagementProvider with ChangeNotifier {
         for (final transfer in _transfers)
           if (transfer.isPending && transfer.toVenueId == _watchingRestaurantId)
             transfer,
+      ];
+
+  /// Pedidos del local activo a otros y de otros a él, del más nuevo al más
+  /// viejo.
+  List<StockRequest> get requests => _requests;
+
+  /// Pedidos de otros locales que esperan respuesta.
+  List<StockRequest> get incomingRequests => [
+        for (final request in _requests)
+          if (request.isOpen && request.fromVenueId == _watchingRestaurantId)
+            request,
       ];
 
   /// Los demás locales de la empresa, por nombre.
@@ -147,6 +161,14 @@ class InventoryManagementProvider with ChangeNotifier {
         notifyListeners();
       },
     );
+    _requestsSubscription =
+        _firestoreService.watchRequests(restaurantId).listen(
+      (requests) {
+        _requests = requests;
+        notifyListeners();
+      },
+      onError: (Object e) => debugPrint('Failed to watch requests: $e'),
+    );
     _venuesSubscription =
         _firestoreService.watchCompanyVenues(restaurantId).listen(
       (venues) {
@@ -161,10 +183,13 @@ class InventoryManagementProvider with ChangeNotifier {
 
   void _cancelTransfers() {
     _transfersSubscription?.cancel();
+    _requestsSubscription?.cancel();
     _venuesSubscription?.cancel();
     _transfersSubscription = null;
+    _requestsSubscription = null;
     _venuesSubscription = null;
     _transfers = const [];
+    _requests = const [];
     _companyVenues = const [];
     _transfersError = null;
   }
@@ -842,6 +867,7 @@ class InventoryManagementProvider with ChangeNotifier {
     required double quantity,
     String? categoryName,
     String? note,
+    StockRequest? request,
     required AppUser user,
     required String userName,
   }) async {
@@ -876,6 +902,12 @@ class InventoryManagementProvider with ChangeNotifier {
     final costs = splitCosts(current.toMap(), itemCostFields).costs;
     await _firestoreService.sendTransfer(
       transfer,
+      request: request?.close(
+        RequestStatus.accepted,
+        by: user.uid,
+        byName: userName,
+        transferId: transfer.id,
+      ),
       itemChanges: {
         'lastUpdated': Timestamp.now(),
         if (left <= 0) 'isOutOfService86': true,
@@ -889,6 +921,57 @@ class InventoryManagementProvider with ChangeNotifier {
     );
   }
 
+  /// Le pide [quantity] de un producto a [from], otro local de la empresa. No
+  /// mueve stock: eso pasa si lo acepta.
+  Future<void> requestStock({
+    required CompanyVenue from,
+    required String restaurantId,
+    required String restaurantName,
+    required String productId,
+    required String productName,
+    required String unit,
+    required double quantity,
+    String? note,
+    required AppUser user,
+    required String userName,
+  }) {
+    final trimmed = note?.trim() ?? '';
+    return _firestoreService.createRequest(StockRequest(
+      id: const Uuid().v4(),
+      fromVenueId: from.id,
+      fromVenueName: from.name,
+      toVenueId: restaurantId,
+      toVenueName: restaurantName,
+      productId: productId,
+      productName: productName,
+      unit: unit,
+      quantity: quantity,
+      note: trimmed.isEmpty ? null : trimmed,
+      requestedBy: user.uid,
+      requestedByName: userName,
+      requestedAt: Timestamp.now(),
+    ));
+  }
+
+  /// Rechaza un pedido recibido o cancela uno propio.
+  Future<void> closeRequest(
+    StockRequest request,
+    RequestStatus status, {
+    required AppUser user,
+    required String userName,
+  }) =>
+      _firestoreService
+          .closeRequest(request.close(status, by: user.uid, byName: userName));
+
+  /// Artículos del local con stock para responder [request].
+  List<InventoryItem> stockFor(StockRequest request) => [
+        for (final item in _inventoryItems)
+          if (item.productId == request.productId &&
+              item.inventoryUnit == request.unit &&
+              item.quantity > 0)
+            item,
+      ]..sort((a, b) => b.quantity.compareTo(a.quantity));
+
   /// Artículos del local donde se puede sumar lo que llega: el mismo producto
   /// contado en la misma unidad.
   List<InventoryItem> matchesFor(StockTransfer transfer) => [
@@ -899,17 +982,22 @@ class InventoryManagementProvider with ChangeNotifier {
       ];
 
   /// Da por recibido lo contado y lo suma a [into] o, si es null, a un artículo
-  /// nuevo en [locationId].
+  /// nuevo en [locationId]. De eso, [returnedQuantity] no hace falta y vuelve al
+  /// origen.
   Future<void> receiveTransfer({
     required StockTransfer transfer,
     required double receivedQuantity,
+    double returnedQuantity = 0,
     InventoryItem? into,
     String? locationId,
     String? categoryId,
     required AppUser user,
     required String userName,
   }) async {
-    if (receivedQuantity < 0 || receivedQuantity > transfer.quantity) {
+    if (receivedQuantity < 0 ||
+        receivedQuantity > transfer.quantity ||
+        returnedQuantity < 0 ||
+        returnedQuantity > receivedQuantity) {
       throw Exception('Cantidad inválida: ${transfer.productName}');
     }
     final closed = transfer.close(
@@ -917,26 +1005,38 @@ class InventoryManagementProvider with ChangeNotifier {
       by: user.uid,
       byName: userName,
       receivedQuantity: receivedQuantity,
+      returnedQuantity: returnedQuantity,
+      returnId: returnedQuantity > 0 ? const Uuid().v4() : null,
     );
+    final kept = closed.kept;
     final current = into == null ? null : _localItem(into.id) ?? into;
-    final arrived = receivedQuantity > 0;
+    final arrived = kept > 0;
     await _firestoreService.receiveTransfer(
       closed,
+      returning: switch (closed.returnId) {
+        final id? => transfer.returning(
+            id: id,
+            quantity: returnedQuantity,
+            itemId: current?.id ?? transfer.id,
+            by: user.uid,
+            byName: userName,
+          ),
+        null => null,
+      },
       created: arrived && current == null
           ? transfer.toItem(
               id: transfer.id,
-              quantity: receivedQuantity,
+              quantity: kept,
               locationId: locationId,
               categoryId: categoryId,
             )
           : null,
       itemId: arrived ? current?.id : null,
       itemChanges: arrived && current != null
-          ? await _mergeChanges(current, transfer, receivedQuantity)
+          ? await _mergeChanges(current, transfer, kept)
           : const {},
       log: _transferLog('TRANSFER_RECEIVED', transfer.toVenueId, closed, user,
-          diff: receivedQuantity,
-          finalQuantity: (current?.quantity ?? 0) + receivedQuantity),
+          diff: kept, finalQuantity: (current?.quantity ?? 0) + kept),
     );
   }
 
@@ -1026,6 +1126,8 @@ class InventoryManagementProvider with ChangeNotifier {
           'unit': transfer.unit,
           'venue': transfer.otherVenueName(restaurantId),
           'sent': transfer.quantity,
+          if (transfer.returnedQuantity > 0)
+            'returned': transfer.returnedQuantity,
           'diff': diff,
           'final': finalQuantity,
         },

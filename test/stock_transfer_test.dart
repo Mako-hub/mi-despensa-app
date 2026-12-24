@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -11,6 +12,7 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
+import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/movement.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -112,11 +114,15 @@ void main() {
   }
 
   Future<void> receive(StockTransfer transfer, double quantity,
-      {InventoryItem? into, String? locationId, bool withCosts = true}) async {
+      {InventoryItem? into,
+      String? locationId,
+      bool withCosts = true,
+      double returned = 0}) async {
     final bar = await watch('bar', withCosts: withCosts);
     await bar.receiveTransfer(
       transfer: transfer,
       receivedQuantity: quantity,
+      returnedQuantity: returned,
       into: into,
       locationId: locationId,
       user: _user,
@@ -264,6 +270,80 @@ void main() {
     });
   });
 
+  group('devoluciones', () {
+    setUp(() => addVenues(UserRole.restaurantManager));
+    StockTransfer back() =>
+        firestore.transfers.values.singleWhere((t) => t.isReturn);
+
+    test('lo que no hace falta vuelve al origen y no es un faltante', () async {
+      final transfer = await send(_plates('p'), 4);
+      await receive(transfer, 4, locationId: 'barra', returned: 2);
+      expect(stored('bar', transfer.id).quantity, 2);
+      final closed = firestore.transfers[transfer.id]!;
+      expect((closed.missing, closed.returnId), (0, back().id));
+      expect(
+        (back().fromVenueId, back().toVenueId, back().quantity),
+        ('bar', 'hotel', 2),
+      );
+      expect(
+          Movement(
+            date: null,
+            type: firestore.logs.last.eventType,
+            product: 'Platos',
+            user: 'Leo',
+            details: firestore.logs.last.details,
+          ).describe('es'),
+          'Recibido de Hotel · Devolvió 2');
+
+      // Hotel lo suma recién cuando lo cuenta.
+      expect(stored('hotel', 'p').quantity, 6);
+      final hotel = await watch('hotel');
+      await hotel.receiveTransfer(
+        transfer: back(),
+        receivedQuantity: 2,
+        into: hotel.matchesFor(back()).single,
+        user: _user,
+        userName: 'Leo',
+      );
+      expect(stored('hotel', 'p').quantity, 8);
+    });
+
+    test('uno se perdió, otro vuelve', () async {
+      final transfer = await send(_plates('p'), 4);
+      await receive(transfer, 3, locationId: 'barra', returned: 1);
+      expect(stored('bar', transfer.id).quantity, 2);
+      expect(firestore.transfers[transfer.id]!.missing, 1);
+      expect(back().quantity, 1);
+    });
+
+    test('se puede devolver todo, y arrepentirse', () async {
+      final transfer = await send(_plates('p'), 4);
+      await receive(transfer, 4, returned: 4);
+      expect(firestore.inventory['bar']?[transfer.id], isNull);
+      final bar = await watch('bar');
+      await bar.cancelTransfer(transfer: back(), user: _user, userName: 'Leo');
+      expect(stored('bar', transfer.id).quantity, 4);
+    });
+
+    test('no se devuelve más de lo que llegó', () async {
+      final transfer = await send(_plates('p'), 4);
+      await expectLater(receive(transfer, 3, returned: 4), throwsException);
+      for (final t in [
+        transfer,
+        transfer.returning(
+            id: 'v', quantity: 1, itemId: 'p', by: 'u', byName: 'Leo'),
+        transfer.close(TransferStatus.received,
+            by: 'u',
+            byName: 'Leo',
+            receivedQuantity: 4,
+            returnedQuantity: 1,
+            returnId: 'v'),
+      ]) {
+        expect(StockTransfer.fromMap(t.toMap(), t.id).toMap(), t.toMap());
+      }
+    });
+  });
+
   test('un ADMIN deja a mano los nombres de sus locales', () async {
     final config = AppConfigProvider(FakeAuthService(), firestore);
     await config.syncAfterAuth(_user);
@@ -302,6 +382,7 @@ void main() {
           ChangeNotifierProvider(
               create: (_) => ProductCatalogProvider(firestore)),
           ChangeNotifierProvider(create: (_) => LocaleProvider()),
+          Provider<FirestoreService>.value(value: firestore),
         ],
         child: MaterialApp(home: Scaffold(body: home)),
       ));
@@ -368,6 +449,160 @@ void main() {
       await expectNoSend(UserRole.restaurantManager);
     });
 
+    group('pedidos', () {
+      StockRequest request() => StockRequest(
+            id: 'r',
+            fromVenueId: 'hotel',
+            fromVenueName: 'Hotel',
+            toVenueId: 'bar',
+            toVenueName: 'Bar',
+            productId: 'platos',
+            productName: 'Platos',
+            unit: 'u',
+            quantity: 12,
+            note: 'Para el sábado',
+            requestedBy: 'x',
+            requestedByName: 'Eva',
+            requestedAt: Timestamp.now(),
+          );
+
+      Future<void> tap(WidgetTester tester, Finder finder) async {
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('un gerente ve toda la empresa y le pide a otro local',
+          (tester) async {
+        firestore.inventory['hotel'] = {
+          'p': _plates('p', quantity: 30, cost: 3),
+          'q': _plates('q'),
+        };
+        await pump(tester, 'bar', UserRole.restaurantManager,
+            const WebInventoryScreen(restaurantId: 'bar'));
+        // Aunque este local todavía no tenga nada.
+        await tap(tester, find.text('Toda la empresa'));
+        expect(find.text('40 u'), findsNWidgets(2));
+
+        await tap(tester, find.text('Pedir'));
+        expect(find.text('Hotel · Hay 40 u'), findsOneWidget);
+        Future<void> submit(String quantity) async {
+          await tester.enterText(
+              find.widgetWithText(TextField, '¿Cuánto necesitas?'), quantity);
+          await tap(tester, find.widgetWithText(ElevatedButton, 'Pedir'));
+        }
+
+        await submit('41');
+        expect(firestore.requests, isEmpty);
+        await submit('12');
+        final sent = firestore.requests.values.single;
+        expect(
+          (sent.fromVenueId, sent.toVenueId, sent.quantity, sent.status),
+          ('hotel', 'bar', 12, RequestStatus.open),
+        );
+        // No se movió nada y no se puede pedir dos veces.
+        expect(stored('hotel', 'p').quantity, 30);
+        expect(find.text('YA PEDIDO'), findsOneWidget);
+        expect(find.text('Pedir'), findsNothing);
+      });
+
+      testWidgets('un empleado o un local solo no ven la empresa',
+          (tester) async {
+        firestore.inventory['bar'] = {'p': _plates('p')};
+        const screen = WebInventoryScreen(restaurantId: 'bar');
+        await pump(tester, 'bar', UserRole.employee, screen);
+        expect(find.text('Toda la empresa'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        firestore.companyVenues['c1'] = [_bar];
+        await pump(tester, 'bar', UserRole.restaurantManager, screen);
+        expect(find.text('Toda la empresa'), findsNothing);
+      });
+
+      testWidgets('avisa si no se pudo cargar y deja volver', (tester) async {
+        firestore.companyStockError = Exception('sin permiso');
+        firestore.inventory['bar'] = {'p': _plates('p')};
+        await pump(tester, 'bar', UserRole.restaurantManager,
+            const WebInventoryScreen(restaurantId: 'bar'));
+        await tap(tester, find.text('Toda la empresa'));
+        expect(find.text('No se pudo cargar el stock de la empresa'),
+            findsOneWidget);
+        firestore.companyStockError = null;
+        await tap(tester, find.text('Actualizar'));
+        expect(find.text('10 u'), findsNWidgets(2));
+        await tap(tester, find.text('Este local'));
+        expect(find.text('Con stock'.toUpperCase()), findsOneWidget);
+      });
+
+      testWidgets('el otro local acepta y sale el envío', (tester) async {
+        firestore.inventory['hotel'] = {
+          'p': _plates('p', quantity: 4),
+          'q': _plates('q', quantity: 10),
+          'cero': _plates('cero', quantity: 0),
+        };
+        firestore.requests['r'] = request();
+        await pump(tester, 'hotel', UserRole.restaurantManager,
+            const WebOperationsScreen(restaurantId: 'hotel'));
+        await tap(tester, find.text('Entre locales (1)'));
+        expect(find.text('POR RESPONDER'), findsOneWidget);
+
+        await tap(tester, find.text('Enviar'));
+        expect(find.text('Bar pide 12 u (Eva).'), findsOneWidget);
+        // Propone lo que hay donde más hay.
+        expect(find.widgetWithText(TextField, '10'), findsOneWidget);
+        await tester.enterText(find.widgetWithText(TextField, '10'), '8');
+        await tap(tester, find.widgetWithText(ElevatedButton, 'Enviar'));
+
+        final transfer = firestore.transfers.values.single;
+        expect((transfer.itemId, transfer.toVenueId, transfer.quantity),
+            ('q', 'bar', 8));
+        expect(transfer.note, 'Para el sábado');
+        expect(stored('hotel', 'q').quantity, 2);
+        final closed = firestore.requests['r']!;
+        expect((closed.status, closed.transferId),
+            (RequestStatus.accepted, transfer.id));
+        expect(find.text('ACEPTADO'), findsOneWidget);
+        expect(find.text('Entre locales'), findsOneWidget);
+      });
+
+      testWidgets('se rechaza, y quien pidió puede cancelar', (tester) async {
+        firestore.requests['r'] = request();
+        const screen = WebOperationsScreen(restaurantId: 'hotel');
+        await pump(tester, 'hotel', UserRole.restaurantManager, screen);
+        await tap(tester, find.text('Entre locales (1)'));
+        await tap(tester, find.text('Rechazar'));
+        await tap(tester, find.widgetWithText(ElevatedButton, 'Rechazar'));
+        expect(firestore.requests['r']!.status, RequestStatus.declined);
+        expect(firestore.transfers, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+
+        firestore.requests['r'] = request();
+        await pump(tester, 'bar', UserRole.restaurantManager,
+            const WebOperationsScreen(restaurantId: 'bar'));
+        // Espera al otro local: acá no hay nada por hacer.
+        await tap(tester, find.text('Entre locales'));
+        await tap(tester, find.text('Cancelar pedido'));
+        expect(firestore.requests['r']!.status, RequestStatus.cancelled);
+      });
+
+      testWidgets('un empleado los ve pero no responde', (tester) async {
+        firestore.requests['r'] = request();
+        await pump(tester, 'hotel', UserRole.employee,
+            const WebOperationsScreen(restaurantId: 'hotel'));
+        await tap(tester, find.text('Entre locales'));
+        expect(find.text('Platos'), findsOneWidget);
+        expect(find.text('Rechazar'), findsNothing);
+      });
+
+      test('se guarda y se lee igual', () {
+        for (final r in [
+          request(),
+          request().close(RequestStatus.accepted,
+              by: 'u', byName: 'Leo', transferId: 't'),
+        ]) {
+          expect(StockRequest.fromMap(r.toMap(), r.id).toMap(), r.toMap());
+        }
+      });
+    });
+
     testWidgets('un empleado recibe en la web y avisa lo que falta',
         (tester) async {
       firestore.transfers['t'] = pending();
@@ -377,7 +612,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Recibir'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).last, '3');
+      await tester.enterText(
+          find.widgetWithText(TextField, '¿Cuánto llegó?'), '3');
       await tester.pump();
       expect(find.textContaining('Faltan 1 u'), findsOneWidget);
       await tester.tap(find.widgetWithText(ElevatedButton, 'Recibir'));
@@ -392,6 +628,32 @@ void main() {
       expect(stored('bar', 't').locationId, 'cava');
       expect(find.text('FALTÓ 1 U'), findsOneWidget);
       expect(find.text('Entre locales'), findsOneWidget);
+    });
+
+    testWidgets('un empleado se queda con 2 de 4 y devuelve el resto',
+        (tester) async {
+      firestore.transfers['t'] = pending();
+      firestore.inventory['bar'] = {'b': _plates('b', locationId: 'barra')};
+      await pump(tester, 'bar', UserRole.employee,
+          const WebOperationsScreen(restaurantId: 'bar'));
+      await tester.tap(find.text('Entre locales (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Recibir'));
+      await tester.pumpAndSettle();
+      Finder field(String label) => find.widgetWithText(TextField, label);
+      // Lo que se quedan sigue a lo que llegó hasta que se lo cambia.
+      await tester.enterText(field('¿Cuánto llegó?'), '3');
+      await tester.pump();
+      expect(find.textContaining('Vuelven'), findsNothing);
+      await tester.enterText(field('¿Cuánto llegó?'), '4');
+      await tester.enterText(field('¿Con cuánto te quedas?'), '2');
+      await tester.pumpAndSettle();
+      expect(find.text('Vuelven 2 u a Hotel.'), findsOneWidget);
+      await tester.tap(find.widgetWithText(ElevatedButton, 'Recibir'));
+      await tester.pumpAndSettle();
+      expect(stored('bar', 'b').quantity, 12);
+      expect(find.text('DEVOLVIÓ 2 U'), findsOneWidget);
+      expect(find.text('EN CAMINO DE VUELTA'), findsOneWidget);
     });
 
     testWidgets('en Android se recibe y se cancela', (tester) async {

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/combine_streams.dart';
@@ -605,9 +606,71 @@ class FirebaseFirestoreService implements FirestoreService {
         failAtEnd: true,
       );
 
+  CollectionReference<Map<String, dynamic>> _requestsRef(String restaurantId) =>
+      _companyRef(_companyIds[restaurantId]!).collection('requests');
+
+  @override
+  Stream<List<StockRequest>> watchRequests(String restaurantId) =>
+      _watchCompany(
+        restaurantId,
+        (company) {
+          final own = company
+              .collection('requests')
+              .where('venueIds', arrayContains: restaurantId);
+          Stream<Map<String, StockRequest>> watch(
+                  Query<Map<String, dynamic>> query) =>
+              query.snapshots().map((snapshot) => {
+                    for (final doc in snapshot.docs)
+                      doc.id: StockRequest.fromMap(doc.data(), doc.id),
+                  });
+          return combineLatest(
+            watch(own.where('status', isEqualTo: RequestStatus.open.name)),
+            watch(own
+                .orderBy('requestedAt', descending: true)
+                .limit(_recentTransfers)),
+            (open, recent) => [
+              ...{...open, ...recent}.values,
+            ]..sort((a, b) => b.requestedAt.compareTo(a.requestedAt)),
+          );
+        },
+        empty: const [],
+      );
+
+  @override
+  Future<void> createRequest(StockRequest request) =>
+      _requestsRef(request.toVenueId).doc(request.id).set(request.toMap());
+
+  /// Los dos locales son de la misma empresa, pero esta sesión pudo leer solo
+  /// uno.
+  DocumentReference<Map<String, dynamic>> _requestRef(StockRequest request) =>
+      _requestsRef(_companyIds[request.fromVenueId] != null
+              ? request.fromVenueId
+              : request.toVenueId)
+          .doc(request.id);
+
+  @override
+  Future<void> closeRequest(StockRequest request) =>
+      _requestRef(request).update(request.closing);
+
+  @override
+  Future<Map<String, List<InventoryItem>>> getCompanyStock(
+      String restaurantId, List<String> venueIds) async {
+    final products = _watchSharedProducts(restaurantId).first;
+    final stock = await Future.wait([
+      for (final id in venueIds)
+        _restaurantRef(id).collection('inventoryItems').get(),
+    ]);
+    final shared = await products;
+    return {
+      for (final (index, id) in venueIds.indexed)
+        id: mergeProducts(_itemsOf(stock[index], withCosts: false), shared),
+    };
+  }
+
   @override
   Future<void> sendTransfer(
     StockTransfer transfer, {
+    StockRequest? request,
     required Map<String, dynamic> itemChanges,
     Map<String, dynamic> costs = const {},
     ActivityLogEntry? log,
@@ -619,6 +682,7 @@ class FirebaseFirestoreService implements FirestoreService {
         ...itemChanges,
         'quantity': FieldValue.increment(-transfer.quantity),
       });
+    if (request != null) batch.update(_requestRef(request), request.closing);
     if (costs.isNotEmpty) {
       batch.set(_costsRef(transfer.toVenueId).doc(transfer.id), costs);
     }
@@ -633,6 +697,7 @@ class FirebaseFirestoreService implements FirestoreService {
   @override
   Future<void> receiveTransfer(
     StockTransfer transfer, {
+    StockTransfer? returning,
     InventoryItem? created,
     String? itemId,
     Map<String, dynamic> itemChanges = const {},
@@ -641,6 +706,9 @@ class FirebaseFirestoreService implements FirestoreService {
     final to = transfer.toVenueId;
     final batch = _firestore.batch()
       ..update(_transfersRef(to).doc(transfer.id), transfer.closing);
+    if (returning != null) {
+      batch.set(_transfersRef(to).doc(returning.id), returning.toMap());
+    }
     if (created != null) {
       // Su precio ya está guardado: lo dejó el origen con este mismo id.
       batch.set(_itemRef(to, created.id),
@@ -649,7 +717,7 @@ class FirebaseFirestoreService implements FirestoreService {
       final (:open, :costs) = splitCosts(itemChanges, itemCostFields);
       batch.update(_itemRef(to, itemId), {
         ...open,
-        'quantity': FieldValue.increment(transfer.receivedQuantity!),
+        'quantity': FieldValue.increment(transfer.kept),
       });
       if (costs.isNotEmpty) {
         batch

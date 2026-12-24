@@ -56,7 +56,16 @@ class StockTransfer {
   final String sentBy;
   final String sentByName;
   final Timestamp sentAt;
+
+  /// Lo que se contó al llegar, también lo que después se devuelve.
   final double? receivedQuantity;
+
+  /// Lo que llegó y no hacía falta: vuelve al origen en el envío [returnId].
+  final double returnedQuantity;
+  final String? returnId;
+
+  /// Si es una devolución, el envío del que vuelve.
+  final String? returnOf;
   final String? closedBy;
   final String? closedByName;
   final Timestamp? closedAt;
@@ -80,6 +89,9 @@ class StockTransfer {
     required this.sentByName,
     required this.sentAt,
     this.receivedQuantity,
+    this.returnedQuantity = 0,
+    this.returnId,
+    this.returnOf,
     this.closedBy,
     this.closedByName,
     this.closedAt,
@@ -97,6 +109,11 @@ class StockTransfer {
         final received? => quantity - received,
         null => 0,
       };
+
+  /// Lo que se quedó el destino.
+  double get kept => (receivedQuantity ?? 0) - returnedQuantity;
+
+  bool get isReturn => returnOf != null;
 
   bool isIncomingFor(String venueId) => toVenueId == venueId;
 
@@ -133,6 +150,8 @@ class StockTransfer {
     required String by,
     required String byName,
     double? receivedQuantity,
+    double returnedQuantity = 0,
+    String? returnId,
   }) =>
       fromMap({
         ...toMap(),
@@ -141,7 +160,39 @@ class StockTransfer {
         'closedByName': byName,
         'closedAt': Timestamp.now(),
         if (receivedQuantity != null) 'receivedQuantity': receivedQuantity,
+        if (returnId != null) ...{
+          'returnedQuantity': returnedQuantity,
+          'returnId': returnId,
+        },
       }, id);
+
+  /// El envío de vuelta con lo que no hacía falta. [itemId] es el artículo del
+  /// destino al que se sumaría si al final se lo quedan.
+  StockTransfer returning({
+    required String id,
+    required double quantity,
+    required String itemId,
+    required String by,
+    required String byName,
+  }) =>
+      StockTransfer(
+        id: id,
+        fromVenueId: toVenueId,
+        fromVenueName: toVenueName,
+        toVenueId: fromVenueId,
+        toVenueName: fromVenueName,
+        itemId: itemId,
+        productId: productId,
+        productName: productName,
+        unit: unit,
+        quantity: quantity,
+        item: item,
+        categoryName: categoryName,
+        returnOf: this.id,
+        sentBy: by,
+        sentByName: byName,
+        sentAt: Timestamp.now(),
+      );
 
   /// Lo que cambia al recibirlo o cancelarlo.
   Map<String, dynamic> get closing => {
@@ -150,6 +201,10 @@ class StockTransfer {
         'closedByName': closedByName,
         'closedAt': closedAt,
         if (receivedQuantity != null) 'receivedQuantity': receivedQuantity,
+        if (returnId != null) ...{
+          'returnedQuantity': returnedQuantity,
+          'returnId': returnId,
+        },
       };
 
   Map<String, dynamic> toMap() => {
@@ -169,6 +224,7 @@ class StockTransfer {
         'sentBy': sentBy,
         'sentByName': sentByName,
         'sentAt': sentAt,
+        if (returnOf != null) 'returnOf': returnOf,
         if (isPending) 'status': status.name else ...closing,
       };
 
@@ -193,6 +249,9 @@ class StockTransfer {
         sentByName: map['sentByName'] ?? '',
         sentAt: map['sentAt'] as Timestamp? ?? Timestamp.now(),
         receivedQuantity: (map['receivedQuantity'] as num?)?.toDouble(),
+        returnedQuantity: (map['returnedQuantity'] as num?)?.toDouble() ?? 0,
+        returnId: map['returnId'] as String?,
+        returnOf: map['returnOf'] as String?,
         closedBy: map['closedBy'] as String?,
         closedByName: map['closedByName'] as String?,
         closedAt: map['closedAt'] as Timestamp?,

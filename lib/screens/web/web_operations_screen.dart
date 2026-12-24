@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_board.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_cleaning.dart';
@@ -61,6 +62,11 @@ class _WebOperationsScreenState extends State<WebOperationsScreen> {
     final id = widget.restaurantId;
     final incoming = context.select<InventoryManagementProvider, int>(
         (inventory) => inventory.incomingTransfers.length);
+    final requests = context.watch<AppConfigProvider>().canManageRestaurant(id)
+        ? context.select<InventoryManagementProvider, int>(
+            (inventory) => inventory.incomingRequests.length)
+        : 0;
+    final pending = incoming + requests;
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Column(
@@ -72,8 +78,8 @@ class _WebOperationsScreenState extends State<WebOperationsScreen> {
           WebTabBar<_Tab>(
             tabs: {
               for (final tab in _Tab.values)
-                tab: tab == _Tab.transfers && incoming > 0
-                    ? '${context.tr(tab.label)} ($incoming)'
+                tab: tab == _Tab.transfers && pending > 0
+                    ? '${context.tr(tab.label)} ($pending)'
                     : context.tr(tab.label),
             },
             selected: _tab,
