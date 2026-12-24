@@ -29,6 +29,13 @@ class InventoryItemActions {
 
   static String formatQuantity(double q) => quantities.formatQuantity(q);
 
+  /// Stock si la botella abierta quedó en [level] (1 = llena). Con un número
+  /// entero, la que se abre es una de las llenas.
+  static double withOpenBottleAt(double quantity, double level) {
+    final closed = quantity.ceilToDouble() - 1;
+    return (closed > 0 ? closed : 0) + level;
+  }
+
   void _notify(BuildContext context, String message) =>
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(message)));

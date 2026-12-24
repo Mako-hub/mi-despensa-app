@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/menu_calculator.dart';
+import 'package:mi_despensa_app/utils/purchase_order.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mi_despensa_app/utils/item_costs.dart';
@@ -494,11 +495,30 @@ class InventoryManagementProvider with ChangeNotifier {
 
   Future<void> completeCleaningTask(
     CleaningTask task,
-    String completedBy,
-  ) async {
+    String completedBy, {
+    String? userEmail,
+    String? userId,
+  }) async {
     final now = Timestamp.now();
-    await _firestoreService.completeCleaningTask(task.id, task.restaurantId,
-        completedAt: now, completedBy: completedBy);
+    await _firestoreService.completeCleaningTask(
+      task.id,
+      task.restaurantId,
+      completedAt: now,
+      completedBy: completedBy,
+      // La tarea guarda solo la última vez: todas quedan en el historial.
+      log: _logEntry(
+        'CLEANING_DONE',
+        task.restaurantId,
+        {
+          'taskId': task.id,
+          'productName': task.title,
+          'zone': task.zone,
+          'completedBy': completedBy,
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
+    );
     _cleaningTasks = [
       for (final current in _cleaningTasks)
         current.id == task.id
@@ -1144,14 +1164,18 @@ class InventoryManagementProvider with ChangeNotifier {
     String? userId,
     String? issueNotes,
   }) async {
-    final updatedNotes = (issueNotes != null && issueNotes.trim().isNotEmpty)
-        ? issueNotes.trim()
-        : item.technicalNotes;
-    final updated = item.copyWith(
-      equipmentStatus: status,
-      technicalNotes: updatedNotes,
-      lastUpdated: Timestamp.now(),
-    );
+    final issue = issueNotes?.trim() ?? '';
+    final updated = InventoryItem.fromMap({
+      ...item.toMap(),
+      'equipmentStatus': status.name,
+      // La falla dura hasta que se repara; queda igual en el historial.
+      'issueNotes': status != EquipmentStatus.maintenance
+          ? null
+          : issue.isEmpty
+              ? item.issueNotes
+              : issue,
+      'lastUpdated': Timestamp.now(),
+    }, item.id);
     await _saveChanges(
       item,
       updated,
@@ -1274,9 +1298,7 @@ class InventoryManagementProvider with ChangeNotifier {
       quantity: newQuantity,
       lastPurchasePrice: newLastPrice,
       averageCostPrice: newAvgCost,
-      expiryDate: newExpiryDate != null
-          ? Timestamp.fromDate(newExpiryDate)
-          : item.expiryDate,
+      expiryDate: expiryAfterReceipt(item, newExpiryDate),
       onShoppingList: clearFromShoppingList ? false : remainingToBuy > 0,
       quantityToBuy: remainingToBuy,
       isOutOfService86: newQuantity > 0 ? false : item.isOutOfService86,
@@ -1306,11 +1328,10 @@ class InventoryManagementProvider with ChangeNotifier {
   }
 
   /// Aplica un conteo físico (stock-take) sobre un mapa `{itemId: realQty}`,
-  /// actualizando `lastStockTakeDate` y registrando diferencias reales. Una
-  /// cantidad null confirma el stock vigente sin modificarlo.
+  /// actualizando `lastStockTakeDate` y registrando diferencias reales.
   Future<int> applyStockTake({
     required String restaurantId,
-    required Map<String, double?> countedQuantities,
+    required Map<String, double> countedQuantities,
     required String userEmail,
     String? userId,
   }) async {
@@ -1336,7 +1357,7 @@ class InventoryManagementProvider with ChangeNotifier {
 
   Future<int> _applyStockTake({
     required String restaurantId,
-    required Map<String, double?> countedQuantities,
+    required Map<String, double> countedQuantities,
     required String userEmail,
     required String? userId,
   }) async {
@@ -1346,8 +1367,7 @@ class InventoryManagementProvider with ChangeNotifier {
     for (final entry in countedQuantities.entries) {
       final item = _localItem(entry.key);
       if (item == null) continue;
-      final counted = entry.value ?? item.quantity;
-      final realQty = counted < 0 ? 0.0 : counted;
+      final realQty = entry.value < 0 ? 0.0 : entry.value;
       final diff = realQty - item.quantity;
 
       final updated = item.copyWith(

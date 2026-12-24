@@ -320,6 +320,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     for (final item in filtered) {
       _countControllers.putIfAbsent(item.id, TextEditingController.new);
     }
+    final countedCount = _countedIn(filtered).length;
 
     return Column(
       children: [
@@ -451,8 +452,9 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                 ),
-                onPressed:
-                    _savingStockTake ? null : () => _submitStockTake(filtered),
+                onPressed: _savingStockTake || countedCount == 0
+                    ? null
+                    : () => _submitStockTake(filtered),
                 icon: _savingStockTake
                     ? const SizedBox(
                         width: 18,
@@ -461,8 +463,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             strokeWidth: 2, color: Colors.white),
                       )
                     : const Icon(Icons.check_circle_outline_rounded),
-                label: Text(
-                    context.tr('save_count_btn', {'count': filtered.length})),
+                label:
+                    Text(context.tr('save_count_btn', {'count': countedCount})),
               ),
             ),
           ),
@@ -470,15 +472,17 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     );
   }
 
-  Future<void> _submitStockTake(List<InventoryItem> items) async {
-    // Vacío (null) confirma el stock vigente sin escribirlo.
-    final counts = <String, double?>{};
-    for (final item in items) {
-      final text = _countControllers[item.id]?.text.trim() ?? '';
-      final parsed = FormValidators.parseLocalizedDouble(text);
-      if (text.isEmpty || parsed != null) counts[item.id] = parsed;
-    }
+  /// Lo escrito en [items]. Lo que quedó vacío no se contó.
+  Map<String, double> _countedIn(List<InventoryItem> items) => {
+        for (final item in items)
+          if (FormValidators.parseLocalizedDouble(
+                  _countControllers[item.id]?.text ?? '')
+              case final counted?)
+            item.id: counted,
+      };
 
+  Future<void> _submitStockTake(List<InventoryItem> items) async {
+    final counts = _countedIn(items);
     setState(() => _savingStockTake = true);
     final saved = await _actions.saveCount(context, counts);
     if (!mounted) return;
@@ -843,11 +847,11 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                     ),
                   ],
                 ),
-                if (item.technicalNotes != null &&
-                    item.technicalNotes!.isNotEmpty) ...[
+                if (HospitalityPresets.equipmentNotes(item, lang)
+                    case final notes?) ...[
                   const SizedBox(height: 8),
                   Text(
-                    item.technicalNotes!,
+                    notes,
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ],

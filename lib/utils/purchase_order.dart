@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 
@@ -75,4 +76,15 @@ class PurchaseGroup {
   static List<InventoryItem> _sorted(List<InventoryItem> items) =>
       [...items]..sort((a, b) =>
           a.productName.toLowerCase().compareTo(b.productName.toLowerCase()));
+}
+
+/// Vencimiento de [item] al recibir una partida que vence el [arriving]. Si
+/// todavía queda stock manda el que vence antes, para no olvidarlo.
+Timestamp? expiryAfterReceipt(InventoryItem item, DateTime? arriving) {
+  final current = item.expiryDate;
+  if (arriving == null) return current;
+  final next = Timestamp.fromDate(arriving);
+  return current != null && item.quantity > 0 && current.compareTo(next) < 0
+      ? current
+      : next;
 }

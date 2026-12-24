@@ -777,6 +777,10 @@ const Map<String, String> stringsDe = {
   'event_stock_take': 'Inventurzählung: {diff} (Ist: {finalQty})',
   'event_waste': 'Schwund/Bruch: -{qty} ({reason})',
   'event_transfer': 'Verlegt nach {target}',
+  'reported_issue_line': 'Störung: {issue}',
+  'event_cleaning': 'Erledigt von {user} · {zone}',
+  'receive_expiry_kept':
+      'Es ist noch Bestand mit früherem Ablaufdatum da: {date} bleibt.',
   'event_maintenance': 'Technischer Zustand: {status} {notes}',
   'event_inventory_updated': 'Inventar aktualisiert',
   'event_other': 'Vorgang: {type}',

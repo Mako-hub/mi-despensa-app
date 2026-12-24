@@ -288,6 +288,7 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final expiry = _expiry;
+    final keptExpiry = expiryAfterReceipt(item, expiry)?.toDate();
     return AlertDialog(
       title: Text(context.tr('receive_item_title', {'name': item.productName})),
       content: SingleChildScrollView(
@@ -340,6 +341,14 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
               trailing: const Icon(Icons.calendar_today, size: 19),
               onTap: _pickExpiry,
             ),
+            if (expiry != null && keptExpiry != null && keptExpiry != expiry)
+              Text(
+                context.tr('receive_expiry_kept', {
+                  'date': DateFormat.yMd(context.langCode).format(keptExpiry),
+                }),
+                style:
+                    const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+              ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(context.tr('remove_from_list_full'),

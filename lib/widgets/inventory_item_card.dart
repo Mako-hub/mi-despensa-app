@@ -92,10 +92,9 @@ class InventoryItemCard extends StatelessWidget {
                                         : ctx.tr('bottle_1_4'),
                           ),
                           onPressed: () {
-                            final whole = item.quantity.floorToDouble();
-                            final target =
-                                whole > 0 && f < 1.0 ? (whole - 1) + f : f;
-                            qtyCtrl.text = target.toString();
+                            qtyCtrl.text = InventoryItemActions.formatQuantity(
+                                InventoryItemActions.withOpenBottleAt(
+                                    item.quantity, f));
                           },
                         ),
                     ]
@@ -290,8 +289,8 @@ class InventoryItemCard extends StatelessWidget {
                     value:
                         DateFormat.yMd(lang).format(item.expiryDate!.toDate()),
                   ),
-                if (item.technicalNotes != null &&
-                    item.technicalNotes!.isNotEmpty) ...[
+                if (HospitalityPresets.equipmentNotes(item, lang)
+                    case final notes?) ...[
                   const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
@@ -317,7 +316,7 @@ class InventoryItemCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item.technicalNotes!,
+                          notes,
                           style: const TextStyle(fontSize: 13, height: 1.35),
                         ),
                       ],

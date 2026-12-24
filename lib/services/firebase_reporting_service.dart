@@ -95,6 +95,7 @@ class FirebaseReportingService implements ReportingService {
               log.eventType == 'WASTE_OR_BREAKAGE' ||
               log.eventType == 'EQUIPMENT_TRANSFER' ||
               log.eventType == 'MAINTENANCE_REPORTED' ||
+              log.eventType == 'CLEANING_DONE' ||
               log.eventType == 'TRANSFER_SENT' ||
               log.eventType == 'TRANSFER_RECEIVED' ||
               log.eventType == 'TRANSFER_CANCELLED')

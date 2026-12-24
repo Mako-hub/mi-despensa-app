@@ -22,6 +22,9 @@ import 'package:mi_despensa_app/services/product_lookup_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
+import 'package:mi_despensa_app/utils/movement.dart';
+import 'package:mi_despensa_app/utils/purchase_order.dart';
+import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/utils/item_costs.dart';
 
@@ -654,7 +657,10 @@ class FakeFirestoreService implements FirestoreService {
 
   @override
   Future<void> completeCleaningTask(String taskId, String restaurantId,
-      {required Timestamp completedAt, required String completedBy}) async {
+      {required Timestamp completedAt,
+      required String completedBy,
+      ActivityLogEntry? log}) async {
+    if (log != null) logs.add(log);
     cleaningTasks[restaurantId]?.update(
       taskId,
       (task) => task.copyWith(
@@ -1310,14 +1316,68 @@ void main() {
         expect(stored().quantity, 7);
       });
 
-      test('un conteo sin escribir confirma el stock sin pisarlo', () async {
-        await elsewhere({'quantity': 15.0});
-        await provider.applyStockTake(
+      test('al recibir, manda el vencimiento de lo que todavía queda',
+          () async {
+        final soon = DateTime(2030, 1, 2);
+        final later = DateTime(2030, 1, 20);
+        InventoryItem item(double quantity, DateTime? expiry) =>
+            InventoryItem.fromMap({
+              ...seen.toMap(),
+              'quantity': quantity,
+              'expiryDate': expiry == null ? null : Timestamp.fromDate(expiry),
+            }, 'i1');
+        DateTime? after(
+                double quantity, DateTime? expiry, DateTime? arriving) =>
+            expiryAfterReceipt(item(quantity, expiry), arriving)?.toDate();
+
+        expect(after(2, soon, later), soon);
+        expect(after(2, later, soon), soon);
+        expect(after(0, soon, later), later);
+        expect(after(2, null, later), later);
+        expect(after(2, soon, null), soon);
+
+        await elsewhere({'expiryDate': Timestamp.fromDate(soon)});
+        await provider.receivePurchaseItem(
+            item: item(10, soon),
             restaurantId: 'r1',
-            countedQuantities: {'i1': null},
+            receivedOrderQty: 2,
+            newExpiryDate: later,
+            clearFromShoppingList: true,
             userEmail: 'a');
-        expect(stored().quantity, 15);
-        expect(stored().lastStockTakeDate, isNotNull);
+        expect(stored().expiryDate?.toDate(), soon);
+      });
+
+      test('la falla no pisa la ficha y se va al reparar', () async {
+        await elsewhere({'technicalNotes': 'Service en marzo'});
+        Future<void> change(EquipmentStatus status, String notes) =>
+            provider.updateEquipmentStatus(
+                item: stored(),
+                restaurantId: 'r1',
+                status: status,
+                userEmail: 'a',
+                issueNotes: notes);
+
+        await change(EquipmentStatus.maintenance, 'No enciende');
+        expect(stored().technicalNotes, 'Service en marzo');
+        expect(HospitalityPresets.equipmentNotes(stored(), 'es'),
+            'Falla: No enciende\nService en marzo');
+        await change(EquipmentStatus.maintenance, '');
+        expect(stored().issueNotes, 'No enciende');
+
+        await change(EquipmentStatus.available, 'Cambio de cable');
+        expect(stored().issueNotes, isNull);
+        expect(stored().technicalNotes, 'Service en marzo');
+        expect(firestore.logs.last.details['notes'], 'Cambio de cable');
+      });
+
+      test('la botella abierta se cuenta sobre las cerradas', () {
+        const at = InventoryItemActions.withOpenBottleAt;
+        expect(at(12, 1), 12);
+        expect(at(12, 0.5), 11.5);
+        expect(at(3.5, 0.5), 3.5);
+        expect(at(3.5, 0.25), 3.25);
+        expect(at(3.5, 1), 4);
+        expect(at(0, 0.75), 0.75);
       });
 
       test('al cambiar de local no quedan los artículos del anterior',
@@ -1544,9 +1604,27 @@ void main() {
       expect(provider.cleaningTasks.first.isDoneAt(DateTime.now()), isFalse);
 
       await provider.completeCleaningTask(
-          provider.cleaningTasks.first, 'María (Limpieza)');
+          provider.cleaningTasks.first, 'María (Limpieza)',
+          userEmail: 'maria@test.com', userId: 'm');
       expect(provider.cleaningTasks.first.isDoneAt(DateTime.now()), isTrue);
       expect(provider.cleaningTasks.first.lastCompletedBy, 'María (Limpieza)');
+
+      // Repetirla no borra la vez anterior.
+      await provider.completeCleaningTask(provider.cleaningTasks.first, 'Leo',
+          userEmail: 'leo@test.com', userId: 'l');
+      final done =
+          firestore.logs.where((l) => l.eventType == 'CLEANING_DONE').toList();
+      expect([for (final log in done) log.details['completedBy']],
+          ['María (Limpieza)', 'Leo']);
+      expect(done.first.userId, 'm');
+      final movement = Movement(
+          date: null,
+          type: done.first.eventType,
+          product: '',
+          user: '',
+          details: done.first.details);
+      expect(movement.describe('es'), startsWith('Hecha por María (Limpieza)'));
+      expect(Movement.typeLabel(movement.type, 'es'), 'Limpieza');
     });
 
     test(

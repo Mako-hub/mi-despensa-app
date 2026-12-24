@@ -432,6 +432,9 @@ class InventoryItem {
   final ItemType itemType;
   final EquipmentStatus? equipmentStatus;
   final String? technicalNotes;
+
+  /// Falla que lo tiene en el taller. Aparte de la ficha, para no pisarla.
+  final String? issueNotes;
   final bool isOutOfService86;
   final String? inventoryNotes;
   final bool onShoppingList;
@@ -462,6 +465,7 @@ class InventoryItem {
     this.itemType = ItemType.consumable,
     this.equipmentStatus,
     this.technicalNotes,
+    this.issueNotes,
     this.isOutOfService86 = false,
     this.inventoryNotes,
     required this.onShoppingList,
@@ -535,6 +539,7 @@ class InventoryItem {
       'itemType': itemType.name,
       'equipmentStatus': equipmentStatus?.name,
       'technicalNotes': technicalNotes,
+      'issueNotes': issueNotes,
       'isOutOfService86': isOutOfService86,
       'inventoryNotes': inventoryNotes,
       'onShoppingList': onShoppingList,
@@ -569,6 +574,7 @@ class InventoryItem {
       itemType: parseItemType(map['itemType']?.toString()),
       equipmentStatus: parseEquipmentStatus(map['equipmentStatus']?.toString()),
       technicalNotes: map['technicalNotes'],
+      issueNotes: map['issueNotes'],
       isOutOfService86: map['isOutOfService86'] ?? false,
       inventoryNotes: map['inventoryNotes'],
       onShoppingList: map['onShoppingList'] ?? false,
@@ -632,6 +638,7 @@ class InventoryItem {
       itemType: itemType ?? this.itemType,
       equipmentStatus: equipmentStatus ?? this.equipmentStatus,
       technicalNotes: technicalNotes ?? this.technicalNotes,
+      issueNotes: issueNotes,
       isOutOfService86: isOutOfService86 ?? this.isOutOfService86,
       inventoryNotes: inventoryNotes ?? this.inventoryNotes,
       onShoppingList: onShoppingList ?? this.onShoppingList,

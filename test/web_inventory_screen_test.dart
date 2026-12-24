@@ -188,12 +188,17 @@ void main() {
       (tester) async {
     await pumpScreen(tester, home: const OperationsHubScreen(initialTab: 1));
     await firestore.patchInventoryItem('Arroz', 'r1', {'quantity': 25.0});
+    expect(find.text('Guardar conteo (0 ítems)'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(1), '4');
     await tester.pumpAndSettle();
+    expect(find.text('Guardar conteo (1 ítems)'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.check_circle_outline_rounded));
     await tester.pumpAndSettle();
     expect(stored('Lomo').quantity, 4);
     expect(stored('Arroz').quantity, 25);
+    expect(stored('Lomo').lastStockTakeDate, isNotNull);
+    // Lo que nadie contó no figura como contado.
+    expect(stored('Arroz').lastStockTakeDate, isNull);
     expect(find.widgetWithText(TextField, '4'), findsOneWidget); // la guía
     expect(
         tester.widget<TextField>(find.byType(TextField).at(1)).controller?.text,

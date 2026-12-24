@@ -1023,14 +1023,18 @@ class FirebaseFirestoreService implements FirestoreService {
 
   @override
   Future<void> completeCleaningTask(String taskId, String restaurantId,
-          {required Timestamp completedAt, required String completedBy}) =>
-      _restaurantRef(restaurantId)
-          .collection('cleaningTasks')
-          .doc(taskId)
-          .update({
-        'lastCompletedAt': completedAt,
-        'lastCompletedBy': completedBy,
-      });
+      {required Timestamp completedAt,
+      required String completedBy,
+      ActivityLogEntry? log}) {
+    final batch = _firestore.batch()
+      ..update(
+          _restaurantRef(restaurantId).collection('cleaningTasks').doc(taskId),
+          {
+            'lastCompletedAt': completedAt,
+            'lastCompletedBy': completedBy,
+          });
+    return _commitWithLog(batch, log);
+  }
 
   @override
   Future<void> deleteCleaningTask(String taskId, String restaurantId) async {

@@ -169,7 +169,7 @@ class WebInventoryPanel extends StatelessWidget {
         expiry == null ? null : DateFormat.yMd(lang).format(expiry),
         color: webExpiryColor(context, item, now),
       ),
-      if (item.technicalNotes?.isNotEmpty ?? false)
+      if (HospitalityPresets.equipmentNotes(item, lang) case final notes?)
         _note(
           context,
           item.itemType == ItemType.cleaning
@@ -177,7 +177,7 @@ class WebInventoryPanel extends StatelessWidget {
               : item.isAsset
                   ? 'technical_sheet_label'
                   : 'allergens_label',
-          item.technicalNotes!,
+          notes,
         ),
       if (item.inventoryNotes?.isNotEmpty ?? false)
         _note(context, 'notes', item.inventoryNotes!),

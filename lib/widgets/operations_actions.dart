@@ -52,7 +52,7 @@ class OperationsActions {
   // --- Conteo ---
 
   /// Guarda el conteo; un valor null confirma el stock vigente.
-  Future<bool> saveCount(BuildContext context, Map<String, double?> counts) {
+  Future<bool> saveCount(BuildContext context, Map<String, double> counts) {
     final user = context.read<AppConfigProvider>().currentUser;
     final inventory = context.read<InventoryManagementProvider>();
     final lang = context.langCodeRead;
@@ -153,8 +153,10 @@ class OperationsActions {
   Future<void> completeTask(BuildContext context, CleaningTask task) {
     final inventory = context.read<InventoryManagementProvider>();
     final staff = staffName(context);
+    final user = context.read<AppConfigProvider>().currentUser;
     return run(context, () async {
-      await inventory.completeCleaningTask(task, staff);
+      await inventory.completeCleaningTask(task, staff,
+          userEmail: user?.email, userId: user?.uid);
       return null;
     });
   }

@@ -35,6 +35,7 @@ class StockTransfer {
     'itemType',
     'equipmentStatus',
     'technicalNotes',
+    'issueNotes',
   };
 
   final String id;

@@ -779,6 +779,10 @@ const Map<String, String> stringsFr = {
   'event_stock_take': 'Comptage physique : {diff} (Réel : {finalQty})',
   'event_waste': 'Perte/Casse : -{qty} ({reason})',
   'event_transfer': 'Transféré vers {target}',
+  'reported_issue_line': 'Panne : {issue}',
+  'event_cleaning': 'Fait par {user} · {zone}',
+  'receive_expiry_kept':
+      'Il reste du stock qui périme avant : la date du {date} est conservée.',
   'event_maintenance': 'État technique : {status} {notes}',
   'event_inventory_updated': 'Inventaire mis à jour',
   'event_other': 'Action : {type}',

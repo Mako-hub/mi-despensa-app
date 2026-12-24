@@ -461,6 +461,9 @@ mixin ProductFormLogic<W extends ProductFormWidget> on State<W> {
       technicalNotes: technicalNotesController.text.trim().isNotEmpty
           ? technicalNotesController.text.trim()
           : null,
+      issueNotes: equipmentStatus == EquipmentStatus.maintenance
+          ? original?.issueNotes
+          : null,
       isOutOfService86: original?.isOutOfService86 ?? false,
       expiryDate: expiryDate != null ? Timestamp.fromDate(expiryDate!) : null,
       inventoryNotes: inventoryNotesController.text.trim(),

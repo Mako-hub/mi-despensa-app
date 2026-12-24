@@ -321,6 +321,8 @@ class DemoSeedService {
       await inventory.completeCleaningTask(
         inventory.cleaningTasks.first,
         user?.name ?? 'Equipo Limpieza',
+        userEmail: user?.email,
+        userId: user?.uid,
       );
     }
 

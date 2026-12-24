@@ -501,7 +501,7 @@ void main() {
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(stored('Batidora').equipmentStatus, EquipmentStatus.maintenance);
-      expect(stored('Batidora').technicalNotes, 'No enciende');
+      expect(stored('Batidora').issueNotes, 'No enciende');
       expect(find.text('Marcar OK'), findsOneWidget);
 
       // Llevarlo al taller no lo da por reparado.

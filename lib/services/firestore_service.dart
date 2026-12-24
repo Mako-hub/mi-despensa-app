@@ -206,7 +206,9 @@ abstract class FirestoreService {
   Future<List<CleaningTask>> getCleaningTasks(String restaurantId);
   Future<void> saveCleaningTask(CleaningTask task);
   Future<void> completeCleaningTask(String taskId, String restaurantId,
-      {required Timestamp completedAt, required String completedBy});
+      {required Timestamp completedAt,
+      required String completedBy,
+      ActivityLogEntry? log});
   Future<void> deleteCleaningTask(String taskId, String restaurantId);
 
   // Operaciones para registro de actividad

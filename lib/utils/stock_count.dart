@@ -5,7 +5,7 @@ import 'package:mi_despensa_app/utils/validators.dart';
 /// Resumen de un conteo físico antes de guardarlo.
 class StockCount {
   /// Cantidad contada por id de ítem.
-  final Map<String, double?> quantities;
+  final Map<String, double> quantities;
 
   /// Ítems con un texto que no es una cantidad.
   final Set<String> invalidIds;
@@ -40,7 +40,7 @@ class StockCount {
   }
 
   factory StockCount.of(List<InventoryItem> items, Map<String, String> draft) {
-    final quantities = <String, double?>{};
+    final quantities = <String, double>{};
     final invalidIds = <String>{};
     var missing = 0.0;
     var surplus = 0.0;

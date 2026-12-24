@@ -169,9 +169,11 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
                   label: context.tr('web_col_notes'),
                   flex: 3,
                   minTableWidth: 1000,
-                  text: (item) => item.technicalNotes,
-                  cell: (context, item) =>
-                      WebCellText(item.technicalNotes, tooltip: true),
+                  text: (item) => HospitalityPresets.equipmentNotes(item, lang),
+                  cell: (context, item) => WebCellText(
+                      HospitalityPresets.equipmentNotes(item, lang)
+                          ?.replaceAll('\n', ' · '),
+                      tooltip: true),
                 ),
                 if (canAdjust) ...[
                   WebColumn(
@@ -203,7 +205,8 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
 
   /// Nombre y, si hay, las notas técnicas: la columna se oculta en angosto.
   Widget _buildName(InventoryItem item) {
-    final notes = item.technicalNotes?.trim() ?? '';
+    final notes =
+        HospitalityPresets.equipmentNotes(item, context.langCode) ?? '';
     return Row(
       children: [
         Flexible(

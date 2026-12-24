@@ -83,6 +83,7 @@ class Movement {
       'WASTE_OR_BREAKAGE' => 'movement_waste',
       'EQUIPMENT_TRANSFER' => 'movement_transfer',
       'MAINTENANCE_REPORTED' => 'movement_maintenance',
+      'CLEANING_DONE' => 'tab_cleaning',
       'TRANSFER_SENT' => 'movement_sent',
       'TRANSFER_RECEIVED' => 'movement_received',
       'TRANSFER_CANCELLED' => 'movement_send_cancelled',
@@ -134,6 +135,12 @@ class Movement {
         return t('event_maintenance', {
           'status': details['status'] ?? t('maintenance_default'),
           'notes': details['notes'] ?? '',
+        });
+      case 'CLEANING_DONE':
+        return t('event_cleaning', {
+          'user': details['completedBy'] ?? '-',
+          'zone':
+              HospitalityPresets.stationLabel('${details['zone'] ?? ''}', lang),
         });
       case 'TRANSFER_SENT':
         return t('event_sent', {'venue': details['venue']});
