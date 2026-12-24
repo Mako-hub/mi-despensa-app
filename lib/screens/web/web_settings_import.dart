@@ -47,87 +47,90 @@ class _WebSettingsImportState extends State<WebSettingsImport> {
     final messenger = ScaffoldMessenger.of(context);
     final lang = context.langCodeRead;
     setState(() => _importing = true);
-    String message;
-    try {
-      final created = await importCsvItems(
-        _rows,
-        restaurantId: widget.restaurantId,
-        inventory: context.read<InventoryManagementProvider>(),
-        catalog: context.read<ProductCatalogProvider>(),
-        firestore: context.read<FirestoreService>(),
-        user: context.read<AppConfigProvider>().currentUser,
-      );
-      message =
-          AppStrings.translate(lang, 'csv_import_success', {'count': created});
-      if (mounted) {
-        // Vacío, para que no se importe dos veces.
-        _csv.clear();
-        _parse();
-      }
-    } catch (e) {
-      message = AppStrings.translate(lang, 'csv_import_error', {'error': e});
+    final result = await importCsvItems(
+      _rows,
+      restaurantId: widget.restaurantId,
+      inventory: context.read<InventoryManagementProvider>(),
+      catalog: context.read<ProductCatalogProvider>(),
+      firestore: context.read<FirestoreService>(),
+      user: context.read<AppConfigProvider>().currentUser,
+    );
+    messenger.showSnackBar(SnackBar(content: Text(result.message(lang))));
+    if (!mounted) return;
+    setState(() => _importing = false);
+    // Si se cortó, el texto queda para seguir con el resto.
+    if (result.error == null) {
+      _csv.clear();
+      _parse();
     }
-    messenger.showSnackBar(SnackBar(content: Text(message)));
-    if (mounted) setState(() => _importing = false);
   }
 
   @override
-  Widget build(BuildContext context) => WebTablePage(
-        toolbar: [
-          WebButton(
-            dense: true,
-            icon: Icons.description_outlined,
-            label: context.tr('load_sample_template'),
-            enabled: !_importing,
-            onPressed: _loadSample,
-          ),
-          WebPrimaryButton(
-            dense: true,
-            icon: Icons.upload_file_rounded,
-            label: context.tr('csv_import_btn', {'count': _rows.length}),
-            enabled: _rows.isNotEmpty && !_importing,
-            onPressed: _import,
-          ),
-        ],
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(
-              flex: 2,
-              child: Padding(
-                padding: const EdgeInsets.all(10),
-                child: TextField(
-                  key: const ValueKey('csv_text'),
-                  controller: _csv,
-                  enabled: !_importing,
-                  expands: true,
-                  maxLines: null,
-                  textAlignVertical: TextAlignVertical.top,
-                  style: webMono(context, fontSize: 11.5),
-                  decoration: const InputDecoration(
-                    hintText: CsvInventoryParser.sampleTemplate,
-                    hintMaxLines: 12,
-                    contentPadding: EdgeInsets.all(12),
-                  ),
-                  onChanged: (_) => _parse(),
+  Widget build(BuildContext context) {
+    final inventory = context.watch<InventoryManagementProvider>();
+    final present = csvRowsInInventory(
+      _rows,
+      items: inventory.inventoryItems,
+      locations: inventory.locations,
+    );
+    final pending = _rows.length - present.length;
+    return WebTablePage(
+      toolbar: [
+        WebButton(
+          dense: true,
+          icon: Icons.description_outlined,
+          label: context.tr('load_sample_template'),
+          enabled: !_importing,
+          onPressed: _loadSample,
+        ),
+        WebPrimaryButton(
+          dense: true,
+          icon: Icons.upload_file_rounded,
+          label: context.tr('csv_import_btn', {'count': pending}),
+          enabled: pending > 0 && !_importing,
+          onPressed: _import,
+        ),
+      ],
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: TextField(
+                key: const ValueKey('csv_text'),
+                controller: _csv,
+                enabled: !_importing,
+                expands: true,
+                maxLines: null,
+                textAlignVertical: TextAlignVertical.top,
+                style: webMono(context, fontSize: 11.5),
+                decoration: const InputDecoration(
+                  hintText: CsvInventoryParser.sampleTemplate,
+                  hintMaxLines: 12,
+                  contentPadding: EdgeInsets.all(12),
                 ),
+                onChanged: (_) => _parse(),
               ),
             ),
-            Expanded(
-              flex: 3,
-              child: _rows.isEmpty
-                  ? WebTableEmpty(
-                      icon: Icons.table_rows_outlined,
-                      title: context.tr('csv_bulk_title'),
-                      message: context.tr('csv_bulk_subtitle'),
-                    )
-                  : _buildPreview(),
-            ),
-          ],
-        ),
-      );
+          ),
+          Expanded(
+            flex: 3,
+            child: _rows.isEmpty
+                ? WebTableEmpty(
+                    icon: Icons.table_rows_outlined,
+                    title: context.tr('csv_bulk_title'),
+                    message: context.tr('csv_bulk_subtitle'),
+                  )
+                : _buildPreview(present),
+          ),
+        ],
+      ),
+    );
+  }
 
-  Widget _buildPreview() {
+  Widget _buildPreview(Set<int> present) {
     final lang = context.langCode;
     WebColumn<_Row> number(String label, double? Function(ParsedCsvItem) of) =>
         WebColumn(
@@ -159,6 +162,13 @@ class _WebSettingsImportState extends State<WebSettingsImport> {
           flex: 3,
           cell: (_, row) =>
               WebCellText(row.$2.name, strong: true, tooltip: true),
+        ),
+        WebColumn(
+          label: context.tr('web_col_status'),
+          width: 74,
+          cell: (_, row) => WebCellText(
+            present.contains(row.$1) ? context.tr('csv_row_existing') : null,
+          ),
         ),
         number('web_inv_col_stock', (item) => item.quantity),
         text('pdf_col_unit', (item) => item.unit),

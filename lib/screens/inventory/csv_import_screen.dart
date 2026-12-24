@@ -113,9 +113,90 @@ class CsvInventoryParser {
   }
 }
 
-/// Carga [rows] en el inventario, creando las ubicaciones y categorías que
-/// falten. Devuelve cuántos productos creó.
-Future<int> importCsvItems(
+/// Posiciones de [rows] que ya están en el inventario: mismo nombre, ubicación
+/// y estante, sin importar mayúsculas ni acentos. Cada artículo cubre un solo
+/// renglón, así también se puede retomar un archivo con renglones iguales.
+Set<int> csvRowsInInventory(
+  List<ParsedCsvItem> rows, {
+  required Iterable<InventoryItem> items,
+  required Iterable<InventoryLocation> locations,
+}) {
+  (String, String, String) key(String name, String? location, String? shelf) =>
+      (
+        InventoryQuery.fold(name.trim()),
+        InventoryQuery.fold((location ?? '').trim()),
+        InventoryQuery.fold((shelf ?? '').trim()),
+      );
+
+  final locationNames = {for (final l in locations) l.id: l.name};
+  final available = <(String, String, String), int>{};
+  for (final item in items) {
+    final location = locationNames[item.locationId];
+    available.update(
+      key(item.productName, location, item.subLocation),
+      (left) => left + 1,
+      ifAbsent: () => 1,
+    );
+  }
+
+  final found = <int>{};
+  for (final (index, row) in rows.indexed) {
+    final rowKey = key(row.name, row.locationName, row.subLocation);
+    final left = available[rowKey] ?? 0;
+    if (left == 0) continue;
+    available[rowKey] = left - 1;
+    found.add(index);
+  }
+  return found;
+}
+
+/// Ya se está importando en ese local.
+class CsvImportBusy implements Exception {
+  const CsvImportBusy();
+}
+
+/// Locales con una importación en curso: dos a la vez duplicarían productos.
+final _runningImports = <String>{};
+
+/// Cómo terminó una importación; con [error] si se cortó antes del final.
+class CsvImportResult {
+  final int total;
+
+  /// Los que ya estaban: no se tocaron.
+  final int existing;
+  final int created;
+  final Object? error;
+
+  const CsvImportResult({
+    required this.total,
+    this.existing = 0,
+    this.created = 0,
+    this.error,
+  });
+
+  String message(String lang) {
+    String text(String key, Map<String, Object?> params) =>
+        AppStrings.translate(lang, key, params);
+    final done = existing + created;
+    if (error is CsvImportBusy) return text('csv_import_busy', const {});
+    if (error != null) {
+      return done == 0
+          ? text('csv_import_error', {'error': error})
+          : text('csv_import_partial',
+              {'done': done, 'total': total, 'error': error});
+    }
+    return [
+      if (created > 0 || existing == 0)
+        text('csv_import_success', {'count': created}),
+      if (existing > 0) text('csv_import_existing', {'count': existing}),
+    ].join(' ');
+  }
+}
+
+/// Carga en el inventario los [rows] que todavía no estén, creando las
+/// ubicaciones y categorías que falten. Si se corta, repetirla sigue con el
+/// resto.
+Future<CsvImportResult> importCsvItems(
   List<ParsedCsvItem> rows, {
   required String restaurantId,
   required InventoryManagementProvider inventory,
@@ -123,65 +204,95 @@ Future<int> importCsvItems(
   required FirestoreService firestore,
   AppUser? user,
 }) async {
-  await Future.wait([
-    inventory.loadLocationsForRestaurant(restaurantId),
-    catalog.loadCategories(restaurantId),
-  ]);
-
-  final locMap = {
-    for (final l in inventory.locations)
-      InventoryQuery.fold(l.name.trim()): l.id
-  };
-  final catMap = {
-    for (final c in catalog.categories) InventoryQuery.fold(c.name.trim()): c.id
-  };
-
+  if (!_runningImports.add(restaurantId)) {
+    return CsvImportResult(total: rows.length, error: const CsvImportBusy());
+  }
+  var existing = 0;
   var created = 0;
-  for (final row in rows) {
-    String? locationId;
-    if (row.locationName != null) {
-      final key = InventoryQuery.fold(row.locationName!);
-      if (locMap.containsKey(key)) {
-        locationId = locMap[key];
-      } else {
-        final newLoc =
-            await inventory.addLocation(row.locationName!, restaurantId, null);
-        locMap[key] = newLoc.id;
-        locationId = newLoc.id;
-      }
-    }
+  try {
+    // Del servidor: con una lista atrasada se volverían a cargar.
+    final items = await firestore.getInventoryItemsByRestaurant(
+      restaurantId,
+      fromServer: true,
+    );
+    final locations =
+        await firestore.getLocations(restaurantId, fromServer: true);
+    final categories =
+        await firestore.getAllCategories(restaurantId, fromServer: true);
+    final present =
+        csvRowsInInventory(rows, items: items, locations: locations);
+    existing = present.length;
 
-    String? categoryId;
-    if (row.categoryName != null) {
-      final key = InventoryQuery.fold(row.categoryName!);
-      if (catMap.containsKey(key)) {
-        categoryId = catMap[key];
-      } else {
-        final newCat = await catalog.addCategory(
-          row.categoryName!,
+    final locationIds = {
+      for (final l in locations) InventoryQuery.fold(l.name.trim()): l.id,
+    };
+    final categoryIds = {
+      for (final c in categories) InventoryQuery.fold(c.name.trim()): c.id,
+    };
+
+    for (final (index, row) in rows.indexed) {
+      if (present.contains(index)) continue;
+
+      String? locationId;
+      if (row.locationName case final name?) {
+        locationId = locationIds[InventoryQuery.fold(name)] ??=
+            (await inventory.addLocation(name, restaurantId, null)).id;
+      }
+
+      String? categoryId;
+      if (row.categoryName case final name?) {
+        categoryId = categoryIds[InventoryQuery.fold(name)] ??=
+            (await catalog.addCategory(
+          name,
           restaurantId,
           null,
           userEmail: user?.email,
           userId: user?.uid,
-        );
-        catMap[key] = newCat.id;
-        categoryId = newCat.id;
+        ))
+                .id;
       }
+
+      final product = Product(
+        id: const Uuid().v4(),
+        name: row.name,
+        categoryId: categoryId,
+        unit: row.unit,
+        isArchived: false,
+      );
+      await inventory.addInventoryItem(
+        _itemFromCsv(row, product, locationId),
+        restaurantId,
+        product: product,
+        userEmail: user?.email,
+        userId: user?.uid,
+      );
+      created++;
     }
-
-    final productId = const Uuid().v4();
-    final product = Product(
-      id: productId,
-      name: row.name,
-      categoryId: categoryId,
-      unit: row.unit,
-      isArchived: false,
+    return CsvImportResult(
+      total: rows.length,
+      existing: existing,
+      created: created,
     );
-    await firestore.createProduct(product, restaurantId);
+  } catch (e) {
+    return CsvImportResult(
+      total: rows.length,
+      existing: existing,
+      created: created,
+      error: e,
+    );
+  } finally {
+    _runningImports.remove(restaurantId);
+  }
+}
 
-    final item = InventoryItem(
+InventoryItem _itemFromCsv(
+  ParsedCsvItem row,
+  Product product,
+  String? locationId,
+) =>
+    InventoryItem(
       id: const Uuid().v4(),
-      productId: productId,
+      productId: product.id,
       productName: row.name,
       productUnit: row.unit,
       quantity: row.quantity,
@@ -191,7 +302,7 @@ Future<int> importCsvItems(
       locationId: locationId,
       subLocation: row.subLocation,
       station: row.station,
-      categoryId: categoryId,
+      categoryId: product.categoryId,
       itemType: row.itemType,
       equipmentStatus:
           row.itemType == ItemType.equipment || row.itemType == ItemType.utensil
@@ -200,16 +311,6 @@ Future<int> importCsvItems(
       onShoppingList: false,
       lastUpdated: Timestamp.now(),
     );
-    await inventory.addInventoryItem(
-      item,
-      restaurantId,
-      userEmail: user?.email,
-      userId: user?.uid,
-    );
-    created++;
-  }
-  return created;
-}
 
 class CsvImportScreen extends StatefulWidget {
   const CsvImportScreen({super.key});
@@ -240,47 +341,36 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
     final resId = appConfig.selectedRestaurant?.id;
     if (resId == null || _preview.isEmpty) return;
 
+    final lang = context.langCodeRead;
     setState(() => _importing = true);
-    try {
-      final inv =
-          Provider.of<InventoryManagementProvider>(context, listen: false);
-      final catalog =
-          Provider.of<ProductCatalogProvider>(context, listen: false);
-      final firestore = Provider.of<FirestoreService>(context, listen: false);
-      final user = appConfig.currentUser;
-
-      final created = await importCsvItems(
-        _preview,
-        restaurantId: resId,
-        inventory: inv,
-        catalog: catalog,
-        firestore: firestore,
-        user: user,
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content:
-              Text(context.trRead('csv_import_success', {'count': created})),
-        ),
-      );
+    final result = await importCsvItems(
+      _preview,
+      restaurantId: resId,
+      inventory: context.read<InventoryManagementProvider>(),
+      catalog: context.read<ProductCatalogProvider>(),
+      firestore: context.read<FirestoreService>(),
+      user: appConfig.currentUser,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(result.message(lang))));
+    if (result.error == null) {
       Navigator.pop(context);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.trRead('csv_import_error', {'error': e})),
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _importing = false);
+    } else {
+      setState(() => _importing = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final lang = context.langCode;
+    final inventory = context.watch<InventoryManagementProvider>();
+    final present = csvRowsInInventory(
+      _preview,
+      items: inventory.inventoryItems,
+      locations: inventory.locations,
+    );
+    final pending = _preview.length - present.length;
 
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('csv_import_title'))),
@@ -318,28 +408,32 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
                   context.tr('csv_preview_title', {'count': _preview.length}),
               subtitle: context.tr('csv_preview_subtitle'),
             ),
-            ..._preview.take(10).map((p) => Card(
-                  margin: const EdgeInsets.only(bottom: 6),
-                  child: ListTile(
-                    dense: true,
-                    title: Text(p.name,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(
-                      '${context.tr('csv_item_summary', {
-                            'qty': p.quantity,
-                            'unit': p.unit,
-                            'min': p.minStock,
-                          })}'
-                      '${p.locationName != null ? ' · ${p.locationName}' : ''}'
-                      '${p.station != null ? ' · ${HospitalityPresets.stationLabel(p.station!, lang)}' : ''}',
-                    ),
+            for (final (index, p) in _preview.take(10).indexed)
+              Card(
+                margin: const EdgeInsets.only(bottom: 6),
+                child: ListTile(
+                  dense: true,
+                  title: Text(p.name,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  subtitle: Text(
+                    '${context.tr('csv_item_summary', {
+                          'qty': p.quantity,
+                          'unit': p.unit,
+                          'min': p.minStock,
+                        })}'
+                    '${p.locationName != null ? ' · ${p.locationName}' : ''}'
+                    '${p.station != null ? ' · ${HospitalityPresets.stationLabel(p.station!, lang)}' : ''}',
                   ),
-                )),
+                  trailing: present.contains(index)
+                      ? Text(context.tr('csv_row_existing'))
+                      : null,
+                ),
+              ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(52)),
-              onPressed: _importing ? null : _importAll,
+              onPressed: _importing || pending == 0 ? null : _importAll,
               icon: _importing
                   ? const SizedBox(
                       width: 18,
@@ -348,8 +442,7 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
                           strokeWidth: 2, color: Colors.white),
                     )
                   : const Icon(Icons.upload_file_rounded),
-              label: Text(
-                  context.tr('csv_import_btn', {'count': _preview.length})),
+              label: Text(context.tr('csv_import_btn', {'count': pending})),
             ),
           ],
         ],

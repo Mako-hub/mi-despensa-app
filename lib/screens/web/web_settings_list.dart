@@ -269,11 +269,9 @@ class _WebSettingsListState<T extends Object>
                   message: context.tr('web_set_view_products'),
                   child: WebRowButton(
                     label: '${countOf(row)}',
-                    onPressed: () async {
-                      if (await widget.form.canLeave(context)) {
-                        openInventory(widget.group.query(widget.idOf(row)));
-                      }
-                    },
+                    // La consola pregunta si hay cambios sin guardar.
+                    onPressed: () =>
+                        openInventory(widget.group.query(widget.idOf(row))),
                   ),
                 ),
         ),

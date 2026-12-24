@@ -8,8 +8,11 @@ import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/providers/theme_provider.dart';
+import 'package:mi_despensa_app/screens/inventory/csv_import_screen.dart';
 import 'package:mi_despensa_app/screens/settings/suppliers_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_dashboard_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_settings_form.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
@@ -87,12 +90,20 @@ void main() {
     };
   });
 
+  /// La consola entera tiene un indicador que late siempre: nunca se detiene.
+  Future<void> pumpConsole(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
+
   Future<void> pumpHome(
     WidgetTester tester,
     Widget home, {
     UserRole role = UserRole.owner,
     double width = 1300,
     bool withVenue = true,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1;
@@ -155,7 +166,7 @@ void main() {
         ),
       ),
     ));
-    await tester.pumpAndSettle();
+    await (settle ? tester.pumpAndSettle() : pumpConsole(tester));
   }
 
   Future<void> pumpSettings(
@@ -165,7 +176,7 @@ void main() {
     double width = 1300,
     bool withVenue = true,
   }) async {
-    await pumpHome(tester, const WebSettingsScreen(),
+    await pumpHome(tester, WebSettingsScreen(form: WebFormController()),
         role: role, width: width, withVenue: withVenue);
     if (tab != null) {
       await tester.tap(find.text(tab).first);
@@ -462,6 +473,38 @@ void main() {
       expect(find.text('Martes'), findsNothing);
     });
 
+    testWidgets('la consola también pregunta antes de salir de Ajustes',
+        (tester) async {
+      await pumpHome(tester, const WebDashboardScreen(), settle: false);
+      Future<void> press(Finder finder) async {
+        await tester.tap(finder);
+        await pumpConsole(tester);
+      }
+
+      final settings = find.byType(WebSettingsScreen);
+      await press(find.byIcon(Icons.tune_outlined));
+      await press(find.text('Proveedores').first);
+      await press(find.text('Mar SA'));
+      await write(tester, 'notes', 'Martes');
+
+      // Tocar otra vez Ajustes no pierde nada: no pregunta.
+      await press(find.byIcon(Icons.tune_rounded));
+      expect(dialog, findsNothing);
+
+      await press(find.byIcon(Icons.inventory_2_outlined).first);
+      await press(inDialog('Cancelar'));
+      expect(settings, findsOneWidget);
+      expect(find.text('Martes'), findsOneWidget);
+
+      // La cantidad de productos pregunta una sola vez.
+      await press(find.widgetWithText(OutlinedButton, '2'));
+      await press(
+          find.descendant(of: dialog, matching: find.byType(ElevatedButton)));
+      expect(dialog, findsNothing);
+      expect(settings, findsNothing);
+      expect(find.byType(WebInventoryScreen), findsOneWidget);
+    });
+
     testWidgets('la cantidad abre Inventario con su filtro', (tester) async {
       await pumpSettings(tester, tab: 'Proveedores');
       await tap(tester, find.widgetWithText(OutlinedButton, '2'));
@@ -541,17 +584,125 @@ void main() {
     });
   });
 
-  testWidgets('importar crea los productos y vacía el texto', (tester) async {
-    await pumpSettings(tester, tab: 'Importar');
-    await tester.enterText(find.byKey(const ValueKey('csv_text')),
-        'Arroz,10,kg,2,,deposito,Secos');
-    await tester.pumpAndSettle();
-    expect(find.text('Arroz'), findsOneWidget);
-    await tap(tester, find.textContaining('Importar 1'));
-    final arroz = firestore.inventory['r1']!.values
-        .firstWhere((item) => item.productName == 'Arroz');
-    expect((arroz.locationId, arroz.categoryId), ('l2', 'c1'));
-    expect(find.text('Arroz'), findsNothing);
+  group('importar', () {
+    final csv = find.byKey(const ValueKey('csv_text'));
+    List<InventoryItem> stored(String name) => [
+          for (final item in firestore.inventory['r1']!.values)
+            if (item.productName == name) item,
+        ];
+    Future<void> paste(WidgetTester tester, List<String> lines) async {
+      await tester.enterText(csv, lines.join('\n'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('crea los productos y vacía el texto', (tester) async {
+      await pumpSettings(tester, tab: 'Importar');
+      await paste(tester, ['Arroz,10,kg,2,,deposito,Secos']);
+      expect(find.text('Arroz'), findsOneWidget);
+      await tap(tester, find.textContaining('Importar 1'));
+      final arroz = stored('Arroz').single;
+      expect((arroz.locationId, arroz.categoryId), ('l2', 'c1'));
+      expect(firestore.products['r1']!.keys, [arroz.productId]);
+      expect(find.text('Arroz'), findsNothing);
+    });
+
+    testWidgets('saltea lo que ya está, sin tocarlo', (tester) async {
+      await pumpSettings(tester, tab: 'Importar');
+      final before = firestore.inventory['r1']!['Lomo']!.toMap();
+      await paste(tester, [
+        'LOMO,99,kg,1,5,heladera,,,,estante 2',
+        // Otro estante es otro producto.
+        'Lomo,1,kg,1,5,Heladera,,,,Estante 9',
+      ]);
+      expect(find.text('Ya está'), findsOneWidget);
+      await tap(tester, find.textContaining('Importar 1'));
+      expect(firestore.inventory['r1'], hasLength(3));
+      expect(firestore.inventory['r1']!['Lomo']!.toMap(), before);
+      expect(find.textContaining('sin cambios: 1.'), findsOneWidget);
+    });
+
+    testWidgets('no deja importar si ya está todo', (tester) async {
+      await pumpSettings(tester, tab: 'Importar');
+      await paste(tester, ['Lomo,99,kg,1,5,Heladera,,,,Estante 2']);
+      await tap(tester, find.textContaining('Importar 0'));
+      expect(firestore.inventory['r1'], hasLength(2));
+      expect(find.text('Ya está'), findsOneWidget);
+    });
+
+    testWidgets('si se corta, repetirla carga solo el resto', (tester) async {
+      await pumpSettings(tester, tab: 'Importar');
+      await paste(tester, [
+        'Arroz,1,kg,1,,Bodega,Granos',
+        // Dos renglones iguales a propósito: tienen que quedar los dos.
+        'Vino,1,u,1,,Bodega,Bebidas',
+        'Vino,1,u,1,,Bodega,Bebidas',
+        'Sal,1,kg,1,,Bodega,Granos',
+      ]);
+      firestore.createItemsLeft = 2;
+      await tap(tester, find.textContaining('Importar 4'));
+      expect(find.textContaining('2 de 4'), findsOneWidget);
+      expect(find.textContaining('sin conexión'), findsOneWidget);
+      expect(find.text('Ya está'), findsNWidgets(2));
+      expect(tester.widget<TextField>(csv).controller?.text, isNotEmpty);
+
+      firestore.createItemsLeft = null;
+      await tap(tester, find.textContaining('Importar 2'));
+      expect(
+        [
+          for (final name in const ['Arroz', 'Vino', 'Sal']) stored(name).length
+        ],
+        [1, 2, 1],
+      );
+      // Tampoco se repiten fichas, ubicaciones ni categorías.
+      expect(firestore.products['r1'], hasLength(4));
+      expect(firestore.locations['r1'], hasLength(3));
+      expect(firestore.categories['r1'], hasLength(3));
+    });
+
+    testWidgets('sin conexión no carga nada', (tester) async {
+      await pumpSettings(tester, tab: 'Importar');
+      await paste(tester, ['Arroz,1,kg,1']);
+      firestore.offline = true;
+      await tap(tester, find.textContaining('Importar 1'));
+      expect(stored('Arroz'), isEmpty);
+      expect(
+          find.textContaining('Error durante la importación'), findsOneWidget);
+      expect(tester.widget<TextField>(csv).controller?.text, isNotEmpty);
+    });
+
+    testWidgets('dos a la vez no duplican', (tester) async {
+      await pumpSettings(tester, tab: 'Importar');
+      final rows = CsvInventoryParser.parse('Arroz,1,kg,1\nSal,1,kg,1');
+      Future<CsvImportResult> run() => importCsvItems(
+            rows,
+            restaurantId: 'r1',
+            inventory: inventory,
+            catalog: ProductCatalogProvider(firestore),
+            firestore: firestore,
+          );
+      final results = await Future.wait([run(), run()]);
+      expect([for (final r in results) r.created], [2, 0]);
+      expect(results.last.error, isA<CsvImportBusy>());
+      // Al terminar se puede volver a importar.
+      expect((await run()).existing, 2);
+      expect(firestore.inventory['r1'], hasLength(4));
+    });
+
+    testWidgets('en Android también saltea lo que ya está', (tester) async {
+      await pumpHome(tester, const CsvImportScreen());
+      // En la app ya las cargó la pantalla de Inventario.
+      await inventory.loadLocationsForRestaurant('r1');
+      await tester.enterText(
+        find.byType(TextField),
+        'Lomo,99,kg,1,5,Heladera,,,,Estante 2\nArroz,1,kg,1',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Ya está'), findsOneWidget);
+      firestore.createItemsLeft = 0;
+      await tap(tester, find.textContaining('Importar 1'));
+      expect(find.textContaining('1 de 2'), findsOneWidget);
+      expect(firestore.inventory['r1'], hasLength(2));
+    });
   });
 
   group('preferencias', () {

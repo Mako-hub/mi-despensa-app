@@ -524,6 +524,11 @@ const Map<String, String> stringsEn = {
   'csv_import_btn': 'Import {count} items',
   'csv_import_success': 'Successfully imported {count} items!',
   'csv_import_error': 'Error during import: {error}',
+  'csv_import_busy': 'An import is already running. Wait for it to finish.',
+  'csv_import_partial':
+      'The import was interrupted: {done} of {total} are already in the inventory. Import again to load the rest. Reason: {error}',
+  'csv_import_existing': 'Already in the inventory, unchanged: {count}.',
+  'csv_row_existing': 'Already there',
 
   // Scanner
   'scanner_title': 'Scan code',

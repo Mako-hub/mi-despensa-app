@@ -246,7 +246,12 @@ class FakeFirestoreService implements FirestoreService {
 
   @override
   Future<void> createInventoryItem(InventoryItem item, String restaurantId,
-      {ActivityLogEntry? log}) async {
+      {ActivityLogEntry? log, Product? product}) async {
+    if (createItemsLeft case final left?) {
+      if (left == 0) throw Exception('sin conexión');
+      createItemsLeft = left - 1;
+    }
+    if (product != null) await createProduct(product, restaurantId);
     inventory.putIfAbsent(restaurantId, () => {})[item.id] = item;
     if (log != null) logs.add(log);
   }
@@ -257,9 +262,20 @@ class FakeFirestoreService implements FirestoreService {
     return inventory[restaurantId]![itemId]!;
   }
 
+  /// Cuántos artículos se pueden crear antes de que falle; null: sin límite.
+  int? createItemsLeft;
+
+  /// Sin conexión, lo que se pide al servidor falla.
+  bool offline = false;
+
+  void _checkServer(bool fromServer) {
+    if (offline && fromServer) throw Exception('sin conexión');
+  }
+
   @override
-  Future<List<InventoryItem>> getInventoryItemsByRestaurant(
-      String restaurantId) async {
+  Future<List<InventoryItem>> getInventoryItemsByRestaurant(String restaurantId,
+      {bool fromServer = false}) async {
+    _checkServer(fromServer);
     return (inventory[restaurantId] ?? {}).values.toList();
   }
 
@@ -332,7 +348,9 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<InventoryLocation>> getLocations(String restaurantId) async {
+  Future<List<InventoryLocation>> getLocations(String restaurantId,
+      {bool fromServer = false}) async {
+    _checkServer(fromServer);
     return (locations[restaurantId] ?? {}).values.toList();
   }
 
@@ -358,7 +376,9 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<ProductCategory>> getAllCategories(String restaurantId) async {
+  Future<List<ProductCategory>> getAllCategories(String restaurantId,
+      {bool fromServer = false}) async {
+    _checkServer(fromServer);
     return (categories[restaurantId] ?? {}).values.toList();
   }
 

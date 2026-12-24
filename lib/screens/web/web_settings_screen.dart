@@ -31,14 +31,16 @@ enum _Tab {
 
 /// Ajustes de la consola web, en pestañas según lo que el usuario administra.
 class WebSettingsScreen extends StatefulWidget {
-  const WebSettingsScreen({super.key});
+  /// Quien muestra la pantalla lo consulta antes de dejarla.
+  final WebFormController form;
+
+  const WebSettingsScreen({super.key, required this.form});
 
   @override
   State<WebSettingsScreen> createState() => _WebSettingsScreenState();
 }
 
 class _WebSettingsScreenState extends State<WebSettingsScreen> {
-  final _form = WebFormController();
   _Tab? _tab;
   bool _loading = true;
 
@@ -64,7 +66,8 @@ class _WebSettingsScreenState extends State<WebSettingsScreen> {
   }
 
   Future<void> _select(_Tab tab) async {
-    if (await _form.canLeave(context) && mounted) setState(() => _tab = tab);
+    if (!await widget.form.canLeave(context) || !mounted) return;
+    setState(() => _tab = tab);
   }
 
   @override
@@ -104,21 +107,21 @@ class _WebSettingsScreenState extends State<WebSettingsScreen> {
             child: switch (tab) {
               _Tab.locations when id != null => WebSettingsLocations(
                   restaurantId: id,
-                  form: _form,
+                  form: widget.form,
                   loading: _loading,
                 ),
               _Tab.categories when id != null => WebSettingsCategories(
                   restaurantId: id,
-                  form: _form,
+                  form: widget.form,
                   loading: _loading,
                 ),
               _Tab.suppliers when id != null => WebSettingsSuppliers(
                   restaurantId: id,
-                  form: _form,
+                  form: widget.form,
                   loading: _loading,
                 ),
               _Tab.staff => const WebSettingsStaff(),
-              _Tab.venue => WebSettingsVenue(form: _form),
+              _Tab.venue => WebSettingsVenue(form: widget.form),
               _Tab.import when id != null =>
                 WebSettingsImport(restaurantId: id),
               _ => const WebSettingsPreferences(),

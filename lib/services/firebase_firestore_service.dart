@@ -35,6 +35,9 @@ class FirebaseFirestoreService implements FirestoreService {
     return batch.commit();
   }
 
+  GetOptions _source(bool fromServer) => GetOptions(
+      source: fromServer ? Source.server : Source.serverAndCache);
+
   Map<String, dynamic> _memberCard(AppUser user) =>
       {'uid': user.uid, 'name': user.name, 'email': user.email};
 
@@ -309,9 +312,12 @@ class FirebaseFirestoreService implements FirestoreService {
 
   @override
   Future<void> createInventoryItem(InventoryItem item, String restaurantId,
-      {ActivityLogEntry? log}) {
+      {ActivityLogEntry? log, Product? product}) {
     final batch = _firestore.batch()
       ..set(_itemRef(restaurantId, item.id), item.toMap());
+    if (product != null) {
+      batch.set(_productsRef(restaurantId).doc(product.id), product.toMap());
+    }
     return _commitWithLog(batch, log);
   }
 
@@ -332,13 +338,13 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<InventoryItem>> getInventoryItemsByRestaurant(
-      String restaurantId) async {
+  Future<List<InventoryItem>> getInventoryItemsByRestaurant(String restaurantId,
+      {bool fromServer = false}) async {
     final QuerySnapshot query = await _firestore
         .collection('restaurants')
         .doc(restaurantId)
         .collection('inventoryItems')
-        .get();
+        .get(_source(fromServer));
 
     return query.docs
         .map((doc) =>
@@ -431,12 +437,13 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<InventoryLocation>> getLocations(String restaurantId) async {
+  Future<List<InventoryLocation>> getLocations(String restaurantId,
+      {bool fromServer = false}) async {
     final QuerySnapshot query = await _firestore
         .collection('restaurants')
         .doc(restaurantId)
         .collection('locations')
-        .get();
+        .get(_source(fromServer));
 
     return query.docs
         .map((doc) => InventoryLocation.fromMap(
@@ -480,13 +487,14 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<ProductCategory>> getAllCategories(String restaurantId) async {
+  Future<List<ProductCategory>> getAllCategories(String restaurantId,
+      {bool fromServer = false}) async {
     final QuerySnapshot query = await _firestore
         .collection('restaurants')
         .doc(restaurantId)
         .collection('categories')
         .orderBy('name')
-        .get();
+        .get(_source(fromServer));
 
     return query.docs
         .map((doc) =>

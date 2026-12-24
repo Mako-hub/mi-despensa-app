@@ -536,6 +536,11 @@ const Map<String, String> stringsFr = {
   'csv_import_btn': 'Importer {count} articles',
   'csv_import_success': '{count} articles importés avec succès !',
   'csv_import_error': 'Erreur pendant l’importation : {error}',
+  'csv_import_busy': 'Un import est déjà en cours. Attendez qu’il se termine.',
+  'csv_import_partial':
+      'L’import a été interrompu : {done} sur {total} sont déjà dans l’inventaire. Relancez l’import pour charger le reste. Raison : {error}',
+  'csv_import_existing': 'Déjà dans l’inventaire, inchangés : {count}.',
+  'csv_row_existing': 'Déjà présent',
 
   // Scanner
   'scanner_title': 'Scanner un code',

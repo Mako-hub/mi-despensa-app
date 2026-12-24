@@ -483,9 +483,11 @@ class InventoryManagementProvider with ChangeNotifier {
     notifyListeners();
   }
 
+  /// [product] es su ficha de catálogo, si hay que crearla con el artículo.
   Future<void> addInventoryItem(
     InventoryItem item,
     String restaurantId, {
+    Product? product,
     String? userEmail,
     String? userId,
   }) async {
@@ -493,6 +495,7 @@ class InventoryManagementProvider with ChangeNotifier {
       await _firestoreService.createInventoryItem(
         item,
         restaurantId,
+        product: product,
         log: _logEntry(
           'ITEM_CREATED',
           restaurantId,
