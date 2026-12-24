@@ -698,8 +698,12 @@ class WebSegment<T> {
   const WebSegment({required this.value, required this.label, this.tooltip});
 }
 
-/// Control segmentado unificado (32px).
+/// Control segmentado unificado (32px). El globo se desliza hasta el elegido.
 class WebSegmentedControl<T> extends StatelessWidget {
+  static const slideDuration = Duration(milliseconds: 350);
+  static const _slideCurve = Curves.easeOutCubic;
+  static const double _labelPadding = 11;
+
   final List<WebSegment<T>> segments;
   final T selected;
   final ValueChanged<T> onChanged;
@@ -715,8 +719,49 @@ class WebSegmentedControl<T> extends StatelessWidget {
     this.dense = false,
   });
 
+  static TextStyle _style(BuildContext context, {required bool active}) =>
+      webTabular(
+        webSans(
+          context,
+          fontSize: 11.5,
+          fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+          color:
+              active ? WebPalette.onPrimary(context) : WebPalette.ink2(context),
+        ),
+      );
+
+  /// Ancho con la letra del elegido, para que nada se corra al cambiar.
+  static double _widthOf(BuildContext context, String label) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: DefaultTextStyle.of(context)
+            .style
+            .merge(_style(context, active: true)),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final width = painter.width.ceilToDouble() + _labelPadding * 2;
+    painter.dispose();
+    return width;
+  }
+
+  // La letra se descarga al abrir: cuando llega hay que volver a medir.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: PaintingBinding.instance.systemFonts,
+        builder: (context, _) => _buildControl(context),
+      );
+
+  Widget _buildControl(BuildContext context) {
+    final widths = [
+      for (final segment in segments) _widthOf(context, segment.label),
+    ];
+    final index = segments.indexWhere((segment) => segment.value == selected);
+    final duration =
+        MediaQuery.disableAnimationsOf(context) ? Duration.zero : slideDuration;
     return Container(
       height: dense ? 26 : WebColors.controlHeight,
       padding: const EdgeInsets.all(2),
@@ -725,17 +770,44 @@ class WebSegmentedControl<T> extends StatelessWidget {
         borderRadius: BorderRadius.circular(WebColors.radiusSm),
         border: Border.all(color: WebPalette.border(context)),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Stack(
         children: [
-          for (final segment in segments)
-            _SegmentButton<T>(
-              segment: segment,
-              active: segment.value == selected,
-              onTap: () {
-                if (segment.value != selected) onChanged(segment.value);
-              },
+          if (index >= 0)
+            AnimatedPositioned(
+              key: const ValueKey('segment_thumb'),
+              duration: duration,
+              curve: _slideCurve,
+              left: widths.take(index).fold<double>(0, (sum, w) => sum + w),
+              width: widths[index],
+              top: 0,
+              bottom: 0,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: WebPalette.primary(context),
+                  borderRadius: BorderRadius.circular(WebColors.radiusXs),
+                ),
+              ),
             ),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, segment) in segments.indexed)
+                SizedBox(
+                  width: widths[i],
+                  child: _SegmentButton<T>(
+                    segment: segment,
+                    active: i == index,
+                    style: _style(context, active: i == index),
+                    duration: duration,
+                    curve: _slideCurve,
+                    onTap: () {
+                      if (i != index) onChanged(segment.value);
+                    },
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
@@ -745,11 +817,17 @@ class WebSegmentedControl<T> extends StatelessWidget {
 class _SegmentButton<T> extends StatefulWidget {
   final WebSegment<T> segment;
   final bool active;
+  final TextStyle style;
+  final Duration duration;
+  final Curve curve;
   final VoidCallback onTap;
 
   const _SegmentButton({
     required this.segment,
     required this.active,
+    required this.style,
+    required this.duration,
+    required this.curve,
     required this.onTap,
   });
 
@@ -762,8 +840,7 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final active = widget.active;
-    final hover = _hover && !active;
+    final tooltip = widget.segment.tooltip;
     final child = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hover = true),
@@ -771,37 +848,26 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
+        child: Container(
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
           decoration: BoxDecoration(
-            color: active
-                ? WebPalette.primary(context)
-                : hover
-                    ? WebPalette.surface2(context)
-                    : Colors.transparent,
+            color: _hover && !widget.active
+                ? WebPalette.surface2(context)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(WebColors.radiusXs),
           ),
-          child: Text(
-            widget.segment.label,
-            style: webTabular(
-              webSans(
-                context,
-                fontSize: 11.5,
-                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                color: active
-                    ? WebPalette.onPrimary(context)
-                    : WebPalette.ink2(context),
-              ),
-            ),
+          child: AnimatedDefaultTextStyle(
+            duration: widget.duration,
+            curve: widget.curve,
+            style: DefaultTextStyle.of(context).style.merge(widget.style),
+            maxLines: 1,
+            softWrap: false,
+            child: Text(widget.segment.label),
           ),
         ),
       ),
     );
-    return widget.segment.tooltip == null
-        ? child
-        : Tooltip(message: widget.segment.tooltip!, child: child);
+    return tooltip == null ? child : Tooltip(message: tooltip, child: child);
   }
 }
 
