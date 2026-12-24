@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/menu_calculator.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
@@ -40,6 +41,7 @@ class InventoryManagementProvider with ChangeNotifier {
 
   bool _isLoading = false;
   String? _error;
+  String? _suppliersError;
 
   List<InventoryItem> get inventoryItems => _inventoryItems;
   List<InventoryLocation> get locations => _locations;
@@ -48,6 +50,7 @@ class InventoryManagementProvider with ChangeNotifier {
   List<CleaningTask> get cleaningTasks => _cleaningTasks;
   bool get isLoading => _isLoading;
   String? get error => _error;
+  String? get suppliersError => _suppliersError;
 
   InventoryManagementProvider(this._firestoreService);
 
@@ -117,6 +120,7 @@ class InventoryManagementProvider with ChangeNotifier {
     _cleaningTasks = [];
     stockCountDraft.clear();
     _error = null;
+    _suppliersError = null;
     _isLoading = false;
     notifyListeners();
   }
@@ -153,9 +157,12 @@ class InventoryManagementProvider with ChangeNotifier {
       final suppliers = await _firestoreService.getSuppliers(restaurantId);
       if (!_isCurrent(restaurantId)) return;
       _suppliers = suppliers;
+      _suppliersError = null;
       notifyListeners();
     } catch (e) {
-      debugPrint('Failed to load suppliers: $e');
+      if (!_isCurrent(restaurantId)) return;
+      _suppliersError = 'Failed to load suppliers: $e';
+      notifyListeners();
     }
   }
 
@@ -269,6 +276,25 @@ class InventoryManagementProvider with ChangeNotifier {
     } catch (e) {
       throw Exception('Failed to seed default locations: $e');
     }
+  }
+
+  /// Cuántos productos tienen [id], preguntado al servidor: la lista en
+  /// pantalla puede estar vacía por una falla de carga.
+  Future<int> countItems(String restaurantId, ItemGroup group, String id) =>
+      _firestoreService.countInventoryItems(restaurantId, group, id);
+
+  /// Pasa a [to] los productos de [from]. Devuelve cuántos eran.
+  Future<int> moveItems(
+      String restaurantId, ItemGroup group, String from, String to) async {
+    final moved = await _firestoreService.moveInventoryItems(
+        restaurantId, group, from, to);
+    if (!_isCurrent(restaurantId)) return moved;
+    _inventoryItems = [
+      for (final item in _inventoryItems)
+        group.idOf(item) == from ? group.assign(item, to) : item,
+    ];
+    notifyListeners();
+    return moved;
   }
 
   // --- Proveedores ---

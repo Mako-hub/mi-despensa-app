@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
 
 /// Contexto de la consola web cuando una pantalla se muestra embebida en el
 /// shell de escritorio. Las rutas empujadas con Navigator no heredan este
@@ -8,9 +9,13 @@ import 'package:mi_despensa_app/theme/web_theme.dart';
 class WebShellScope extends InheritedWidget {
   final ValueChanged<int>? onNavigate;
 
+  /// Abre Inventario con un filtro puesto.
+  final ValueChanged<InventoryQuery>? onOpenInventory;
+
   const WebShellScope({
     super.key,
     required this.onNavigate,
+    this.onOpenInventory,
     required super.child,
   });
 
@@ -21,7 +26,8 @@ class WebShellScope extends InheritedWidget {
 
   @override
   bool updateShouldNotify(WebShellScope oldWidget) =>
-      oldWidget.onNavigate != onNavigate;
+      oldWidget.onNavigate != onNavigate ||
+      oldWidget.onOpenInventory != onOpenInventory;
 }
 
 /// Acceso rápido a los tokens semánticos según el tema activo (claro/oscuro).

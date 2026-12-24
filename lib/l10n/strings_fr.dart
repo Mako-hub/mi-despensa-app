@@ -1013,4 +1013,39 @@ const Map<String, String> stringsFr = {
   'pdf_alert_total': 'Total en alerte : {count}',
   'pdf_no_date': 'Sans date',
   'pdf_system_user': 'Système',
+
+  // Ajustes (web)
+  'web_set_products': 'Produits',
+  'web_set_field': 'Secteur',
+  'web_set_phone': 'Téléphone',
+  'web_set_role': 'Rôle',
+  'web_set_cold': 'Froid',
+  'web_set_tab_staff': 'Équipe',
+  'web_set_tab_venue': 'Établissement',
+  'web_set_tab_import': 'Importer',
+  'web_set_tab_prefs': 'Préférences',
+  'web_set_view_products': "Voir dans l'inventaire",
+  'web_set_unsaved_title': 'Abandonner les modifications ?',
+  'web_set_unsaved_msg': 'Des modifications ne sont pas enregistrées.',
+  'web_set_move_msg':
+      '« {name} » a {count} produit. Choisissez où le déplacer avant de supprimer.|« {name} » a {count} produits. Choisissez où les déplacer avant de supprimer.',
+  'web_set_move_to': 'Déplacer vers',
+  'web_set_move_btn': 'Déplacer et supprimer',
+  'web_set_no_target':
+      "Il n'y a pas d'autre destination pour ses produits. Créez-en une d'abord.",
+  'temp_range_error':
+      'Indiquez les deux limites ; le minimum doit être inférieur',
+  'edit_location_title': "Modifier l'emplacement",
+  'edit_category_title': 'Modifier la catégorie',
+  'location_saved_msg': 'Emplacement « {name} » enregistré.',
+  'category_saved_msg': 'Catégorie « {name} » enregistrée.',
+  'supplier_saved_msg': 'Fournisseur « {name} » enregistré.',
+  'supplier_deleted_msg': 'Fournisseur « {name} » supprimé.',
+  'duplicate_supplier_error': 'Ce fournisseur existe déjà',
+  'delete_supplier_title': 'Supprimer le fournisseur ?',
+  'delete_supplier_msg': "« {name} » sera supprimé de l'établissement.",
+  'supplier_has_products_msg':
+      "Impossible de supprimer « {name} » : {count} produit lui est attribué. Réattribuez-le d'abord.|Impossible de supprimer « {name} » : {count} produits lui sont attribués. Réattribuez-les d'abord.",
+  'reset_email_msg':
+      'Un lien pour réinitialiser votre mot de passe sera envoyé à {email}.',
 };

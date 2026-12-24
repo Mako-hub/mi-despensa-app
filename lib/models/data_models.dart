@@ -140,11 +140,12 @@ class Restaurant {
     return AppUser.parseUserRole(raw);
   }
 
+  /// El teléfono y las notas usan funciones para poder vaciarlos.
   Restaurant copyWith({
     String? name,
     String? address,
-    String? phoneNumber,
-    String? managerNotes,
+    String? Function()? phoneNumber,
+    String? Function()? managerNotes,
     String? ownerId,
     List<String>? assignedUsers,
     Map<String, String>? userRoles,
@@ -155,8 +156,8 @@ class Restaurant {
       id: id,
       name: name ?? this.name,
       address: address ?? this.address,
-      phoneNumber: phoneNumber ?? this.phoneNumber,
-      managerNotes: managerNotes ?? this.managerNotes,
+      phoneNumber: phoneNumber == null ? this.phoneNumber : phoneNumber(),
+      managerNotes: managerNotes == null ? this.managerNotes : managerNotes(),
       ownerId: ownerId ?? this.ownerId,
       assignedUsers: assignedUsers ?? this.assignedUsers,
       userRoles: userRoles ?? this.userRoles,

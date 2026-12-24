@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/utils/item_group.dart';
 
 abstract class FirestoreService {
   // Operaciones CRUD para usuarios
@@ -69,6 +70,15 @@ abstract class FirestoreService {
   /// Pone los ítems en Compras con la cantidad indicada, sin tocar su stock.
   Future<void> setShoppingQuantities(
       String restaurantId, Map<String, double> quantityByItemId);
+
+  /// Cuántos ítems tienen [id] en el dato [group], según el servidor.
+  Future<int> countInventoryItems(
+      String restaurantId, ItemGroup group, String id);
+
+  /// Pasa a [to] los ítems que tienen [from] en el dato [group], sin tocar el
+  /// resto de la ficha. Devuelve cuántos eran.
+  Future<int> moveInventoryItems(
+      String restaurantId, ItemGroup group, String from, String to);
 
   // Operaciones para ubicaciones
   Future<List<InventoryLocation>> getLocations(String restaurantId);

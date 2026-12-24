@@ -92,6 +92,12 @@ class WebDataTable<T> extends StatefulWidget {
   final Set<String> selectedIds;
   final ValueChanged<Set<String>>? onSelectionChanged;
 
+  /// Con esto las filas se pueden tocar enteras.
+  final ValueChanged<T>? onRowTap;
+
+  /// Fila abierta en un panel; queda resaltada.
+  final String? openId;
+
   /// Ocupa solo el alto de sus filas en vez de todo el disponible.
   final bool shrinkWrap;
   final WebTableController<T>? controller;
@@ -105,6 +111,8 @@ class WebDataTable<T> extends StatefulWidget {
     this.initialAscending = true,
     this.selectedIds = const {},
     this.onSelectionChanged,
+    this.onRowTap,
+    this.openId,
     this.shrinkWrap = false,
     this.controller,
   });
@@ -240,29 +248,34 @@ class _WebDataTableState<T> extends State<WebDataTable<T>> {
     final id = widget.idOf(row);
     final selected = widget.selectedIds.contains(id);
     final onSelectionChanged = widget.onSelectionChanged;
-    return Material(
-      key: ValueKey(id),
-      color: WebSheet.rowColor(context, index, highlighted: selected),
-      shape: Border(bottom: BorderSide(color: WebSheet.rowLine(context))),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (onSelectionChanged != null)
-            SizedBox(
-              width: WebSheetCheckbox.width,
-              child: WebSheetCell(
-                child: WebSheetCheckbox(
-                  value: selected,
-                  onChanged: () => onSelectionChanged(selected
-                      ? widget.selectedIds.difference({id})
-                      : widget.selectedIds.union({id})),
-                ),
+    final onRowTap = widget.onRowTap;
+    final content = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (onSelectionChanged != null)
+          SizedBox(
+            width: WebSheetCheckbox.width,
+            child: WebSheetCell(
+              child: WebSheetCheckbox(
+                value: selected,
+                onChanged: () => onSelectionChanged(selected
+                    ? widget.selectedIds.difference({id})
+                    : widget.selectedIds.union({id})),
               ),
             ),
-          for (final (_, column) in columns)
-            column.wrap(column.cell(context, row)),
-        ],
-      ),
+          ),
+        for (final (_, column) in columns)
+          column.wrap(column.cell(context, row)),
+      ],
+    );
+    return Material(
+      key: ValueKey(id),
+      color: WebSheet.rowColor(context, index,
+          highlighted: selected || id == widget.openId),
+      shape: Border(bottom: BorderSide(color: WebSheet.rowLine(context))),
+      child: onRowTap == null
+          ? content
+          : InkWell(onTap: () => onRowTap(row), child: content),
     );
   }
 }

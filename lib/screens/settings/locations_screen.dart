@@ -1,14 +1,14 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
-import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/catalog_rules.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/location_labels.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class LocationsScreen extends StatefulWidget {
@@ -144,34 +144,6 @@ class _LocationsScreenState extends State<LocationsScreen> {
     }
   }
 
-  Future<void> _printLocationQrs(
-      List<InventoryLocation> locations, String restaurantName) async {
-    if (locations.isEmpty) return;
-    final lang = context.langCodeRead;
-    final labels = locations
-        .map((l) => QrLabelSpec(
-              code: 'LOC:${l.id}',
-              title: l.name,
-              subtitle: l.isColdStorage
-                  ? AppStrings.translate(lang, 'qr_cold_subtitle', {
-                      'min': l.minTempCelsius ?? 0,
-                      'max': l.maxTempCelsius ?? 4,
-                    })
-                  : AppStrings.translate(lang, 'qr_loc_subtitle'),
-            ))
-        .toList();
-    final pdfBytes = await PdfService.generateQrLabelsPdf(
-      labels,
-      AppStrings.translate(lang, 'qr_locations_pdf_title'),
-      restaurantName,
-      lang: lang,
-    );
-    await Printing.sharePdf(
-      bytes: pdfBytes,
-      filename: 'qr_ubicaciones.pdf',
-    );
-  }
-
   Future<void> _showAddLocationDialog(String restaurantId) async {
     final inventory =
         Provider.of<InventoryManagementProvider>(context, listen: false);
@@ -180,6 +152,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
     final maxCtrl = TextEditingController(text: '4');
     bool isCold = false;
     String? error;
+    String? rangeError;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -217,7 +190,10 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true, signed: true),
                           decoration: InputDecoration(
-                              labelText: ctx.tr('min_temp_label')),
+                            labelText: ctx.tr('min_temp_label'),
+                            errorText: rangeError,
+                            errorMaxLines: 3,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -242,17 +218,21 @@ class _LocationsScreenState extends State<LocationsScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                final value = controller.text.trim();
-                if (value.isEmpty) {
-                  setLocalState(() => error = ctx.trRead('write_a_name'));
-                  return;
-                }
-                final exists = inventory.locations.any(
-                  (l) => l.name.trim().toLowerCase() == value.toLowerCase(),
+                final lang = ctx.langCodeRead;
+                final nameError = catalogNameError(
+                  controller.text,
+                  [for (final l in inventory.locations) l.name],
+                  duplicateKey: 'duplicate_location_error',
+                  lang: lang,
                 );
-                if (exists) {
-                  setLocalState(
-                      () => error = ctx.trRead('duplicate_location_error'));
+                final tempError = isCold
+                    ? coldRangeError(minCtrl.text, maxCtrl.text, lang: lang)
+                    : null;
+                if (nameError != null || tempError != null) {
+                  setLocalState(() {
+                    error = nameError;
+                    rangeError = tempError;
+                  });
                   return;
                 }
                 Navigator.pop(ctx, true);
@@ -312,12 +292,13 @@ class _LocationsScreenState extends State<LocationsScreen> {
         TextEditingController(text: (existing.maxTempCelsius ?? 4).toString());
     bool isCold = existing.isColdStorage;
     String? error;
+    String? rangeError;
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
-          title: Text(ctx.tr('edit')),
+          title: Text(ctx.tr('edit_location_title')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -349,7 +330,10 @@ class _LocationsScreenState extends State<LocationsScreen> {
                           keyboardType: const TextInputType.numberWithOptions(
                               decimal: true, signed: true),
                           decoration: InputDecoration(
-                              labelText: ctx.tr('min_temp_label')),
+                            labelText: ctx.tr('min_temp_label'),
+                            errorText: rangeError,
+                            errorMaxLines: 3,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -374,9 +358,24 @@ class _LocationsScreenState extends State<LocationsScreen> {
             ),
             ElevatedButton(
               onPressed: () {
-                final value = controller.text.trim();
-                if (value.isEmpty) {
-                  setLocalState(() => error = ctx.trRead('write_a_name'));
+                final lang = ctx.langCodeRead;
+                final nameError = catalogNameError(
+                  controller.text,
+                  [
+                    for (final l in inventory.locations)
+                      if (l.id != existing.id) l.name,
+                  ],
+                  duplicateKey: 'duplicate_location_error',
+                  lang: lang,
+                );
+                final tempError = isCold
+                    ? coldRangeError(minCtrl.text, maxCtrl.text, lang: lang)
+                    : null;
+                if (nameError != null || tempError != null) {
+                  setLocalState(() {
+                    error = nameError;
+                    rangeError = tempError;
+                  });
                   return;
                 }
                 Navigator.pop(ctx, true);
@@ -402,6 +401,7 @@ class _LocationsScreenState extends State<LocationsScreen> {
       await inventory.updateLocation(InventoryLocation(
         id: existing.id,
         name: name,
+        description: existing.description,
         restaurantId: restaurantId,
         isColdStorage: isCold,
         minTempCelsius: minT,
@@ -410,14 +410,13 @@ class _LocationsScreenState extends State<LocationsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.trRead('location_created_msg', {'name': name})),
+          content: Text(context.trRead('location_saved_msg', {'name': name})),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(context.trRead('locations_add_error', {'error': e}))),
+        SnackBar(content: Text(context.trRead('save_error', {'error': e}))),
       );
     }
   }
@@ -512,8 +511,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
                 ? IconButton(
                     icon: const Icon(Icons.qr_code_2_rounded),
                     tooltip: context.tr('print_locations_qr_tooltip'),
-                    onPressed: () =>
-                        _printLocationQrs(inv.locations, restaurant.name),
+                    onPressed: () => shareLocationLabels(
+                        context, inv.locations, restaurant.name),
                   )
                 : const SizedBox.shrink(),
           ),

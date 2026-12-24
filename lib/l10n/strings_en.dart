@@ -989,4 +989,37 @@ const Map<String, String> stringsEn = {
   'pdf_alert_total': 'Total in alert: {count}',
   'pdf_no_date': 'No date',
   'pdf_system_user': 'System',
+
+  // Ajustes (web)
+  'web_set_products': 'Products',
+  'web_set_field': 'Trade',
+  'web_set_phone': 'Phone',
+  'web_set_role': 'Role',
+  'web_set_cold': 'Cold',
+  'web_set_tab_staff': 'Staff',
+  'web_set_tab_venue': 'Venue',
+  'web_set_tab_import': 'Import',
+  'web_set_tab_prefs': 'Preferences',
+  'web_set_view_products': 'View in Inventory',
+  'web_set_unsaved_title': 'Discard changes?',
+  'web_set_unsaved_msg': 'There are unsaved changes.',
+  'web_set_move_msg':
+      '"{name}" has {count} product. Choose where to move it before deleting.|"{name}" has {count} products. Choose where to move them before deleting.',
+  'web_set_move_to': 'Move to',
+  'web_set_move_btn': 'Move and delete',
+  'web_set_no_target':
+      'There is no other destination for its products. Create one first.',
+  'temp_range_error': 'Enter both limits; the minimum must be lower',
+  'edit_location_title': 'Edit location',
+  'edit_category_title': 'Edit category',
+  'location_saved_msg': 'Location "{name}" saved.',
+  'category_saved_msg': 'Category "{name}" saved.',
+  'supplier_saved_msg': 'Supplier "{name}" saved.',
+  'supplier_deleted_msg': 'Supplier "{name}" deleted.',
+  'duplicate_supplier_error': 'A supplier with that name already exists',
+  'delete_supplier_title': 'Delete supplier?',
+  'delete_supplier_msg': '"{name}" will be deleted from the venue.',
+  'supplier_has_products_msg':
+      'You cannot delete "{name}": it has {count} assigned product. Reassign it first.|You cannot delete "{name}": it has {count} assigned products. Reassign them first.',
+  'reset_email_msg': 'A link to reset your password will be sent to {email}.',
 };

@@ -10,6 +10,7 @@ import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
@@ -112,6 +113,104 @@ class CsvInventoryParser {
   }
 }
 
+/// Carga [rows] en el inventario, creando las ubicaciones y categorías que
+/// falten. Devuelve cuántos productos creó.
+Future<int> importCsvItems(
+  List<ParsedCsvItem> rows, {
+  required String restaurantId,
+  required InventoryManagementProvider inventory,
+  required ProductCatalogProvider catalog,
+  required FirestoreService firestore,
+  AppUser? user,
+}) async {
+  await Future.wait([
+    inventory.loadLocationsForRestaurant(restaurantId),
+    catalog.loadCategories(restaurantId),
+  ]);
+
+  final locMap = {
+    for (final l in inventory.locations)
+      InventoryQuery.fold(l.name.trim()): l.id
+  };
+  final catMap = {
+    for (final c in catalog.categories) InventoryQuery.fold(c.name.trim()): c.id
+  };
+
+  var created = 0;
+  for (final row in rows) {
+    String? locationId;
+    if (row.locationName != null) {
+      final key = InventoryQuery.fold(row.locationName!);
+      if (locMap.containsKey(key)) {
+        locationId = locMap[key];
+      } else {
+        final newLoc =
+            await inventory.addLocation(row.locationName!, restaurantId, null);
+        locMap[key] = newLoc.id;
+        locationId = newLoc.id;
+      }
+    }
+
+    String? categoryId;
+    if (row.categoryName != null) {
+      final key = InventoryQuery.fold(row.categoryName!);
+      if (catMap.containsKey(key)) {
+        categoryId = catMap[key];
+      } else {
+        final newCat = await catalog.addCategory(
+          row.categoryName!,
+          restaurantId,
+          null,
+          userEmail: user?.email,
+          userId: user?.uid,
+        );
+        catMap[key] = newCat.id;
+        categoryId = newCat.id;
+      }
+    }
+
+    final productId = const Uuid().v4();
+    final product = Product(
+      id: productId,
+      name: row.name,
+      categoryId: categoryId,
+      unit: row.unit,
+      isArchived: false,
+    );
+    await firestore.createProduct(product, restaurantId);
+
+    final item = InventoryItem(
+      id: const Uuid().v4(),
+      productId: productId,
+      productName: row.name,
+      productUnit: row.unit,
+      quantity: row.quantity,
+      inventoryUnit: row.unit,
+      minimumStockLevel: row.minStock,
+      averageCostPrice: row.cost,
+      locationId: locationId,
+      subLocation: row.subLocation,
+      station: row.station,
+      categoryId: categoryId,
+      itemType: row.itemType,
+      equipmentStatus:
+          row.itemType == ItemType.equipment || row.itemType == ItemType.utensil
+              ? EquipmentStatus.available
+              : null,
+      onShoppingList: false,
+      lastUpdated: Timestamp.now(),
+    );
+    await inventory.addInventoryItem(
+      item,
+      restaurantId,
+      userEmail: user?.email,
+      userId: user?.uid,
+    );
+    created++;
+  }
+  return created;
+}
+
 class CsvImportScreen extends StatefulWidget {
   const CsvImportScreen({super.key});
 
@@ -150,90 +249,14 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       final user = appConfig.currentUser;
 
-      await Future.wait([
-        inv.loadLocationsForRestaurant(resId),
-        catalog.loadCategories(resId),
-      ]);
-
-      final locMap = {
-        for (final l in inv.locations) l.name.toLowerCase(): l.id
-      };
-      final catMap = {
-        for (final c in catalog.categories) c.name.toLowerCase(): c.id
-      };
-
-      var created = 0;
-      for (final row in _preview) {
-        String? locationId;
-        if (row.locationName != null) {
-          final key = row.locationName!.toLowerCase();
-          if (locMap.containsKey(key)) {
-            locationId = locMap[key];
-          } else {
-            final newLoc =
-                await inv.addLocation(row.locationName!, resId, null);
-            locMap[key] = newLoc.id;
-            locationId = newLoc.id;
-          }
-        }
-
-        String? categoryId;
-        if (row.categoryName != null) {
-          final key = row.categoryName!.toLowerCase();
-          if (catMap.containsKey(key)) {
-            categoryId = catMap[key];
-          } else {
-            final newCat = await catalog.addCategory(
-              row.categoryName!,
-              resId,
-              null,
-              userEmail: user?.email,
-              userId: user?.uid,
-            );
-            catMap[key] = newCat.id;
-            categoryId = newCat.id;
-          }
-        }
-
-        final productId = const Uuid().v4();
-        final product = Product(
-          id: productId,
-          name: row.name,
-          categoryId: categoryId,
-          unit: row.unit,
-          isArchived: false,
-        );
-        await firestore.createProduct(product, resId);
-
-        final item = InventoryItem(
-          id: const Uuid().v4(),
-          productId: productId,
-          productName: row.name,
-          productUnit: row.unit,
-          quantity: row.quantity,
-          inventoryUnit: row.unit,
-          minimumStockLevel: row.minStock,
-          averageCostPrice: row.cost,
-          locationId: locationId,
-          subLocation: row.subLocation,
-          station: row.station,
-          categoryId: categoryId,
-          itemType: row.itemType,
-          equipmentStatus: row.itemType == ItemType.equipment ||
-                  row.itemType == ItemType.utensil
-              ? EquipmentStatus.available
-              : null,
-          onShoppingList: false,
-          lastUpdated: Timestamp.now(),
-        );
-        await inv.addInventoryItem(
-          item,
-          resId,
-          userEmail: user?.email,
-          userId: user?.uid,
-        );
-        created++;
-      }
+      final created = await importCsvItems(
+        _preview,
+        restaurantId: resId,
+        inventory: inv,
+        catalog: catalog,
+        firestore: firestore,
+        user: user,
+      );
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

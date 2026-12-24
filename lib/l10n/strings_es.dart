@@ -1008,4 +1008,38 @@ const Map<String, String> stringsEs = {
   'pdf_alert_total': 'Total en alerta: {count}',
   'pdf_no_date': 'Sin fecha',
   'pdf_system_user': 'Sistema',
+
+  // Ajustes (web)
+  'web_set_products': 'Productos',
+  'web_set_field': 'Rubro',
+  'web_set_phone': 'Teléfono',
+  'web_set_role': 'Rol',
+  'web_set_cold': 'Frío',
+  'web_set_tab_staff': 'Personal',
+  'web_set_tab_venue': 'Local',
+  'web_set_tab_import': 'Importar',
+  'web_set_tab_prefs': 'Preferencias',
+  'web_set_view_products': 'Ver en Inventario',
+  'web_set_unsaved_title': '¿Descartar los cambios?',
+  'web_set_unsaved_msg': 'Hay cambios sin guardar.',
+  'web_set_move_msg':
+      '"{name}" tiene {count} producto. Elige a dónde pasarlo antes de eliminar.|"{name}" tiene {count} productos. Elige a dónde pasarlos antes de eliminar.',
+  'web_set_move_to': 'Pasar a',
+  'web_set_move_btn': 'Pasar y eliminar',
+  'web_set_no_target':
+      'No hay otro destino para sus productos. Crea uno primero.',
+  'temp_range_error': 'Escribe los dos límites; el mínimo debe ser menor',
+  'edit_location_title': 'Editar ubicación',
+  'edit_category_title': 'Editar categoría',
+  'location_saved_msg': 'Ubicación "{name}" guardada.',
+  'category_saved_msg': 'Categoría "{name}" guardada.',
+  'supplier_saved_msg': 'Proveedor "{name}" guardado.',
+  'supplier_deleted_msg': 'Proveedor "{name}" eliminado.',
+  'duplicate_supplier_error': 'Ya existe un proveedor así',
+  'delete_supplier_title': '¿Eliminar proveedor?',
+  'delete_supplier_msg': 'Se eliminará "{name}" del establecimiento.',
+  'supplier_has_products_msg':
+      'No puedes eliminar "{name}": tiene {count} producto asignado. Reasígnalos primero.|No puedes eliminar "{name}": tiene {count} productos asignados. Reasígnalos primero.',
+  'reset_email_msg':
+      'Se enviará un enlace para restablecer tu contraseña a {email}.',
 };

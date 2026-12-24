@@ -19,6 +19,7 @@ import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/services/product_lookup_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 
 class FakeAuthService implements AuthService {
@@ -173,8 +174,8 @@ class FakeFirestoreService implements FirestoreService {
     restaurants[restaurant.id] = restaurants[restaurant.id]!.copyWith(
       name: restaurant.name,
       address: restaurant.address,
-      phoneNumber: restaurant.phoneNumber,
-      managerNotes: restaurant.managerNotes,
+      phoneNumber: () => restaurant.phoneNumber,
+      managerNotes: () => restaurant.managerNotes,
     );
   }
 
@@ -289,6 +290,35 @@ class FakeFirestoreService implements FirestoreService {
       {ActivityLogEntry? log}) async {
     inventory[restaurantId]?.remove(itemId);
     if (log != null) logs.add(log);
+  }
+
+  Object? countError;
+
+  @override
+  Future<int> countInventoryItems(
+      String restaurantId, ItemGroup group, String id) async {
+    if (countError case final error?) throw error;
+    return (inventory[restaurantId] ?? {})
+        .values
+        .where((item) => group.idOf(item) == id)
+        .length;
+  }
+
+  Object? moveError;
+
+  @override
+  Future<int> moveInventoryItems(
+      String restaurantId, ItemGroup group, String from, String to) async {
+    if (moveError case final error?) throw error;
+    final items = inventory[restaurantId] ?? {};
+    final moved = [
+      for (final item in items.values)
+        if (group.idOf(item) == from) group.assign(item, to),
+    ];
+    for (final item in moved) {
+      items[item.id] = item;
+    }
+    return moved.length;
   }
 
   @override

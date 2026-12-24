@@ -11,6 +11,7 @@ import 'package:mi_despensa_app/screens/web/web_inventory_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
+import 'package:mi_despensa_app/screens/web/web_side_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
@@ -24,10 +25,14 @@ class WebInventoryScreen extends StatefulWidget {
   final String restaurantId;
   final DateTime Function() now;
 
+  /// Filtro con el que se abre.
+  final InventoryQuery initialQuery;
+
   const WebInventoryScreen({
     super.key,
     required this.restaurantId,
     this.now = DateTime.now,
+    this.initialQuery = const InventoryQuery(),
   });
 
   @override
@@ -37,13 +42,12 @@ class WebInventoryScreen extends StatefulWidget {
 class _WebInventoryScreenState extends State<WebInventoryScreen> {
   /// Desde este ancho el panel convive con la tabla; si no, la tapa.
   static const double _sidePanelMinWidth = 1240;
-  static const double _panelGap = 8;
 
   /// Por debajo, las etiquetas QR muestran solo el ícono.
   static const double _labelsMinWidth = 960;
 
   final _searchController = TextEditingController();
-  InventoryQuery _query = const InventoryQuery();
+  late InventoryQuery _query = widget.initialQuery;
   Set<String> _selected = const {};
   String? _openItemId;
   bool _busy = false;
@@ -222,9 +226,9 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
               onClear: _clearFilters,
             ),
             Expanded(
-              child: _buildContent(
-                visible.isEmpty ? _buildNoResults() : table,
-                open == null
+              child: WebSidePanelLayout(
+                sideBySideMinWidth: _sidePanelMinWidth,
+                panel: open == null
                     ? null
                     : WebInventoryPanel(
                         key: ValueKey('panel_${open.id}'),
@@ -236,6 +240,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                         actions: actionsFor(open),
                         onClose: () => setState(() => _openItemId = null),
                       ),
+                child: visible.isEmpty ? _buildNoResults() : table,
               ),
             ),
           ],
@@ -243,31 +248,6 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       ),
     );
   }
-
-  Widget _buildContent(Widget table, Widget? panel) => LayoutBuilder(
-        builder: (context, constraints) {
-          final beside = constraints.maxWidth >= _sidePanelMinWidth;
-          // Siempre un Stack: abrir el panel no reinicia el scroll.
-          return Stack(
-            children: [
-              Positioned.fill(
-                right: panel != null && beside
-                    ? WebInventoryPanel.width + _panelGap * 2
-                    : 0,
-                child: table,
-              ),
-              if (panel != null)
-                Positioned(
-                  top: _panelGap,
-                  right: _panelGap,
-                  bottom: _panelGap,
-                  width: WebInventoryPanel.width,
-                  child: panel,
-                ),
-            ],
-          );
-        },
-      );
 
   /// Cada número es lo que se ve al tocarlo, con los demás filtros puestos.
   Widget _buildTiles(List<InventoryItem> all, DateTime now) => WebSheetTiles(
