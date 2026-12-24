@@ -492,11 +492,11 @@ class FirebaseFirestoreService implements FirestoreService {
   static const Duration _companyRetryAfter = Duration(seconds: 3);
 
   /// Escucha [open], datos de la empresa del local. Vacío ([empty]) si no tiene
-  /// empresa o mientras no se puedan leer.
+  /// empresa.
   ///
   /// Reintenta porque, al entrar por primera vez, el permiso puede llegar un
-  /// momento después (ver [syncCompanyAccess]). Si no hay caso, termina ahí o,
-  /// con [failAtEnd], con el error.
+  /// momento después (ver [syncCompanyAccess]). Mientras tanto da [empty] o,
+  /// con [failAtEnd], nada, y si no hay caso termina con el error.
   Stream<T> _watchCompany<T>(
     String restaurantId,
     Stream<T> Function(DocumentReference<Map<String, dynamic>> company) open, {
@@ -517,8 +517,11 @@ class FirebaseFirestoreService implements FirestoreService {
         return;
       } on FirebaseException catch (e) {
         debugPrint('Non-critical: company data failed: ${e.code}');
-        if (failAtEnd && attempt == _companyRetries) rethrow;
-        yield empty;
+        if (!failAtEnd) {
+          yield empty;
+        } else if (attempt == _companyRetries) {
+          rethrow;
+        }
       }
     }
   }

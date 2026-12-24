@@ -1142,4 +1142,15 @@ const Map<String, String> stringsFr = {
   'event_received_short':
       'Reçu de {venue} : {sent} envoyés, {missing} manquants',
   'event_send_cancelled': 'Envoi à {venue} annulé : remis en stock',
+
+  // Resumen de la empresa
+  'company_tab_venues': 'Établissements',
+  'company_tab_products': 'Produits',
+  'company_col_venue': 'Établissement',
+  'company_items': 'Articles',
+  'company_waste_30': 'Pertes 30 jours',
+  'company_from': 'De',
+  'company_to': 'Vers',
+  'company_no_transfers': 'Aucun envoi en route ni manquant',
+  'company_load_error': 'Impossible de charger le résumé de l’entreprise',
 };

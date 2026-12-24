@@ -11,6 +11,7 @@ import 'package:mi_despensa_app/providers/theme_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/inventory_list_screen.dart';
 import 'package:mi_despensa_app/screens/menus/weekly_menus_screen.dart';
 import 'package:mi_despensa_app/screens/reports/executive_dashboard_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_company_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_purchases_screen.dart';
@@ -83,6 +84,16 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
             .isNotEmpty,
       );
 
+  /// Desde el resumen de la empresa: entra a [venue] por su propio resumen.
+  Future<void> _openVenue(Restaurant venue) async {
+    final config = context.read<AppConfigProvider>();
+    if (venue.id != config.selectedRestaurant?.id) {
+      if (!await _canLeaveVenue() || !mounted) return;
+      await config.setSelectedRestaurant(venue);
+    }
+    if (mounted) await _go(0);
+  }
+
   void _openQuickSearch(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -96,6 +107,8 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
       builder: (context, appConfig, _) {
         final restaurantId = appConfig.selectedRestaurant?.id ?? '';
         final hasRestaurant = restaurantId.isNotEmpty;
+        final companyId = appConfig.selectedRestaurant?.companyId;
+        final adminOf = appConfig.isCompanyAdmin(companyId) ? companyId : null;
         if (hasRestaurant) {
           _ensureLiveSync(restaurantId);
         }
@@ -157,6 +170,13 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                   icon: Icons.tune_outlined,
                   selectedIcon: Icons.tune_rounded,
                 ),
+                // Al final: las demás se abren por su posición.
+                if (adminOf != null)
+                  const _WebDestination(
+                    label: 'company_label',
+                    icon: Icons.apartment_outlined,
+                    selectedIcon: Icons.apartment_rounded,
+                  ),
               ]
             : const <_WebDestination>[
                 _WebDestination(
@@ -202,6 +222,12 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                   key: ValueKey('settings_$restaurantId'),
                   form: _settingsForm,
                 ),
+                if (adminOf != null)
+                  WebCompanyScreen(
+                    key: ValueKey('company_$adminOf'),
+                    companyId: adminOf,
+                    onOpenVenue: _openVenue,
+                  ),
               ]
             : <Widget>[
                 const InventoryListScreen(),

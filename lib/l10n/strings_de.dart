@@ -1133,4 +1133,15 @@ const Map<String, String> stringsDe = {
   'event_received_short':
       'Erhalten von {venue}: {sent} gesendet, {missing} fehlen',
   'event_send_cancelled': 'Sendung an {venue} storniert: wieder im Bestand',
+
+  // Resumen de la empresa
+  'company_tab_venues': 'Betriebe',
+  'company_tab_products': 'Produkte',
+  'company_col_venue': 'Betrieb',
+  'company_items': 'Artikel',
+  'company_waste_30': 'Schwund 30 Tage',
+  'company_from': 'Von',
+  'company_to': 'An',
+  'company_no_transfers': 'Keine offenen Sendungen oder Fehlmengen',
+  'company_load_error': 'Firmenübersicht konnte nicht geladen werden',
 };

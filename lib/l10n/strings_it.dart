@@ -1131,4 +1131,15 @@ const Map<String, String> stringsIt = {
   'event_received_short':
       'Ricevuto da {venue}: inviati {sent}, mancanti {missing}',
   'event_send_cancelled': 'Invio a {venue} annullato: tornato in magazzino',
+
+  // Resumen de la empresa
+  'company_tab_venues': 'Locali',
+  'company_tab_products': 'Prodotti',
+  'company_col_venue': 'Locale',
+  'company_items': 'Articoli',
+  'company_waste_30': 'Scarti 30 giorni',
+  'company_from': 'Da',
+  'company_to': 'A',
+  'company_no_transfers': 'Nessun invio in viaggio o con mancanze',
+  'company_load_error': 'Impossibile caricare il riepilogo dell’azienda',
 };
