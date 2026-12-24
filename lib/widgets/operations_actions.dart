@@ -257,7 +257,7 @@ Widget operationDialog(
   required String title,
   required List<Widget> fields,
   required String confirmLabel,
-  required VoidCallback onConfirm,
+  required VoidCallback? onConfirm,
 }) =>
     AlertDialog(
       title: Text(title),

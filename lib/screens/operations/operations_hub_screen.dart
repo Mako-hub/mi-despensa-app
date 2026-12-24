@@ -213,18 +213,19 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                     ].join(' · '),
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
-                  trailing: canAdjust &&
-                          item.isOutOfService86 &&
-                          item.quantity > 0
-                      ? TextButton(
-                          onPressed: () => inv.toggleOutOfService86(
-                            item: item,
-                            restaurantId: restaurant.id,
-                            is86: false,
-                          ),
-                          child: Text(context.tr('remove_86_btn')),
-                        )
-                      : const StatusPill(label: '86', color: AppColors.danger),
+                  trailing:
+                      canAdjust && item.isOutOfService86 && item.quantity > 0
+                          ? TextButton(
+                              onPressed: () => inv.toggleOutOfService86(
+                                item: item,
+                                restaurantId: restaurant.id,
+                                is86: false,
+                              ),
+                              child: Text(context.tr('remove_86_btn')),
+                            )
+                          : StatusPill(
+                              label: context.tr('status_out_of_stock'),
+                              color: AppColors.danger),
                 ),
               ),
           ]),

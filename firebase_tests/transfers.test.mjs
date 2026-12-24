@@ -210,6 +210,11 @@ test('la lista de locales la escribe un ADMIN y la lee el personal', async () =>
   const names = 'companies/c1/venues';
   await assertSucceeds(setDoc(doc(as('boss'), `${names}/v1`), { name: 'V1', currency: null }));
   await assertFails(setDoc(doc(as('manager'), `${names}/v1`), { name: 'X', currency: null }));
+  // El nombre de la empresa va ahí; los correos de los ADMIN, no.
+  await assertSucceeds(setDoc(doc(as('boss'), `${names}/v1`),
+    { name: 'V1', currency: null, companyName: 'Grupo' }));
+  await assertFails(setDoc(doc(as('boss'), `${names}/v1`),
+    { name: 'V1', currency: null, admins: ['boss'] }));
   for (const uid of ['boss', 'manager', 'employee']) {
     await assertSucceeds(getDocs(collection(as(uid), names)));
   }

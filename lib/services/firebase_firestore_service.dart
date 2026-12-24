@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
@@ -335,6 +336,7 @@ class FirebaseFirestoreService implements FirestoreService {
       'locations',
       'categories',
       'suppliers',
+      'areas',
       'temperatureLogs',
       'cleaningTasks',
       'products',
@@ -959,6 +961,28 @@ class FirebaseFirestoreService implements FirestoreService {
         .doc(supplierId)
         .delete();
   }
+
+  CollectionReference<Map<String, dynamic>> _areasRef(String restaurantId) =>
+      _restaurantRef(restaurantId).collection('areas');
+
+  @override
+  Stream<List<Area>> watchAreas(String restaurantId) =>
+      _areasRef(restaurantId).snapshots().map((snapshot) => [
+            for (final doc in snapshot.docs) Area.fromMap(doc.data(), doc.id),
+          ]);
+
+  @override
+  Future<void> saveAreas(String restaurantId, List<Area> areas) {
+    final batch = _firestore.batch();
+    for (final area in areas) {
+      batch.set(_areasRef(restaurantId).doc(area.id), area.toMap());
+    }
+    return batch.commit();
+  }
+
+  @override
+  Future<void> deleteArea(String restaurantId, String areaId) =>
+      _areasRef(restaurantId).doc(areaId).delete();
 
   @override
   Future<List<TemperatureLog>> getTemperatureLogs(String restaurantId,

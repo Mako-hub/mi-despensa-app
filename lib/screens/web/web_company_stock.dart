@@ -208,7 +208,8 @@ class WebCompanyProductsTable extends StatelessWidget {
         if (action case final action?)
           WebColumn(
             label: '',
-            width: 124,
+            // Lo que ocupa el botón en el idioma más largo.
+            width: 250,
             alignEnd: true,
             cell: (_, row) => action(row),
           ),

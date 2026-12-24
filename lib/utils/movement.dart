@@ -61,6 +61,7 @@ class Movement {
   num? get stockChange => switch (type) {
         'STOCK_CHANGE' ||
         'STOCK_TAKE' ||
+        'AREA_WITHDRAWAL' ||
         'TRANSFER_SENT' ||
         'TRANSFER_RECEIVED' ||
         'TRANSFER_CANCELLED' =>
@@ -81,6 +82,7 @@ class Movement {
       'STOCK_CHANGE' => 'movement_stock',
       'STOCK_TAKE' => 'movement_count',
       'WASTE_OR_BREAKAGE' => 'movement_waste',
+      'AREA_WITHDRAWAL' => 'movement_withdrawal',
       'EQUIPMENT_TRANSFER' => 'movement_transfer',
       'MAINTENANCE_REPORTED' => 'movement_maintenance',
       'CLEANING_DONE' => 'tab_cleaning',
@@ -125,6 +127,8 @@ class Movement {
               ? t('no_reason')
               : HospitalityPresets.wasteReasonLabel(reason, lang),
         });
+      case 'AREA_WITHDRAWAL':
+        return t('event_withdrawal', {'area': details['area'] ?? '-'});
       case 'EQUIPMENT_TRANSFER':
         return t('event_transfer', {
           'target': details['toLocation'] ??

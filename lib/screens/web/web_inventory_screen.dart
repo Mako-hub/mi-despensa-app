@@ -18,6 +18,7 @@ import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
@@ -136,6 +137,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
     final canAdjust = config.canAdjustStock(widget.restaurantId);
     final canManage = config.canManageRestaurant(widget.restaurantId);
     final canSend = TransferActions.canSend(context, widget.restaurantId);
+    final canWithdraw = AreaActions.canWithdraw(context, widget.restaurantId);
     // Los otros locales los ve quien puede pedirles o mandarles stock.
     final wholeCompany = canSend && _wholeCompany;
     final now = widget.now();
@@ -217,9 +219,18 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                           onChanged: (value) =>
                               setState(() => _wholeCompany = value),
                         ),
+                      if (all.isNotEmpty && !wholeCompany && canWithdraw)
+                        WebButton(
+                          icon: Icons.move_down_rounded,
+                          label: context.tr('withdraw_btn'),
+                          onPressed: () => AreaActions(widget.restaurantId)
+                              .withdraw(this.context),
+                        ),
                       if (all.isNotEmpty && !wholeCompany)
                         WebPrintButton(
                           dense: false,
+                          iconOnly:
+                              canSend && constraints.maxWidth < _labelsMinWidth,
                           enabled: visible.isNotEmpty,
                           sheet: () => inventoryPrintSheet(
                             items: visible,

@@ -8,6 +8,7 @@ import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
@@ -332,6 +333,21 @@ class InventoryItemCard extends StatelessWidget {
                     value: item.inventoryNotes!,
                   ),
                 const SizedBox(height: 18),
+                if (AreaActions.isWithdrawable(item) &&
+                    AreaActions.canWithdraw(sheetCtx, restaurantId)) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.move_down_rounded, size: 18),
+                      label: Text(sheetCtx.tr('withdraw_btn')),
+                      onPressed: () {
+                        Navigator.pop(sheetCtx);
+                        AreaActions(restaurantId).withdraw(context, item: item);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -470,9 +486,7 @@ class InventoryItemCard extends StatelessWidget {
     } else if (is86) {
       bgColor = isDark ? const Color(0xFF3E1A1B) : const Color(0xFFFEE2E2);
       textColor = isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
-      label = item.isOutOfService86 && item.quantity > 0
-          ? '86'
-          : context.tr('status_out_of_stock');
+      label = context.tr('status_out_of_stock');
     } else if (isLowStock) {
       bgColor = isDark ? const Color(0xFF382C13) : const Color(0xFFFEF3C7);
       textColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);

@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
+import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
@@ -190,6 +191,11 @@ abstract class FirestoreService {
   Future<List<Supplier>> getSuppliers(String restaurantId);
   Future<void> saveSupplier(Supplier supplier);
   Future<void> deleteSupplier(String supplierId, String restaurantId);
+
+  // Operaciones para áreas
+  Stream<List<Area>> watchAreas(String restaurantId);
+  Future<void> saveAreas(String restaurantId, List<Area> areas);
+  Future<void> deleteArea(String restaurantId, String areaId);
 
   // Operaciones HACCP: temperaturas de frío
   Future<List<TemperatureLog>> getTemperatureLogs(String restaurantId,

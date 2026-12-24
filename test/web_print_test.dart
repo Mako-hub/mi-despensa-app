@@ -270,7 +270,7 @@ void main() {
     }
 
     testWidgets('el tablero respeta el casillero y el orden', (tester) async {
-      await open(tester, 'Tablero 86', items: [
+      await open(tester, 'Agotados', items: [
         stockItem('Arroz', qty: 1, min: 5),
         stockItem('Lomo', qty: 0),
         stockItem('Vino', qty: 0),
@@ -279,7 +279,7 @@ void main() {
       await tester.tap(find.text('PRODUCTO'));
       await tester.pumpAndSettle();
       expect(firstColumn(await printFrom(tester)), ['Arroz', 'Lomo', 'Vino']);
-      await tester.tap(find.text('AGOTADOS / 86'));
+      await tester.tap(find.text('AGOTADOS'));
       await tester.pumpAndSettle();
       expect(firstColumn(await printFrom(tester)), ['Lomo', 'Vino']);
     });

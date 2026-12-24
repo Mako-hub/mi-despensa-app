@@ -51,9 +51,10 @@ Stream<List<InventoryItem>> watchWithCosts(
 ) =>
     combineLatest(items, costs, mergeCosts);
 
-/// Costo de una merma: el guardado al registrarla ([recorded], por id de
-/// movimiento) o, si la cargó alguien que no ve precios, al costo actual.
-double wasteLoss(
+/// Costo de una salida (merma o retiro): el guardado al registrarla
+/// ([recorded], por id de movimiento) o, si la cargó alguien que no ve precios,
+/// al costo actual. null si el producto no tiene precio.
+double? outgoingCost(
   ActivityLogEntry log,
   Map<String, double> recorded,
   Map<String, InventoryItem> itemsById,
@@ -61,7 +62,17 @@ double wasteLoss(
   final saved =
       recorded[log.id] ?? (log.details['estimatedLoss'] as num?)?.toDouble();
   if (saved != null) return saved;
-  final item = itemsById[log.details['itemId']];
-  final lost = (log.details['quantity'] as num?)?.toDouble() ?? 0;
-  return item == null ? 0 : (unitCost(item) ?? 0) * lost;
+  final cost = switch (itemsById[log.details['itemId']]) {
+    final item? => unitCost(item),
+    null => null,
+  };
+  final quantity = (log.details['quantity'] as num?)?.toDouble() ?? 0;
+  return cost == null ? null : cost * quantity;
 }
+
+double wasteLoss(
+  ActivityLogEntry log,
+  Map<String, double> recorded,
+  Map<String, InventoryItem> itemsById,
+) =>
+    outgoingCost(log, recorded, itemsById) ?? 0;

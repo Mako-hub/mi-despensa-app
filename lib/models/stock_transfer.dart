@@ -10,15 +10,26 @@ class CompanyVenue {
   final String name;
   final String? currency;
 
-  const CompanyVenue({required this.id, required this.name, this.currency});
+  /// Copia del nombre de la empresa: su ficha, con los correos de los ADMIN,
+  /// el personal no la puede leer.
+  final String? companyName;
 
-  Map<String, dynamic> toMap() => {'name': name, 'currency': currency};
+  const CompanyVenue({
+    required this.id,
+    required this.name,
+    this.currency,
+    this.companyName,
+  });
+
+  Map<String, dynamic> toMap() =>
+      {'name': name, 'currency': currency, 'companyName': companyName};
 
   static CompanyVenue fromMap(Map<String, dynamic> map, String id) =>
       CompanyVenue(
         id: id,
         name: map['name'] ?? '',
         currency: map['currency'] as String?,
+        companyName: map['companyName'] as String?,
       );
 }
 

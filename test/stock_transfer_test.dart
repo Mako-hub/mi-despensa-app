@@ -353,6 +353,7 @@ void main() {
     await config.createVenue(id, name: 'Sur', address: 'A');
     await config.createVenue(id, name: 'Norte', address: 'A');
     expect(firestore.companyVenues[id]!.map((v) => v.name), ['Norte', 'Sur']);
+    expect(firestore.companyVenues[id]!.first.companyName, 'Grupo');
     await config.updateRestaurantDetails(
         config.selectedRestaurant!.copyWith(name: 'Este'));
     expect(firestore.companyVenues[id]!.map((v) => v.name), ['Este', 'Sur']);
@@ -484,12 +485,13 @@ void main() {
         await tap(tester, find.text('Toda la empresa'));
         expect(find.text('40 u'), findsNWidgets(2));
 
-        await tap(tester, find.text('Pedir'));
+        await tap(tester, find.text('Pedir a otro local'));
         expect(find.text('Hotel · Hay 40 u'), findsOneWidget);
         Future<void> submit(String quantity) async {
           await tester.enterText(
               find.widgetWithText(TextField, '¿Cuánto necesitas?'), quantity);
-          await tap(tester, find.widgetWithText(ElevatedButton, 'Pedir'));
+          await tap(tester,
+              find.widgetWithText(ElevatedButton, 'Pedir a otro local'));
         }
 
         await submit('41');
@@ -503,7 +505,7 @@ void main() {
         // No se movió nada y no se puede pedir dos veces.
         expect(stored('hotel', 'p').quantity, 30);
         expect(find.text('YA PEDIDO'), findsOneWidget);
-        expect(find.text('Pedir'), findsNothing);
+        expect(find.text('Pedir a otro local'), findsNothing);
       });
 
       testWidgets('un empleado o un local solo no ven la empresa',
@@ -605,15 +607,16 @@ void main() {
           // Aunque este local todavía no tenga nada.
           await tap(tester, find.text('Toda la empresa'));
           expect(find.text('Hotel: 40 u'), findsOneWidget);
-          await tap(tester, find.text('Pedir'));
+          await tap(tester, find.text('Pedir a otro local'));
           await tester.enterText(
               find.widgetWithText(TextField, '¿Cuánto necesitas?'), '4');
-          await tap(tester, find.widgetWithText(ElevatedButton, 'Pedir'));
+          await tap(tester,
+              find.widgetWithText(ElevatedButton, 'Pedir a otro local'));
           final sent = firestore.requests.values.single;
           expect((sent.fromVenueId, sent.toVenueId, sent.quantity),
               ('hotel', 'bar', 4));
           expect(find.text('Ya pedido'), findsOneWidget);
-          expect(find.text('Pedir'), findsNothing);
+          expect(find.text('Pedir a otro local'), findsNothing);
           await tester.pumpWidget(const SizedBox());
 
           await pump(tester, 'bar', UserRole.restaurantManager,

@@ -124,7 +124,8 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
   });
 
-  testWidgets('entra en la ventana de escritorio más angosta sin desbordes', (tester) async {
+  testWidgets('entra en la ventana de escritorio más angosta sin desbordes',
+      (tester) async {
     menus.recipes['Asado'] = recipe('Asado', {'Lomo': 0.2});
     await pumpScreen(tester, size: const Size(832, 900));
     await tester.tap(find.text('Sugerir semana'));

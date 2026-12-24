@@ -14,6 +14,7 @@ import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_card.dart';
 import 'package:mi_despensa_app/widgets/simple_scanner_screen.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
@@ -411,7 +412,12 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         final allItems = inventoryProvider.inventoryItems;
         final items = _applyFilters(allItems, appConfig.preferredStation);
         final canManage = appConfig.canManageRestaurant(restaurant?.id ?? '');
+        final canWithdraw =
+            AreaActions.canWithdraw(context, restaurant?.id ?? '');
 
+        final companyName =
+            appConfig.companyById(restaurant?.companyId)?.name ??
+                inventoryProvider.companyName;
         final embedded = WebShellScope.isEmbedded(context);
         final bodyContent = restaurant == null
             ? _buildNoRestaurantSelected(appConfig)
@@ -456,6 +462,24 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       onChanged: (value) => setState(() => _filter = value),
                     ),
                   ),
+                  if (canWithdraw && !embedded)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton.icon(
+                          icon: const Icon(Icons.move_down_rounded),
+                          label: Text(
+                            context.tr('withdraw_btn'),
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                          onPressed: () =>
+                              AreaActions(restaurant.id).withdraw(this.context),
+                        ),
+                      ),
+                    ),
                   if (canManage && inventoryProvider.otherVenues.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -689,7 +713,12 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                 ),
                 if (restaurant != null)
                   Text(
-                    restaurant.name,
+                    [
+                      restaurant.name,
+                      if (companyName != null) companyName,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

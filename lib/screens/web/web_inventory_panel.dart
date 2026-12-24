@@ -10,6 +10,7 @@ import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
@@ -252,6 +253,14 @@ class WebInventoryPanel extends StatelessWidget {
                 );
                 actions.onUpdate?.call();
               },
+            ),
+          if (AreaActions.isWithdrawable(item) &&
+              AreaActions.canWithdraw(context, actions.restaurantId))
+            WebButton(
+              icon: Icons.move_down_rounded,
+              label: context.tr('withdraw_btn'),
+              onPressed: () => AreaActions(actions.restaurantId)
+                  .withdraw(context, item: item),
             ),
           if (canAdjust) ...[
             WebButton(

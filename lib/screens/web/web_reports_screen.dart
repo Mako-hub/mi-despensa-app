@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_report_areas.dart';
 import 'package:mi_despensa_app/screens/web/web_report_expiry.dart';
 import 'package:mi_despensa_app/screens/web/web_report_export.dart';
 import 'package:mi_despensa_app/screens/web/web_report_low_stock.dart';
@@ -14,7 +15,7 @@ import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 
-/// Reportes de la consola web: cuatro tablas en una sola pantalla. Pensado
+/// Reportes de la consola web: cinco tablas en una sola pantalla. Pensado
 /// solo para escritorio.
 class WebReportsScreen extends StatefulWidget {
   final String restaurantId;
@@ -34,6 +35,7 @@ enum _Tab {
   valuation('web_rep_valuation'),
   lowStock('low_stock_report'),
   expiry('expiry'),
+  areas('area_report_title'),
   movements('movements');
 
   final String label;
@@ -90,7 +92,7 @@ class _WebReportsScreenState extends State<WebReportsScreen> {
             onChanged: (tab) => setState(() => _selected = tab),
           ),
           Expanded(
-            child: tab != _Tab.movements && items.isEmpty
+            child: tab != _Tab.movements && tab != _Tab.areas && items.isEmpty
                 ? _buildEmpty(inventory)
                 : switch (tab) {
                     _Tab.valuation => WebReportValuation(
@@ -99,6 +101,8 @@ class _WebReportsScreenState extends State<WebReportsScreen> {
                       WebReportLowStock(items: items, names: names),
                     _Tab.expiry => WebReportExpiry(
                         items: items, names: names, now: widget.now),
+                    _Tab.areas => WebReportAreas(
+                        restaurantId: widget.restaurantId, now: widget.now),
                     _Tab.movements => WebReportMovements(
                         restaurantId: widget.restaurantId, now: widget.now),
                   },

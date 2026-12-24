@@ -14,10 +14,10 @@ import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
 String stockStatusLabel(String lang, StockStatus status) => switch (status) {
-      StockStatus.outOfService86 => '86',
       StockStatus.maintenance =>
         AppStrings.translate(lang, 'status_in_maintenance'),
-      StockStatus.outOfStock =>
+      StockStatus.outOfStock ||
+      StockStatus.outOfService86 =>
         AppStrings.translate(lang, 'status_out_of_stock'),
       StockStatus.low => AppStrings.translate(lang, 'status_low_stock'),
       StockStatus.ok => AppStrings.translate(lang, 'web_inv_status_ok'),

@@ -159,21 +159,24 @@ class _CompanyStockScreenState extends State<CompanyStockScreen> {
                           ),
                         ),
                       ),
+                  if (!waiting && sources.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: () => RequestActions(widget.restaurantId)
+                          .ask(context, product, sources),
+                      child: Text(context.trRead('request_btn')),
+                    ),
+                  ],
                 ],
               ),
             ),
-            const SizedBox(width: 8),
-            if (waiting)
+            if (waiting) ...[
+              const SizedBox(width: 8),
               StatusPill(
                 label: context.trRead('request_waiting'),
                 color: AppColors.amber,
-              )
-            else if (sources.isNotEmpty)
-              OutlinedButton(
-                onPressed: () => RequestActions(widget.restaurantId)
-                    .ask(context, product, sources),
-                child: Text(context.trRead('request_btn')),
               ),
+            ],
           ],
         ),
       ),

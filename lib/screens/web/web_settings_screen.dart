@@ -3,6 +3,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_settings_areas.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_categories.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_form.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_import.dart';
@@ -19,6 +20,7 @@ enum _Tab {
   locations('locations'),
   categories('categories'),
   suppliers('suppliers'),
+  areas('areas_title'),
   staff('web_set_tab_staff'),
   venue('web_set_tab_venue'),
   import('web_set_tab_import'),
@@ -82,6 +84,7 @@ class _WebSettingsScreenState extends State<WebSettingsScreen> {
           _Tab.locations ||
           _Tab.categories ||
           _Tab.suppliers ||
+          _Tab.areas ||
           _Tab.staff ||
           _Tab.import =>
             managesCatalog,
@@ -121,6 +124,8 @@ class _WebSettingsScreenState extends State<WebSettingsScreen> {
                   form: widget.form,
                   loading: _loading,
                 ),
+              _Tab.areas when id != null =>
+                WebSettingsAreas(restaurantId: id, form: widget.form),
               _Tab.staff => const WebSettingsStaff(),
               _Tab.venue => WebSettingsVenue(form: widget.form),
               _Tab.import when id != null =>

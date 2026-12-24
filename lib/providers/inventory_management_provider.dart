@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/menu_calculator.dart';
 import 'package:mi_despensa_app/utils/purchase_order.dart';
@@ -25,12 +27,14 @@ class InventoryManagementProvider with ChangeNotifier {
   List<StockTransfer> _transfers = const [];
   List<StockRequest> _requests = const [];
   List<CompanyVenue> _companyVenues = const [];
+  List<Area> _areas = const [];
   String? _transfersError;
 
   StreamSubscription<List<InventoryItem>>? _inventorySubscription;
   StreamSubscription<List<StockTransfer>>? _transfersSubscription;
   StreamSubscription<List<StockRequest>>? _requestsSubscription;
   StreamSubscription<List<CompanyVenue>>? _venuesSubscription;
+  StreamSubscription<List<Area>>? _areasSubscription;
   String? _watchingRestaurantId;
   bool _watchingCosts = false;
 
@@ -91,6 +95,15 @@ class InventoryManagementProvider with ChangeNotifier {
         for (final venue in _companyVenues)
           if (venue.id != _watchingRestaurantId) venue,
       ];
+
+  /// Nombre de la empresa del local activo, si un ADMIN ya lo dejó a mano.
+  String? get companyName => _companyVenues
+      .where((venue) => venue.id == _watchingRestaurantId)
+      .firstOrNull
+      ?.companyName;
+
+  /// Áreas del local activo, por nombre. Sin áreas no se ofrece retirar.
+  List<Area> get areas => _areas;
 
   InventoryManagementProvider(this._firestoreService);
 
@@ -180,18 +193,29 @@ class InventoryManagementProvider with ChangeNotifier {
       },
       onError: (Object e) => debugPrint('Failed to watch venues: $e'),
     );
+    _areasSubscription = _firestoreService.watchAreas(restaurantId).listen(
+      (areas) {
+        _areas = [...areas]..sort((a, b) =>
+            InventoryQuery.fold(a.name).compareTo(InventoryQuery.fold(b.name)));
+        notifyListeners();
+      },
+      onError: (Object e) => debugPrint('Failed to watch areas: $e'),
+    );
   }
 
   void _cancelTransfers() {
     _transfersSubscription?.cancel();
     _requestsSubscription?.cancel();
     _venuesSubscription?.cancel();
+    _areasSubscription?.cancel();
     _transfersSubscription = null;
     _requestsSubscription = null;
     _venuesSubscription = null;
+    _areasSubscription = null;
     _transfers = const [];
     _requests = const [];
     _companyVenues = const [];
+    _areas = const [];
     _transfersError = null;
   }
 
@@ -414,6 +438,30 @@ class InventoryManagementProvider with ChangeNotifier {
     _suppliers.removeWhere((s) => s.id == supplierId);
     notifyListeners();
   }
+
+  // --- Áreas ---
+
+  Future<void> saveArea(String restaurantId, String name, {String? id}) =>
+      _firestoreService.saveAreas(
+          restaurantId, [Area(id: id ?? const Uuid().v4(), name: name.trim())]);
+
+  /// Agrega las sugeridas que falten. Devuelve cuántas.
+  Future<int> addSuggestedAreas(String restaurantId, String lang) async {
+    final used = {for (final area in _areas) InventoryQuery.fold(area.name)};
+    final missing = [
+      for (final key in suggestedAreaKeys)
+        if (AppStrings.translate(lang, key) case final name
+            when !used.contains(InventoryQuery.fold(name)))
+          Area(id: const Uuid().v4(), name: name),
+    ];
+    if (missing.isNotEmpty) {
+      await _firestoreService.saveAreas(restaurantId, missing);
+    }
+    return missing.length;
+  }
+
+  Future<void> deleteArea(String restaurantId, String areaId) =>
+      _firestoreService.deleteArea(restaurantId, areaId);
 
   // --- HACCP Temperaturas ---
 
@@ -830,6 +878,55 @@ class InventoryManagementProvider with ChangeNotifier {
       ),
     );
     return lost;
+  }
+
+  /// Descuenta lo que se lleva [area]. No sale más de lo que hay: devuelve la
+  /// cantidad realmente retirada.
+  Future<double> withdrawStock({
+    required InventoryItem item,
+    required String restaurantId,
+    required double quantity,
+    required Area area,
+    required String userEmail,
+    String? userId,
+  }) async {
+    final current = _localItem(item.id) ?? item;
+    final taken = quantity < current.quantity ? quantity : current.quantity;
+    if (taken <= 0) return 0;
+    final left = current.quantity - taken;
+    final cost = unitCost(current);
+    await _saveChanges(
+      current,
+      current.copyWith(
+        quantity: left,
+        isOutOfService86: left <= 0 ? true : current.isOutOfService86,
+        lastUpdated: Timestamp.now(),
+      ),
+      restaurantId,
+      relative: true,
+      log: _logEntry(
+        'AREA_WITHDRAWAL',
+        restaurantId,
+        {
+          'productId': current.productId,
+          'productName': current.productName,
+          'itemId': current.id,
+          'quantity': taken,
+          'unit': current.inventoryUnit,
+          'areaId': area.id,
+          'area': area.name,
+          'diff': -taken,
+          'final': left,
+          if (cost != null) ...{
+            'unitCost': cost,
+            'estimatedLoss': cost * taken,
+          },
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
+    );
+    return taken;
   }
 
   /// Traslada o presta un utensilio/equipo/insumo a otra ubicación o estación

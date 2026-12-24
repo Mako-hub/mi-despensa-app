@@ -37,10 +37,8 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
       item.isOutOfService86 || item.quantity <= 0;
 
   static String _statusText(InventoryItem item, String lang) {
-    if (!_isOut(item)) return AppStrings.translate(lang, 'status_low_stock');
-    return item.quantity <= 0
-        ? AppStrings.translate(lang, 'status_out_of_stock')
-        : '86';
+    return AppStrings.translate(
+        lang, _isOut(item) ? 'status_out_of_stock' : 'status_low_stock');
   }
 
   Future<void> _sendToPurchases(List<InventoryItem> items) async {

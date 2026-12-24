@@ -80,7 +80,9 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
         !context.select<InventoryManagementProvider, bool>(
             (inventory) => inventory.isSavingStockCount);
     final invites = config.pendingInvites;
-    final company = config.companyById(selected?.companyId);
+    final sharedName = context.select<InventoryManagementProvider, String?>(
+        (inventory) => inventory.companyName);
+    final company = config.companyById(selected?.companyId)?.name ?? sharedName;
 
     return MenuAnchor(
       controller: _menu,
@@ -99,7 +101,7 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
         if (company != null)
           MenuItemButton(
             leadingIcon: const Icon(Icons.apartment_rounded, size: 17),
-            child: _buildName(company.name),
+            child: _buildName(company),
           ),
         for (final venue in config.venues)
           MenuItemButton(
@@ -151,7 +153,7 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
             child: _buildLabel(
               context,
               selected?.name ?? context.tr('no_selected_restaurant'),
-              company: company?.name,
+              company: company,
             ),
           ),
         ),

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/reports/area_usage_report_screen.dart';
 import 'package:mi_despensa_app/screens/reports/executive_dashboard_screen.dart';
 import 'package:mi_despensa_app/screens/reports/expiry_report_screen.dart';
 import 'package:mi_despensa_app/screens/reports/inventory_valuation_report.dart';
@@ -153,6 +154,20 @@ class ReportsScreen extends StatelessWidget {
                   );
                 },
               ),
+            _buildReportCard(
+              context,
+              title: context.tr('area_report_title'),
+              description: context.tr('area_report_desc'),
+              icon: Icons.move_down_rounded,
+              accent: AppColors.forestMid,
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AreaUsageReportScreen(restaurantId: restaurantId),
+                ),
+              ),
+            ),
             _buildReportCard(
               context,
               title: context.tr('report_low_stock_title'),

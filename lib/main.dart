@@ -30,6 +30,7 @@ import 'package:mi_despensa_app/screens/inventory/csv_import_screen.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/settings/settings_screen.dart';
 import 'package:mi_despensa_app/screens/settings/locations_screen.dart';
+import 'package:mi_despensa_app/screens/settings/areas_screen.dart';
 import 'package:mi_despensa_app/screens/settings/categories_screen.dart';
 import 'package:mi_despensa_app/screens/settings/suppliers_screen.dart';
 import 'package:mi_despensa_app/screens/settings/restaurant_settings_screen.dart';
@@ -138,6 +139,7 @@ class MyApp extends StatelessWidget {
         '/locations': (context) => const LocationsScreen(),
         '/categories': (context) => const CategoriesScreen(),
         '/suppliers': (context) => const SuppliersScreen(),
+        '/areas': (context) => const AreasScreen(),
         '/restaurant_settings': (context) => const RestaurantSettingsScreen(),
         '/user_management': (context) => const UserManagementScreen(),
       },

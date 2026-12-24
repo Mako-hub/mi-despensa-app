@@ -93,6 +93,7 @@ class FirebaseReportingService implements ReportingService {
               log.eventType == 'STOCK_CHANGE' ||
               log.eventType == 'STOCK_TAKE' ||
               log.eventType == 'WASTE_OR_BREAKAGE' ||
+              log.eventType == 'AREA_WITHDRAWAL' ||
               log.eventType == 'EQUIPMENT_TRANSFER' ||
               log.eventType == 'MAINTENANCE_REPORTED' ||
               log.eventType == 'CLEANING_DONE' ||

@@ -199,7 +199,7 @@ service cloud.firestore {
       allow read: if isVerified()
         && (isCompanyAdmin(companyId) || staffRole(companyId) != '');
       allow create, update: if isVerified() && isCompanyAdmin(companyId)
-        && request.resource.data.keys().hasOnly(['name', 'currency']);
+        && request.resource.data.keys().hasOnly(['name', 'currency', 'companyName']);
       allow delete: if isVerified() && isCompanyAdmin(companyId);
     }
 
@@ -538,6 +538,16 @@ service cloud.firestore {
       match /categories/{categoryId} {
         allow read: if isRestaurantMember(restaurantId);
         allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /areas/{areaId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update: if canManageRestaurant(restaurantId)
+          && request.resource.data.keys().hasOnly(['name'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60;
+        allow delete: if canManageRestaurant(restaurantId);
       }
 
       match /suppliers/{supplierId} {

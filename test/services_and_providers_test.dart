@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
@@ -406,6 +407,35 @@ class FakeFirestoreService implements FirestoreService {
   Future<void> syncCompanyVenues(
           String companyId, List<CompanyVenue> venues) async =>
       companyVenues[companyId] = venues;
+
+  final areas = <String, List<Area>>{};
+  final _areasChanged = StreamController<void>.broadcast();
+
+  @override
+  Stream<List<Area>> watchAreas(String restaurantId) async* {
+    yield areas[restaurantId] ?? const [];
+    yield* _areasChanged.stream.map((_) => areas[restaurantId] ?? const []);
+  }
+
+  @override
+  Future<void> saveAreas(String restaurantId, List<Area> saved) async {
+    final ids = {for (final area in saved) area.id};
+    areas[restaurantId] = [
+      for (final area in areas[restaurantId] ?? const <Area>[])
+        if (!ids.contains(area.id)) area,
+      ...saved,
+    ];
+    _areasChanged.add(null);
+  }
+
+  @override
+  Future<void> deleteArea(String restaurantId, String areaId) async {
+    areas[restaurantId] = [
+      for (final area in areas[restaurantId] ?? const <Area>[])
+        if (area.id != areaId) area,
+    ];
+    _areasChanged.add(null);
+  }
 
   @override
   Stream<List<StockTransfer>> watchTransfers(String restaurantId) async* {
@@ -1672,6 +1702,7 @@ void main() {
       // Términos legítimamente idénticos al español en ciertos idiomas.
       const allowedShared = {
         'app_name',
+        'area_bar',
         'version_footer',
         'pdf_col_temp',
         'pdf_not_available',

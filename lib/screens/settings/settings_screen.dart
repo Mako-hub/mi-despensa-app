@@ -91,6 +91,18 @@ class SettingsScreen extends StatelessWidget {
               Card(
                 margin: EdgeInsets.zero,
                 child: ListTile(
+                  leading: const TintedIcon(icon: Icons.move_down_rounded),
+                  title: Text(context.tr('areas_title'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(context.tr('areas_subtitle')),
+                  trailing: Icon(Icons.chevron_right_rounded, color: muted),
+                  onTap: () => Navigator.pushNamed(context, '/areas'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
                   leading: const TintedIcon(icon: Icons.upload_file_outlined),
                   title: Text(context.tr('csv_import'),
                       style: const TextStyle(fontWeight: FontWeight.w600)),

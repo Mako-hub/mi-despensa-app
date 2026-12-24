@@ -23,6 +23,7 @@ class AlreadyMemberException implements Exception {
 
 class AppConfigProvider with ChangeNotifier {
   static const String _stationKey = 'preferred_station';
+  static const String _areaKey = 'last_area';
 
   AppUser? _currentUser;
   Restaurant? _venue;
@@ -36,6 +37,7 @@ class AppConfigProvider with ChangeNotifier {
   }
 
   String? _preferredStation;
+  String? _lastAreaId;
   bool _isEmailVerified = true;
   bool _isLoading = false;
   String? _error;
@@ -56,6 +58,9 @@ class AppConfigProvider with ChangeNotifier {
   AppUser? get currentUser => _currentUser;
   Restaurant? get selectedRestaurant => _selectedRestaurant;
   String? get preferredStation => _preferredStation;
+
+  /// Última área para la que se retiró en este equipo.
+  String? get lastAreaId => _lastAreaId;
   bool get isEmailVerified => _isEmailVerified;
   bool get isLoading => _isLoading;
   String? get error => _error;
@@ -73,6 +78,7 @@ class AppConfigProvider with ChangeNotifier {
   Future<void> _loadPreferredStation() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      _lastAreaId = prefs.getString(_areaKey);
       final saved = prefs.getString(_stationKey);
       if (saved != null && saved.isNotEmpty) {
         _preferredStation = saved;
@@ -80,6 +86,16 @@ class AppConfigProvider with ChangeNotifier {
       }
     } catch (_) {
       // Ignorable en tests sin binding de SharedPreferences.
+    }
+  }
+
+  Future<void> setLastArea(String areaId) async {
+    _lastAreaId = areaId;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_areaKey, areaId);
+    } catch (e) {
+      debugPrint('Failed to save the last area: $e');
     }
   }
 
@@ -240,7 +256,11 @@ class AppConfigProvider with ChangeNotifier {
           if (_venueById(listed.id) case final venue?
               when venue.companyId == company.id)
             CompanyVenue(
-                id: venue.id, name: venue.name, currency: venue.currency),
+              id: venue.id,
+              name: venue.name,
+              currency: venue.currency,
+              companyName: company.name,
+            ),
       ];
       if (venues.isEmpty) continue;
       unawaited(_firestoreService

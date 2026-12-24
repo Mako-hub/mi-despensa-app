@@ -93,7 +93,7 @@ void main() {
     expect(find.text('1 artículo'), findsOneWidget);
     expect(find.text('Lomo'), findsNothing);
 
-    await tester.tap(find.text('AGOTADOS / 86'));
+    await tester.tap(find.text('AGOTADOS'));
     await tester.pumpAndSettle();
     expect(find.text('Sin resultados'), findsOneWidget);
 
@@ -135,14 +135,14 @@ void main() {
         );
     expect(tile('TOTAL', '5'), findsOneWidget);
     expect(tile('STOCK BAJO', '2'), findsOneWidget);
-    expect(tile('AGOTADOS / 86', '2'), findsOneWidget);
+    expect(tile('AGOTADOS', '2'), findsOneWidget);
     expect(tile('POR VENCER', '1'), findsOneWidget);
 
-    await tester.tap(tile('AGOTADOS / 86', '2'));
+    await tester.tap(tile('AGOTADOS', '2'));
     await tester.pumpAndSettle();
     expect(find.text('2 artículos'), findsOneWidget);
     expect(inRow('Salmón', find.text('AGOTADO')), findsOneWidget);
-    expect(inRow('Vino', find.text('86')), findsOneWidget);
+    expect(inRow('Vino', find.text('AGOTADO')), findsOneWidget);
 
     await tester.tap(tile('TOTAL', '5'));
     await tester.pumpAndSettle();
