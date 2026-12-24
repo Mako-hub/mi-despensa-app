@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
@@ -471,6 +472,17 @@ void main() {
       final name = tester.widget<TextField>(field('name'));
       expect(name.controller?.text, 'Andes');
       expect(find.text('Martes'), findsNothing);
+    });
+
+    testWidgets('el menú lateral se usa con el teclado', (tester) async {
+      await pumpHome(tester, const WebDashboardScreen(), settle: false);
+      final settings = find.byType(WebSettingsScreen);
+      expect(settings, findsNothing);
+      Focus.of(tester.element(find.byIcon(Icons.tune_outlined))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await pumpConsole(tester);
+      expect(settings, findsOneWidget);
     });
 
     testWidgets('la consola también pregunta antes de salir de Ajustes',

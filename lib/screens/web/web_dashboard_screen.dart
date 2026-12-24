@@ -540,111 +540,116 @@ class _SidebarItemState extends State<_SidebarItem> {
             ? Colors.white
             : WebPalette.sidebarInk(context).withValues(alpha: 0.72);
 
-    final item = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: WebColors.navItemHeight,
-          decoration: BoxDecoration(
-            color: bg,
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.045),
+    final item = WebFocusable(
+      onPressed: widget.onTap,
+      radius: 0,
+      color: WebPalette.sidebarAccent(context),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            height: WebColors.navItemHeight,
+            decoration: BoxDecoration(
+              color: bg,
+              border: Border(
+                bottom: BorderSide(
+                  color: Colors.white.withValues(alpha: 0.045),
+                ),
               ),
             ),
-          ),
-          child: Stack(
-            alignment: Alignment.centerLeft,
-            children: [
-              if (active)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: 3,
-                  child: ColoredBox(color: accent),
-                ),
-              Positioned.fill(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(
-                    horizontal: widget.extended ? 12 : 0,
+            child: Stack(
+              alignment: Alignment.centerLeft,
+              children: [
+                if (active)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: 3,
+                    child: ColoredBox(color: accent),
                   ),
-                  child: widget.extended
-                      ? Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Icon(
-                              active ? widget.selectedIcon : widget.icon,
-                              size: 16,
-                              color: active ? accent : fg,
-                            ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Text(
-                                widget.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: webSans(
-                                  context,
-                                  fontSize: 12.5,
-                                  fontWeight: active
-                                      ? FontWeight.w600
-                                      : FontWeight.w500,
-                                  color: fg,
-                                  height: 1.1,
-                                ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: widget.extended ? 12 : 0,
+                    ),
+                    child: widget.extended
+                        ? Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Icon(
+                                active ? widget.selectedIcon : widget.icon,
+                                size: 16,
+                                color: active ? accent : fg,
                               ),
-                            ),
-                            if (widget.badge != null) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                constraints: const BoxConstraints(
-                                    minWidth: 18, minHeight: 18),
-                                height: 18,
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 5),
-                                alignment: Alignment.center,
-                                decoration: BoxDecoration(
-                                  color: widget.badgeIsDanger
-                                      ? WebColors.darkDanger
-                                          .withValues(alpha: 0.22)
-                                      : accent.withValues(alpha: 0.2),
-                                  borderRadius:
-                                      BorderRadius.circular(WebColors.radiusXs),
-                                ),
+                              const SizedBox(width: 9),
+                              Expanded(
                                 child: Text(
-                                  widget.badge!,
-                                  style: webTabular(
-                                    webSans(
-                                      context,
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.w700,
-                                      color: widget.badgeIsDanger
-                                          ? const Color(0xFFFFB4AB)
-                                          : accent,
-                                      height: 1.0,
-                                    ),
+                                  widget.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: webSans(
+                                    context,
+                                    fontSize: 12.5,
+                                    fontWeight: active
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: fg,
+                                    height: 1.1,
                                   ),
                                 ),
                               ),
+                              if (widget.badge != null) ...[
+                                const SizedBox(width: 6),
+                                Container(
+                                  constraints: const BoxConstraints(
+                                      minWidth: 18, minHeight: 18),
+                                  height: 18,
+                                  padding:
+                                      const EdgeInsets.symmetric(horizontal: 5),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: widget.badgeIsDanger
+                                        ? WebColors.darkDanger
+                                            .withValues(alpha: 0.22)
+                                        : accent.withValues(alpha: 0.2),
+                                    borderRadius: BorderRadius.circular(
+                                        WebColors.radiusXs),
+                                  ),
+                                  child: Text(
+                                    widget.badge!,
+                                    style: webTabular(
+                                      webSans(
+                                        context,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: widget.badgeIsDanger
+                                            ? const Color(0xFFFFB4AB)
+                                            : accent,
+                                        height: 1.0,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
-                        )
-                      : Center(
-                          child: Icon(
-                            active ? widget.selectedIcon : widget.icon,
-                            size: 18,
-                            color: active ? accent : fg,
+                          )
+                        : Center(
+                            child: Icon(
+                              active ? widget.selectedIcon : widget.icon,
+                              size: 18,
+                              color: active ? accent : fg,
+                            ),
                           ),
-                        ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -935,63 +940,66 @@ class _WebSearchTriggerState extends State<_WebSearchTrigger> {
 
   @override
   Widget build(BuildContext context) {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: WebColors.controlHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: WebPalette.surface(context),
-            borderRadius: BorderRadius.circular(WebColors.radiusSm),
-            border: Border.all(
-              color: _hover
-                  ? WebPalette.borderStrong(context)
-                  : WebPalette.border(context),
+    return WebFocusable(
+      onPressed: widget.onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            height: WebColors.controlHeight,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: WebPalette.surface(context),
+              borderRadius: BorderRadius.circular(WebColors.radiusSm),
+              border: Border.all(
+                color: _hover
+                    ? WebPalette.borderStrong(context)
+                    : WebPalette.border(context),
+              ),
             ),
-          ),
-          child: Row(
-            children: [
-              Icon(Icons.search_rounded,
-                  size: 16, color: WebPalette.muted(context)),
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(
-                  context.tr('search_hint'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: webSans(
-                    context,
-                    fontSize: 12,
-                    color: WebPalette.muted(context),
+            child: Row(
+              children: [
+                Icon(Icons.search_rounded,
+                    size: 16, color: WebPalette.muted(context)),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    context.tr('search_hint'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: webSans(
+                      context,
+                      fontSize: 12,
+                      color: WebPalette.muted(context),
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 6),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
-                decoration: BoxDecoration(
-                  color: WebPalette.surface2(context),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(color: WebPalette.border(context)),
-                ),
-                child: Text(
-                  '⌘K',
-                  style: webSans(
-                    context,
-                    fontSize: 9.5,
-                    fontWeight: FontWeight.w600,
-                    color: WebPalette.muted(context),
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                  decoration: BoxDecoration(
+                    color: WebPalette.surface2(context),
+                    borderRadius: BorderRadius.circular(4),
+                    border: Border.all(color: WebPalette.border(context)),
+                  ),
+                  child: Text(
+                    '⌘K',
+                    style: webSans(
+                      context,
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w600,
+                      color: WebPalette.muted(context),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
