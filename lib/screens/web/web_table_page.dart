@@ -1,34 +1,36 @@
 import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 
-/// Barra de filtros y acciones sobre una tabla que ocupa el resto del alto.
+/// Casilleros, barra de filtros y acciones, y la planilla en el resto del alto.
 class WebTablePage extends StatelessWidget {
+  final List<WebSheetTile> tiles;
   final List<Widget> toolbar;
   final Widget child;
 
-  const WebTablePage({super.key, this.toolbar = const [], required this.child});
+  const WebTablePage({
+    super.key,
+    this.tiles = const [],
+    this.toolbar = const [],
+    required this.child,
+  });
 
   @override
   Widget build(BuildContext context) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (tiles.isNotEmpty) WebSheetTiles(tiles: tiles),
           if (toolbar.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+            WebSheetToolbar(
               child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 6,
+                runSpacing: 5,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: toolbar,
               ),
             ),
-          Expanded(
-            child: Padding(
-              padding: WebColors.pagePadding,
-              child: SizedBox(width: double.infinity, child: child),
-            ),
-          ),
+          Expanded(child: SizedBox(width: double.infinity, child: child)),
         ],
       );
 }
@@ -50,8 +52,9 @@ class WebTabBar<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+        padding: const EdgeInsets.fromLTRB(10, 0, 10, 7),
         child: WebSegmentedControl<T>(
+          dense: true,
           segments: [
             for (final tab in tabs.entries)
               WebSegment(value: tab.key, label: tab.value),
@@ -76,9 +79,22 @@ class WebTableEmpty extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => Align(
+  Widget build(BuildContext context) => Container(
         alignment: Alignment.topCenter,
+        padding: const EdgeInsets.all(16),
         child: WebEmptyPanel(icon: icon, title: title, message: message),
+      );
+}
+
+/// Mientras llegan los datos de la planilla.
+class WebTableLoading extends StatelessWidget {
+  const WebTableLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        alignment: Alignment.topCenter,
+        padding: const EdgeInsets.all(16),
+        child: const WebSkeleton(height: 140),
       );
 }
 
@@ -104,56 +120,43 @@ class WebStat extends StatelessWidget {
           children: [
             TextSpan(
               text: value,
-              style: webTabular(webSans(
+              style: webMono(
                 context,
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: color ?? WebPalette.title(context),
-              )),
+              ),
             ),
           ],
         ),
       );
 }
 
-/// Badge rojo, ámbar o verde.
 enum WebTone { danger, warning, success, neutral }
 
-class WebToneBadge extends StatelessWidget {
+/// Situación en rojo, ámbar o verde.
+class WebToneText extends StatelessWidget {
   final String text;
   final WebTone tone;
 
-  const WebToneBadge(this.text, {super.key, required this.tone});
+  const WebToneText(this.text, {super.key, required this.tone});
 
   @override
-  Widget build(BuildContext context) {
-    final (fill, color) = switch (tone) {
-      WebTone.danger => (
-          WebPalette.dangerSoft(context),
-          WebPalette.danger(context)
-        ),
-      WebTone.warning => (
-          WebPalette.warningSoft(context),
-          WebPalette.warning(context)
-        ),
-      WebTone.success => (
-          WebPalette.successSoft(context),
-          WebPalette.success(context)
-        ),
-      WebTone.neutral => (
-          WebPalette.surface3(context),
-          WebPalette.ink2(context)
-        ),
-    };
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: WebBadge(text: text, dot: false, fill: fill, textColor: color),
-    );
-  }
+  Widget build(BuildContext context) => WebSheetStatus(
+        text,
+        color: switch (tone) {
+          WebTone.danger => WebPalette.danger(context),
+          WebTone.warning => WebPalette.warning(context),
+          WebTone.success => WebPalette.success(context),
+          WebTone.neutral => WebPalette.muted(context),
+        },
+      );
 }
 
 /// Botón de una fila: se achica si el texto no entra en la columna.
 class WebRowButton extends StatelessWidget {
+  static const double height = 20;
+
   final String label;
   final VoidCallback? onPressed;
 
@@ -162,6 +165,49 @@ class WebRowButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => FittedBox(
         fit: BoxFit.scaleDown,
-        child: WebButton(label: label, onPressed: onPressed),
+        child: OutlinedButton(
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, height),
+            fixedSize: const Size.fromHeight(height),
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            visualDensity: VisualDensity.standard,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            textStyle:
+                webSans(context, fontSize: 11, fontWeight: FontWeight.w600),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(WebSheet.controlRadius),
+            ),
+          ),
+          onPressed: onPressed,
+          child: Text(label),
+        ),
+      );
+}
+
+/// Botón de icono de una fila.
+class WebRowIconButton extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  const WebRowIconButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+        icon: Icon(icon, size: 14),
+        tooltip: tooltip,
+        style: IconButton.styleFrom(
+          fixedSize: const Size(24, WebRowButton.height),
+          minimumSize: const Size(24, WebRowButton.height),
+          padding: EdgeInsets.zero,
+          visualDensity: VisualDensity.standard,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        ),
+        onPressed: onPressed,
       );
 }

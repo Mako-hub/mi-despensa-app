@@ -13,6 +13,7 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/screens/reports/movement_report_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/services/firebase_reporting_service.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
@@ -288,14 +289,20 @@ void main() {
       sharing = FakeSharingService();
     });
 
+    String tileValue(WidgetTester tester, String label) => tester
+        .widget<WebSheetTiles>(find.byType(WebSheetTiles))
+        .tiles
+        .singleWhere((tile) => tile.label.toUpperCase() == label)
+        .value;
+
     testWidgets('valor: total, orden, búsqueda y exportación', (tester) async {
       await pumpScreen(tester);
-      expect(find.textContaining('Valor total'), findsOneWidget);
+      expect(tileValue(tester, 'VALOR TOTAL'), isNotEmpty);
       expect(rowOf('Queso'), findsNothing);
-      expect(find.textContaining('Sin precio 1'), findsOneWidget);
+      expect(tileValue(tester, 'SIN PRECIO'), '1');
       double y(String id) => tester.getTopLeft(rowOf(id)).dy;
       expect(y('Azafrán'), lessThan(y('Leche')));
-      await tester.tap(find.text('Valor'));
+      await tester.tap(find.text('VALOR'));
       await tester.pumpAndSettle();
       expect(y('Azafrán'), greaterThan(y('Leche')));
 
@@ -315,7 +322,7 @@ void main() {
       expect(rowOf('Azafrán'), findsNothing);
       expect(find.descendant(of: rowOf('Salmón'), matching: find.text('3 kg')),
           findsOneWidget);
-      expect(find.textContaining('Costo de reposición \$175'), findsOneWidget);
+      expect(tileValue(tester, 'COSTO DE REPOSICIÓN'), '\$175');
       await tester.tap(find.text('PDF'));
       await tester.pumpAndSettle();
       expect([for (final i in sharing.sent.single.items!) i.id],
@@ -324,8 +331,8 @@ void main() {
 
     testWidgets('vencimientos: cambia el plazo', (tester) async {
       await pumpScreen(tester, tab: 'Vencimientos');
-      expect(find.text('Hace 2 d'), findsOneWidget);
-      expect(find.text('En 5 d'), findsOneWidget);
+      expect(find.text('HACE 2 D'), findsOneWidget);
+      expect(find.text('EN 5 D'), findsOneWidget);
       expect(rowOf('Queso'), findsNothing);
       await tester.tap(find.text('30 días'));
       await tester.pumpAndSettle();

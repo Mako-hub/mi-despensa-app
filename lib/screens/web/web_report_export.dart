@@ -116,6 +116,7 @@ class _WebExportButtonsState extends State<WebExportButtons> {
         for (final (index, format) in ReportFormat.values.indexed) ...[
           if (index > 0) const SizedBox(width: 6),
           WebButton(
+            dense: true,
             icon: format.icon,
             label: format.label(context),
             enabled: !_busy && export != null,

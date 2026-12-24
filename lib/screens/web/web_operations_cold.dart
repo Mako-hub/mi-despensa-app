@@ -7,6 +7,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/date_ranges.dart';
@@ -107,13 +108,16 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
         builder: (context, constraints) => Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            WebSectionHeader(
+            WebSheetSection(
                 title: context.tr('cold_equipment_title'), count: units.length),
             if (units.isEmpty)
-              WebEmptyPanel(
-                icon: Icons.ac_unit_rounded,
-                title: context.tr('no_cold_units_title'),
-                message: context.tr('no_cold_units_msg'),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: WebEmptyPanel(
+                  icon: Icons.ac_unit_rounded,
+                  title: context.tr('no_cold_units_title'),
+                  message: context.tr('no_cold_units_msg'),
+                ),
               )
             else
               ConstrainedBox(
@@ -121,27 +125,24 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
                     BoxConstraints(maxHeight: constraints.maxHeight * 0.42),
                 child: _buildUnits(units, canAdjust),
               ),
-            const SizedBox(height: 14),
-            WebSectionHeader(
+            const SizedBox(height: 12),
+            WebSheetSection(
               title: context.tr('last_measurements'),
               count: _logs?.length,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  WebDateRangeButton(
-                    range: _range,
-                    now: widget.now(),
-                    onChanged: _changeRange,
-                  ),
-                  const SizedBox(width: 6),
-                  WebButton(
-                    icon: Icons.picture_as_pdf_outlined,
-                    label: context.tr('pdf_haccp_btn'),
-                    enabled: !_sharing && (_logs?.isNotEmpty ?? false),
-                    onPressed: _share,
-                  ),
-                ],
-              ),
+              actions: [
+                WebDateRangeButton(
+                  range: _range,
+                  now: widget.now(),
+                  onChanged: _changeRange,
+                ),
+                WebButton(
+                  dense: true,
+                  icon: Icons.picture_as_pdf_outlined,
+                  label: context.tr('pdf_haccp_btn'),
+                  enabled: !_sharing && (_logs?.isNotEmpty ?? false),
+                  onPressed: _share,
+                ),
+              ],
             ),
             Expanded(child: _buildHistory()),
           ],
@@ -166,7 +167,10 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           WebColumn(
             label: context.tr('web_col_range'),
             flex: 2,
-            cell: (context, unit) => WebCellText(_rangeOf(unit)),
+            cell: (context, unit) => WebCellText(
+              _rangeOf(unit),
+              mono: true,
+            ),
           ),
           WebColumn(
             label: context.tr('web_col_temperature'),
@@ -180,7 +184,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
             label: context.tr('web_col_status'),
             width: 140,
             cell: (context, unit) => unit.lastTempCelsius == null
-                ? WebToneBadge(context.tr('no_records_short'),
+                ? WebToneText(context.tr('no_records_short'),
                     tone: WebTone.neutral)
                 : _rangeBadge(inRange: _isInRange(unit)),
           ),
@@ -188,10 +192,13 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
             label: context.tr('web_col_last_measure'),
             flex: 2,
             sortKey: (unit) => unit.lastTempAt?.millisecondsSinceEpoch,
-            cell: (context, unit) => WebCellText(switch (unit.lastTempAt) {
-              final at? => _date(at.toDate()),
-              null => null,
-            }),
+            cell: (context, unit) => WebCellText(
+              switch (unit.lastTempAt) {
+                final at? => _date(at.toDate()),
+                null => null,
+              },
+              mono: true,
+            ),
           ),
           if (canAdjust)
             WebColumn(
@@ -223,9 +230,10 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
   Widget _temperature(double? celsius, {required bool inRange}) => WebCellText(
         celsius == null ? null : '${celsius.toStringAsFixed(1)} °C',
         color: inRange ? null : WebPalette.danger(context),
+        mono: true,
       );
 
-  Widget _rangeBadge({required bool inRange}) => WebToneBadge(
+  Widget _rangeBadge({required bool inRange}) => WebToneText(
         context.tr(inRange ? 'web_temp_ok' : 'web_temp_out'),
         tone: inRange ? WebTone.success : WebTone.danger,
       );
@@ -239,10 +247,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
     }
     final logs = _logs;
     if (logs == null) {
-      return const Align(
-        alignment: Alignment.topCenter,
-        child: WebSkeleton(height: 140),
-      );
+      return const WebTableLoading();
     }
     if (logs.isEmpty) {
       return WebTableEmpty(
@@ -258,7 +263,10 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           label: context.tr('web_col_date'),
           width: 150,
           sortKey: (log) => log.timestamp.millisecondsSinceEpoch,
-          cell: (context, log) => WebCellText(_date(log.timestamp.toDate())),
+          cell: (context, log) => WebCellText(
+            _date(log.timestamp.toDate()),
+            mono: true,
+          ),
         ),
         WebColumn(
           label: context.tr('web_col_equipment'),

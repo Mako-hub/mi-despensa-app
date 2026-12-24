@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_report_export.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
@@ -49,18 +50,20 @@ class _WebReportLowStockState extends State<WebReportLowStock> {
     final unpriced = rows.where((item) => unitCost(item) == null).length;
 
     return WebTablePage(
-      toolbar: [
-        WebSearchField(onChanged: (text) => setState(() => _search = text)),
-        WebStat(
+      tiles: [
+        WebSheetTile(
           label: context.tr('low_stock_replenish'),
           value: '${rows.length}',
         ),
-        WebStat(
+        WebSheetTile(
           label: context.tr('web_rep_restock_cost'),
           value: webMoney(context, cost),
         ),
-        if (unpriced > 0)
-          WebStat(label: context.tr('web_count_unpriced'), value: '$unpriced'),
+        WebSheetTile(
+            label: context.tr('web_count_unpriced'), value: '$unpriced'),
+      ],
+      toolbar: [
+        WebSearchField(onChanged: (text) => setState(() => _search = text)),
         WebExportButtons(
           export: rows.isEmpty
               ? null
@@ -95,11 +98,7 @@ class _WebReportLowStockState extends State<WebReportLowStock> {
                   label: context.tr('web_col_status'),
                   width: 130,
                   sortKey: (item) => StockStatus.of(item).index,
-                  cell: (context, item) => FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child:
-                        webStockBadge(context, item) ?? const SizedBox.shrink(),
-                  ),
+                  cell: (context, item) => webStockStatus(context, item),
                 ),
                 WebColumn(
                   label: context.tr('web_inv_col_stock'),
@@ -107,15 +106,19 @@ class _WebReportLowStockState extends State<WebReportLowStock> {
                   alignEnd: true,
                   sortKey: (item) => item.quantity,
                   cell: (context, item) => WebCellText(
-                      '${formatQuantity(item.quantity)} ${item.inventoryUnit}'),
+                    '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                    mono: true,
+                  ),
                 ),
                 WebColumn(
                   label: context.tr('web_inv_col_min'),
                   width: 90,
                   alignEnd: true,
                   sortKey: (item) => item.minimumStockLevel,
-                  cell: (context, item) =>
-                      WebCellText(formatQuantity(item.minimumStockLevel)),
+                  cell: (context, item) => WebCellText(
+                    formatQuantity(item.minimumStockLevel),
+                    mono: true,
+                  ),
                 ),
                 WebColumn(
                   label: context.tr('missing_label'),
@@ -125,6 +128,7 @@ class _WebReportLowStockState extends State<WebReportLowStock> {
                   cell: (context, item) => WebCellText(
                     '${formatQuantity(_missing(item))} ${item.inventoryUnit}',
                     strong: true,
+                    mono: true,
                   ),
                 ),
                 WebColumn(
@@ -139,10 +143,13 @@ class _WebReportLowStockState extends State<WebReportLowStock> {
                   width: 110,
                   alignEnd: true,
                   sortKey: _cost,
-                  cell: (context, item) => WebCellText(switch (_cost(item)) {
-                    final value? => webMoney(context, value),
-                    null => null,
-                  }),
+                  cell: (context, item) => WebCellText(
+                    switch (_cost(item)) {
+                      final value? => webMoney(context, value),
+                      null => null,
+                    },
+                    mono: true,
+                  ),
                 ),
               ],
             ),

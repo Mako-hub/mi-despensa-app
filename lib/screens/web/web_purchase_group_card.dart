@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
+import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/purchase_order.dart';
@@ -17,8 +20,8 @@ String webPurchaseTotal(BuildContext context, PurchaseGroup group) =>
 class WebPurchaseGroupCard extends StatelessWidget {
   static const double _quantityWidth = 190;
   static const double _stockWidth = 110;
-  static const double _costWidth = 100;
-  static const double _actionsWidth = 172;
+  static const double _costWidth = 104;
+  static const double _actionsWidth = 120;
 
   /// Por debajo se omite el mínimo para que el nombre se pueda leer.
   static const double _minimumMinWidth = 960;
@@ -41,24 +44,18 @@ class WebPurchaseGroupCard extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => WebCard(
-        padding: EdgeInsets.zero,
-        child: Material(
-          type: MaterialType.transparency,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= _minimumMinWidth;
-              return Column(
-                children: [
-                  _buildHeader(context),
-                  _buildColumnTitles(context, wide),
-                  for (final item in group.items)
-                    _buildRow(context, item, wide),
-                ],
-              );
-            },
-          ),
-        ),
+  Widget build(BuildContext context) => LayoutBuilder(
+        builder: (context, constraints) {
+          final wide = constraints.maxWidth >= _minimumMinWidth;
+          return Column(
+            children: [
+              _buildHeader(context),
+              _buildColumnTitles(context, wide),
+              for (final (index, item) in group.items.indexed)
+                _buildRow(context, item, index, wide),
+            ],
+          );
+        },
       );
 
   Widget _buildHeader(BuildContext context) {
@@ -69,75 +66,50 @@ class WebPurchaseGroupCard extends StatelessWidget {
     ].where((text) => text != null && text.isNotEmpty).join(' · ');
     final sendable = group.receivable.isNotEmpty;
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: webSans(
-                    context,
-                    fontSize: 14.5,
-                    fontWeight: FontWeight.w700,
-                    color: WebPalette.title(context),
-                  ),
-                ),
-                if (contact.isNotEmpty)
-                  Text(
-                    contact,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: webSans(context,
-                        fontSize: 12, color: WebPalette.muted(context)),
-                  ),
-              ],
-            ),
+    return WebSheetSection(
+      title: title,
+      subtitle: contact,
+      // Dos renglones, para que los de abajo sigan alineados.
+      height: WebSheet.rowHeight * 2,
+      actions: [
+        Text(
+          webPurchaseTotal(context, group),
+          style: webMono(
+            context,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: WebPalette.title(context),
           ),
-          const SizedBox(width: 12),
-          Text(
-            webPurchaseTotal(context, group),
-            style: webTabular(webSans(
-              context,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-              color: WebPalette.title(context),
-            )),
-          ),
-          const SizedBox(width: 12),
+        ),
+        const SizedBox(width: 4),
+        WebButton(
+          dense: true,
+          icon: Icons.copy_rounded,
+          label: context.tr('web_buy_copy'),
+          enabled: sendable,
+          onPressed: () => actions.copyOrder(context, title, group.items),
+        ),
+        WebButton(
+          dense: true,
+          icon: Icons.send_rounded,
+          label: context.tr('send'),
+          enabled: sendable,
+          onPressed: () => actions.shareOrder(context, title, group.items),
+        ),
+        if (canAdjust)
           WebButton(
-            icon: Icons.copy_rounded,
-            label: context.tr('web_buy_copy'),
-            enabled: sendable,
-            onPressed: () => actions.copyOrder(context, title, group.items),
+            dense: true,
+            icon: Icons.inventory_rounded,
+            label: context.tr('web_buy_receive_order'),
+            enabled: !busy && sendable,
+            onPressed: onReceiveAll,
           ),
-          const SizedBox(width: 6),
-          WebButton(
-            icon: Icons.send_rounded,
-            label: context.tr('send'),
-            enabled: sendable,
-            onPressed: () => actions.shareOrder(context, title, group.items),
-          ),
-          if (canAdjust) ...[
-            const SizedBox(width: 6),
-            WebButton(
-              icon: Icons.inventory_rounded,
-              label: context.tr('web_buy_receive_order'),
-              enabled: !busy && sendable,
-              onPressed: onReceiveAll,
-            ),
-          ],
-        ],
-      ),
+      ],
     );
   }
 
-  Widget _layout({
+  /// Las mismas columnas para los títulos y las filas.
+  List<Widget> _layout({
     required bool wide,
     required Widget product,
     required Widget stock,
@@ -145,127 +117,110 @@ class WebPurchaseGroupCard extends StatelessWidget {
     required Widget quantity,
     required Widget cost,
     Widget? trailing,
-  }) =>
-      Row(
-        children: [
-          const SizedBox(width: 16),
-          Expanded(child: product),
-          SizedBox(width: _stockWidth, child: _end(stock)),
-          if (wide) SizedBox(width: _stockWidth, child: _end(minimum)),
-          const SizedBox(width: 16),
-          SizedBox(width: _quantityWidth, child: quantity),
-          SizedBox(width: _costWidth, child: _end(cost)),
-          SizedBox(width: _actionsWidth, child: trailing),
-        ],
-      );
-
-  Widget _end(Widget child) =>
-      Align(alignment: Alignment.centerRight, child: child);
+  }) {
+    Widget end(double width, Widget child) => SizedBox(
+          width: width,
+          child: WebSheetCell.text(alignEnd: true, child: child),
+        );
+    return [
+      Expanded(child: WebSheetCell.text(child: product)),
+      end(_stockWidth, stock),
+      if (wide) end(_stockWidth, minimum),
+      SizedBox(
+        width: _quantityWidth,
+        child: WebSheetCell(
+          padding: WebSheetCell.textPadding,
+          child: quantity,
+        ),
+      ),
+      end(_costWidth, cost),
+      if (canAdjust) SizedBox(width: _actionsWidth, child: trailing),
+    ];
+  }
 
   Widget _buildColumnTitles(BuildContext context, bool wide) {
-    Widget label(String key) => Text(
-          context.tr(key),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: webSans(
-            context,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w600,
-            color: WebPalette.muted(context),
-          ),
-        );
-    return Container(
-      height: 32,
-      color: WebPalette.surface2(context),
-      child: _layout(
+    Widget label(String key) => WebSheetHeaderLabel(context.tr(key));
+    return WebSheetHeaderRow(
+      children: _layout(
         wide: wide,
         product: label('web_inv_col_product'),
         stock: label('web_inv_col_stock'),
         minimum: label('web_inv_col_min'),
-        quantity: Center(child: label('quantity_to_buy_label')),
+        quantity: label('quantity_to_buy_label'),
         cost: label('web_buy_estimated'),
       ),
     );
   }
 
-  Widget _buildRow(BuildContext context, InventoryItem item, bool wide) {
+  Widget _buildRow(
+    BuildContext context,
+    InventoryItem item,
+    int index,
+    bool wide,
+  ) {
     // La fila deja de existir al recibir o quitar; la pantalla no.
     BuildContext screen() => Scaffold.of(context).context;
     final quantity = item.quantityToBuy ?? 0;
     final cost = purchaseCost(item);
     final low = item.quantity < item.minimumStockLevel;
-    Widget text(String value, {Color? color}) => Text(
-          value,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: webTabular(webSans(context,
-              fontSize: 12.5, color: color ?? WebPalette.ink2(context))),
-        );
     String amount(double value) =>
         '${InventoryItemActions.formatQuantity(value)} ${item.inventoryUnit}';
 
     return Container(
       key: ValueKey(item.id),
-      height: 46,
+      height: WebSheet.rowHeight,
       decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: WebPalette.border(context))),
+        color: WebSheet.rowColor(context, index),
+        border: Border(bottom: BorderSide(color: WebSheet.rowLine(context))),
       ),
-      child: _layout(
-        wide: wide,
-        product: Tooltip(
-          message: item.productName,
-          waitDuration: const Duration(milliseconds: 600),
-          child: Text(
-            item.productName,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: webSans(
-              context,
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: WebPalette.title(context),
+      // Los toques dentro de la fila se dibujan sobre su fondo.
+      child: Material(
+        type: MaterialType.transparency,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _layout(
+            wide: wide,
+            product: WebCellText(item.productName, strong: true, tooltip: true),
+            stock: WebCellText(
+              amount(item.quantity),
+              mono: true,
+              color: low ? WebPalette.warning(context) : null,
+            ),
+            minimum: WebCellText(amount(item.minimumStockLevel), mono: true),
+            quantity: WebQuantityStepper(
+              quantity: quantity,
+              unit: purchaseUnit(item),
+              enabled: canAdjust && !busy,
+              dense: true,
+              onAdjust: (delta) =>
+                  actions.setQuantity(context, item, quantity + delta),
+              onSet: (value) => actions.setQuantity(context, item, value),
+            ),
+            cost: WebCellText(
+              cost == null ? null : webMoney(context, cost),
+              mono: true,
+            ),
+            trailing: Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Flexible(
+                  child: WebRowButton(
+                    label: context.tr('receive'),
+                    onPressed:
+                        busy ? null : () => actions.receive(screen(), item),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                WebRowIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: context.tr('remove_from_list_tooltip'),
+                  onPressed: busy ? null : () => actions.remove(screen(), item),
+                ),
+                const SizedBox(width: 4),
+              ],
             ),
           ),
         ),
-        stock: text(amount(item.quantity),
-            color: low ? WebPalette.warning(context) : null),
-        minimum: text(amount(item.minimumStockLevel)),
-        quantity: WebQuantityStepper(
-          quantity: quantity,
-          unit: purchaseUnit(item),
-          enabled: canAdjust && !busy,
-          onAdjust: (delta) =>
-              actions.setQuantity(context, item, quantity + delta),
-          onSet: (value) => actions.setQuantity(context, item, value),
-        ),
-        cost: text(cost == null ? '—' : webMoney(context, cost)),
-        trailing: canAdjust
-            ? Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Flexible(
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                      ),
-                      onPressed:
-                          busy ? null : () => actions.receive(screen(), item),
-                      child: Text(
-                        context.tr('receive'),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close_rounded, size: 17),
-                    tooltip: context.tr('remove_from_list_tooltip'),
-                    onPressed:
-                        busy ? null : () => actions.remove(screen(), item),
-                  ),
-                ],
-              )
-            : null,
       ),
     );
   }

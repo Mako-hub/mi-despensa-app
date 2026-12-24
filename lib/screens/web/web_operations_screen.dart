@@ -9,8 +9,8 @@ import 'package:mi_despensa_app/screens/web/web_operations_cleaning.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_cold.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_count.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_equipment.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
-import 'package:mi_despensa_app/screens/web/web_ui.dart';
 
 /// Operaciones de la consola web: 86, conteo, frío, limpieza y equipos, cada
 /// uno en su tabla. Pensado solo para escritorio.
@@ -62,9 +62,8 @@ class _WebOperationsScreenState extends State<WebOperationsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WebPageHeader(
+          WebSheetHeader(
             title: context.tr('operations'),
-            subtitle: context.tr('web_operations_subtitle'),
           ),
           WebTabBar<_Tab>(
             tabs: {

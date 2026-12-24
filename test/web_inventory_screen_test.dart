@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -93,7 +94,7 @@ void main() {
     expect(find.text('1 artículo'), findsOneWidget);
     expect(find.text('Lomo'), findsNothing);
 
-    await tester.tap(find.text('Agotados'));
+    await tester.tap(find.text('AGOTADOS / 86'));
     await tester.pumpAndSettle();
     expect(find.text('Sin resultados'), findsOneWidget);
 
@@ -110,12 +111,49 @@ void main() {
 
   testWidgets('ordena al tocar el título de la columna', (tester) async {
     await pumpScreen(tester);
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.text('STOCK'));
     await tester.pumpAndSettle();
     expect(top(tester, 'Salmón'), lessThan(top(tester, 'Arroz')));
-    await tester.tap(find.text('Stock'));
+    await tester.tap(find.text('STOCK'));
     await tester.pumpAndSettle();
     expect(top(tester, 'Arroz'), lessThan(top(tester, 'Salmón')));
+  });
+
+  testWidgets('los casilleros cuentan y filtran', (tester) async {
+    await pumpScreen(tester, items: [
+      stockItem('Arroz'),
+      stockItem('Lomo', qty: 1),
+      stockItem('Papa', qty: 1),
+      stockItem('Salmón', qty: 0, expiry: DateTime(2026, 12, 24)),
+      stockItem('Vino', is86: true),
+    ]);
+    Finder tile(String label, String count) => find.descendant(
+          of: find.ancestor(
+              of: find.descendant(
+                  of: find.byType(WebSheetTiles), matching: find.text(label)),
+              matching: find.byType(InkWell)),
+          matching: find.text(count),
+        );
+    expect(tile('TOTAL', '5'), findsOneWidget);
+    expect(tile('STOCK BAJO', '2'), findsOneWidget);
+    expect(tile('AGOTADOS / 86', '2'), findsOneWidget);
+    expect(tile('POR VENCER', '1'), findsOneWidget);
+
+    await tester.tap(tile('AGOTADOS / 86', '2'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 artículos'), findsOneWidget);
+    expect(inRow('Salmón', find.text('AGOTADO')), findsOneWidget);
+    expect(inRow('Vino', find.text('86')), findsOneWidget);
+
+    await tester.tap(tile('TOTAL', '5'));
+    await tester.pumpAndSettle();
+    expect(inRow('Arroz', find.text('OK')), findsOneWidget);
+
+    await tester.tap(find.text('ESTADO'));
+    await tester.pumpAndSettle();
+    expect(top(tester, 'Salmón'), lessThan(top(tester, 'Vino')));
+    expect(top(tester, 'Vino'), lessThan(top(tester, 'Lomo')));
+    expect(top(tester, 'Papa'), lessThan(top(tester, 'Arroz')));
   });
 
   testWidgets('ajusta el stock desde la fila', (tester) async {
@@ -179,9 +217,22 @@ void main() {
     expect(find.text('3 artículos'), findsOneWidget);
   });
 
+  testWidgets('se marca tocando el borde de la celda, sin abrir el detalle',
+      (tester) async {
+    await pumpScreen(tester);
+    await tester.tapAt(tester.getTopLeft(find.byKey(const ValueKey('Lomo'))) +
+        const Offset(2, 2));
+    await tester.pumpAndSettle();
+    expect(find.text('1 seleccionado'), findsOneWidget);
+    expect(find.byType(WebInventoryPanel), findsNothing);
+    await tester.tap(inRow('Lomo', find.byType(Checkbox)));
+    await tester.pumpAndSettle();
+    expect(find.text('1 seleccionado'), findsNothing);
+  });
+
   testWidgets('marcar todo selecciona solo lo que se ve', (tester) async {
     await pumpScreen(tester);
-    await tester.tap(find.text('Stock bajo').first);
+    await tester.tap(find.text('STOCK BAJO').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byType(Checkbox).first);
     await tester.pumpAndSettle();

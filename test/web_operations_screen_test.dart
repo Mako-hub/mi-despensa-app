@@ -241,6 +241,17 @@ void main() {
       await pumpScreen(tester);
       expect(find.text('Normal'), findsNothing);
       expect(find.text('Agotado'), findsWidgets);
+      await tester.tap(inRow('Bajo', find.byType(Checkbox)));
+      await tester.pumpAndSettle();
+      expect(find.text('1 seleccionado'), findsOneWidget);
+      await tester.tap(find.text('AGOTADOS / 86'));
+      await tester.pumpAndSettle();
+      // Lo que se deja de ver no queda marcado.
+      expect(find.text('1 seleccionado'), findsNothing);
+      expect(find.byKey(const ValueKey('Agotado')), findsOneWidget);
+      expect(find.byKey(const ValueKey('Bajo')), findsNothing);
+      await tester.tap(find.text('TOTAL'));
+      await tester.pumpAndSettle();
 
       await tester.tap(inRow('Bajo', find.text('Marcar 86')));
       await tester.pumpAndSettle();
@@ -264,7 +275,7 @@ void main() {
       await pumpScreen(tester, tab: 'Conteo');
       final fields = find.descendant(
           of: find.byType(ListView), matching: find.byType(TextField));
-      expect(tester.getSize(fields.first).height, greaterThanOrEqualTo(30));
+      expect(tester.getSize(fields.first).height, 22); // toda la fila
       // Orden: Agotado, Bajo, Batidora, Marcado, Normal.
       await tester.tap(fields.at(1));
       await tester.pump();
@@ -356,9 +367,15 @@ void main() {
           t.id: t,
       };
       await pumpScreen(tester, tab: 'Limpieza');
-      expect(inRow('Campana', find.text('Hecha')), findsOneWidget);
-      expect(inRow('Pisos', find.text('Pendiente')), findsOneWidget);
+      expect(inRow('Campana', find.text('HECHA')), findsOneWidget);
+      expect(inRow('Pisos', find.text('PENDIENTE')), findsOneWidget);
       expect(find.textContaining('Ana'), findsNWidgets(2));
+      await tester.tap(find.text('PENDIENTES'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('Campana')), findsNothing);
+      expect(find.byKey(const ValueKey('Pisos')), findsOneWidget);
+      await tester.tap(find.text('TOTAL'));
+      await tester.pumpAndSettle();
 
       // Otra persona cambia el título mientras tanto.
       firestore.cleaningTasks['r1']!['Pisos'] =
@@ -408,7 +425,7 @@ void main() {
         'Bacha': task('Bacha', 'shift', done: now)
       };
       await pumpScreen(tester, tab: 'Limpieza');
-      expect(find.text('Hecha'), findsOneWidget);
+      expect(find.text('HECHA'), findsOneWidget);
       await tester.tap(find.text('Marcar hecha'));
       await tester.pumpAndSettle();
       expect(firestore.cleaningTasks['r1']!['Bacha']!.lastCompletedBy, 'Leo');
@@ -440,6 +457,12 @@ void main() {
     testWidgets('equipos: traslada y reporta una falla', (tester) async {
       await pumpScreen(tester, tab: 'Equipos');
       expect(find.text('Normal'), findsNothing);
+      await tester.tap(find.text('EN MANTENIMIENTO'));
+      await tester.pumpAndSettle();
+      expect(find.text('Prestar / Mover'), findsNothing);
+      expect(find.text('Sin resultados'), findsOneWidget);
+      await tester.tap(find.text('TOTAL'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Prestar / Mover'));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<String>).first);

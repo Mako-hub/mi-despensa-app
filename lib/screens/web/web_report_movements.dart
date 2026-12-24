@@ -130,10 +130,7 @@ class _WebReportMovementsState extends State<WebReportMovements> {
         ),
       ],
       child: !_loaded
-          ? const Align(
-              alignment: Alignment.topCenter,
-              child: WebSkeleton(height: 140),
-            )
+          ? const WebTableLoading()
           : error != null
               ? WebTableEmpty(
                   icon: Icons.cloud_off_rounded,
@@ -163,10 +160,13 @@ class _WebReportMovementsState extends State<WebReportMovements> {
           label: context.tr('web_col_date'),
           width: 150,
           sortKey: (row) => row.$2.date?.millisecondsSinceEpoch,
-          cell: (context, row) => WebCellText(switch (row.$2.date) {
-            final day? => date.format(day),
-            null => null,
-          }),
+          cell: (context, row) => WebCellText(
+            switch (row.$2.date) {
+              final day? => date.format(day),
+              null => null,
+            },
+            mono: true,
+          ),
         ),
         WebColumn(
           label: context.tr('web_inv_col_product'),
@@ -214,5 +214,6 @@ class _WebReportMovementsState extends State<WebReportMovements> {
               : change > 0
                   ? WebPalette.success(context)
                   : WebPalette.danger(context),
+          mono: true,
         );
 }

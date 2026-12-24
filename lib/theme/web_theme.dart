@@ -550,3 +550,22 @@ TextStyle webSans(
     height: height,
   );
 }
+
+/// Letra de consola para títulos de planilla, números y fechas.
+TextStyle webMono(
+  BuildContext context, {
+  double? fontSize,
+  FontWeight? fontWeight,
+  Color? color,
+  double? letterSpacing,
+  double? height,
+}) {
+  final isDark = Theme.of(context).brightness == Brightness.dark;
+  return GoogleFonts.jetBrainsMono(
+    fontSize: fontSize,
+    fontWeight: fontWeight,
+    color: color ?? WebColors.ink(dark: isDark),
+    letterSpacing: letterSpacing,
+    height: height,
+  );
+}

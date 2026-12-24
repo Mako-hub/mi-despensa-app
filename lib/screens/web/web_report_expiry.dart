@@ -6,6 +6,7 @@ import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_report_export.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
@@ -50,9 +51,26 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
         rows.fold<double>(0, (sum, item) => sum + (stockValue(item) ?? 0));
 
     return WebTablePage(
+      tiles: [
+        WebSheetTile(
+          label: context.tr('web_rep_expired'),
+          value: '$expired',
+          color: expired == 0 ? null : WebPalette.danger(context),
+        ),
+        WebSheetTile(
+          label: context.tr('web_rep_expiring'),
+          value: '${rows.length - expired}',
+          color: WebPalette.warning(context),
+        ),
+        WebSheetTile(
+          label: context.tr('web_inv_col_value'),
+          value: webMoney(context, value),
+        ),
+      ],
       toolbar: [
         WebSearchField(onChanged: (text) => setState(() => _search = text)),
         WebSegmentedControl<int>(
+          dense: true,
           segments: [
             for (final days in _horizons)
               WebSegment(
@@ -62,19 +80,6 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
           ],
           selected: _days,
           onChanged: (days) => setState(() => _days = days),
-        ),
-        WebStat(
-          label: context.tr('web_rep_expired'),
-          value: '$expired',
-          color: expired == 0 ? null : WebPalette.danger(context),
-        ),
-        WebStat(
-          label: context.tr('web_rep_expiring'),
-          value: '${rows.length - expired}',
-        ),
-        WebStat(
-          label: context.tr('web_inv_col_value'),
-          value: webMoney(context, value),
         ),
         WebExportButtons(
           export: rows.isEmpty
@@ -116,12 +121,13 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
                       null => null,
                     },
                     color: webExpiryColor(context, item, now),
+                    mono: true,
                   ),
                 ),
                 WebColumn(
                   label: context.tr('web_col_status'),
                   width: 130,
-                  cell: (context, item) => _daysBadge(daysOf(item)),
+                  cell: (context, item) => _daysText(daysOf(item)),
                 ),
                 WebColumn(
                   label: context.tr('web_inv_col_stock'),
@@ -129,7 +135,9 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
                   alignEnd: true,
                   sortKey: (item) => item.quantity,
                   cell: (context, item) => WebCellText(
-                      '${formatQuantity(item.quantity)} ${item.inventoryUnit}'),
+                    '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                    mono: true,
+                  ),
                 ),
                 WebColumn(
                   label: context.tr('filter_location'),
@@ -143,26 +151,28 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
                   width: 110,
                   alignEnd: true,
                   sortKey: stockValue,
-                  cell: (context, item) =>
-                      WebCellText(switch (stockValue(item)) {
-                    final value? => webMoney(context, value),
-                    null => null,
-                  }),
+                  cell: (context, item) => WebCellText(
+                    switch (stockValue(item)) {
+                      final value? => webMoney(context, value),
+                      null => null,
+                    },
+                    mono: true,
+                  ),
                 ),
               ],
             ),
     );
   }
 
-  Widget _daysBadge(int days) => switch (days) {
-        < 0 => WebToneBadge(context.tr('expired_days_ago', {'days': -days}),
+  Widget _daysText(int days) => switch (days) {
+        < 0 => WebToneText(context.tr('expired_days_ago', {'days': -days}),
             tone: WebTone.danger),
-        <= InventoryQuery.expiringDays => WebToneBadge(
+        <= InventoryQuery.expiringDays => WebToneText(
             days == 0
                 ? context.tr('web_rep_today')
                 : context.tr('expires_in_days', {'days': days}),
             tone: WebTone.warning),
-        _ => WebToneBadge(context.tr('expires_in_days', {'days': days}),
+        _ => WebToneText(context.tr('expires_in_days', {'days': days}),
             tone: WebTone.neutral),
       };
 }

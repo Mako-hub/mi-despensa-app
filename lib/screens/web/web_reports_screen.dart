@@ -8,8 +8,8 @@ import 'package:mi_despensa_app/screens/web/web_report_export.dart';
 import 'package:mi_despensa_app/screens/web/web_report_low_stock.dart';
 import 'package:mi_despensa_app/screens/web/web_report_movements.dart';
 import 'package:mi_despensa_app/screens/web/web_report_valuation.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
-import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 
@@ -59,9 +59,8 @@ class _WebReportsScreenState extends State<WebReportsScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WebPageHeader(
+          WebSheetHeader(
             title: context.tr('reports'),
-            subtitle: context.tr('web_reports_subtitle'),
             actions: [
               WebExportMenu(
                 label: context.tr('web_rep_full_inventory'),
@@ -103,10 +102,7 @@ class _WebReportsScreenState extends State<WebReportsScreen> {
 
   Widget _buildEmpty(InventoryManagementProvider inventory) => WebTablePage(
         child: inventory.isLoading
-            ? const Align(
-                alignment: Alignment.topCenter,
-                child: WebSkeleton(height: 140),
-              )
+            ? const WebTableLoading()
             : WebTableEmpty(
                 icon: inventory.error == null
                     ? Icons.inventory_2_outlined

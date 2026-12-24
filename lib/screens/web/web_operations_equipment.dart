@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -22,6 +23,9 @@ class WebOperationsEquipment extends StatefulWidget {
 }
 
 class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
+  /// null = todos.
+  EquipmentStatus? _status;
+
   OperationsActions get _actions => OperationsActions(widget.restaurantId);
 
   static EquipmentStatus _statusOf(InventoryItem item) =>
@@ -35,7 +39,7 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
         EquipmentStatus.available => 3,
       };
 
-  static WebTone _tone(InventoryItem item) => switch (_statusOf(item)) {
+  static WebTone _toneOf(EquipmentStatus status) => switch (status) {
         EquipmentStatus.maintenance => WebTone.danger,
         EquipmentStatus.retired => WebTone.neutral,
         EquipmentStatus.inUse => WebTone.warning,
@@ -71,70 +75,100 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
           : HospitalityPresets.stationLabel(station, lang);
     }
 
+    final visible = [
+      for (final item in rows)
+        if (_status == null || _statusOf(item) == _status) item,
+    ];
+    WebSheetTile tile(EquipmentStatus? status, Color? color) => WebSheetTile(
+          label: status == null
+              ? context.tr('web_inv_tile_total')
+              : HospitalityPresets.equipmentStatusLabel(status, lang),
+          value:
+              '${rows.where((item) => status == null || _statusOf(item) == status).length}',
+          color: color,
+          active: _status == status,
+          onTap: () => setState(() => _status = status),
+        );
+
     return WebTablePage(
-      child: WebDataTable<InventoryItem>(
-        rows: rows,
-        idOf: (item) => item.id,
-        initialSort: 1,
-        columns: [
-          WebColumn(
-            label: context.tr('web_col_equipment'),
-            flex: 4,
-            sortKey: (item) => InventoryQuery.fold(item.productName),
-            cell: (context, item) => _buildName(item),
-          ),
-          WebColumn(
-            label: context.tr('web_col_status'),
-            width: 140,
-            sortKey: _urgency,
-            cell: (context, item) => WebToneBadge(
-              HospitalityPresets.equipmentStatusLabel(_statusOf(item), lang),
-              tone: _tone(item),
+      tiles: [
+        tile(null, null),
+        tile(EquipmentStatus.maintenance, WebPalette.danger(context)),
+        tile(EquipmentStatus.inUse, WebPalette.warning(context)),
+        tile(EquipmentStatus.available, WebPalette.success(context)),
+        tile(EquipmentStatus.retired, WebPalette.muted(context)),
+      ],
+      child: visible.isEmpty
+          ? WebTableEmpty(
+              icon: Icons.search_off_rounded,
+              title: context.tr('no_results_title'),
+            )
+          : WebDataTable<InventoryItem>(
+              rows: visible,
+              idOf: (item) => item.id,
+              initialSort: 1,
+              columns: [
+                WebColumn(
+                  label: context.tr('web_col_equipment'),
+                  flex: 4,
+                  sortKey: (item) => InventoryQuery.fold(item.productName),
+                  cell: (context, item) => _buildName(item),
+                ),
+                WebColumn(
+                  label: context.tr('web_col_status'),
+                  width: 140,
+                  sortKey: _urgency,
+                  cell: (context, item) => WebToneText(
+                    HospitalityPresets.equipmentStatusLabel(
+                        _statusOf(item), lang),
+                    tone: _toneOf(_statusOf(item)),
+                  ),
+                ),
+                WebColumn(
+                  label: context.tr('filter_location'),
+                  flex: 3,
+                  sortKey: names.location,
+                  cell: (context, item) =>
+                      WebCellText(names.location(item), tooltip: true),
+                ),
+                WebColumn(
+                  label: context.tr('web_inv_col_station'),
+                  flex: 2,
+                  sortKey: stationOf,
+                  cell: (context, item) => WebCellText(stationOf(item)),
+                ),
+                WebColumn(
+                  label: context.tr('web_col_notes'),
+                  flex: 3,
+                  minTableWidth: 1000,
+                  cell: (context, item) =>
+                      WebCellText(item.technicalNotes, tooltip: true),
+                ),
+                if (canAdjust) ...[
+                  WebColumn(
+                    label: '',
+                    width: 124,
+                    alignEnd: true,
+                    cell: (_, item) => WebRowButton(
+                      label: context.tr('transfer_move_btn'),
+                      onPressed: () => _actions.transfer(this.context, item),
+                    ),
+                  ),
+                  WebColumn(
+                    label: '',
+                    width: 124,
+                    cell: (_, item) => WebRowButton(
+                      label: context.tr(
+                          _statusOf(item) == EquipmentStatus.maintenance
+                              ? 'mark_ok_btn'
+                              : 'report_issue_btn'),
+                      onPressed: () =>
+                          _actions.changeStatus(this.context, item),
+                    ),
+                  ),
+                ],
+              ],
             ),
-          ),
-          WebColumn(
-            label: context.tr('filter_location'),
-            flex: 3,
-            sortKey: names.location,
-            cell: (context, item) =>
-                WebCellText(names.location(item), tooltip: true),
-          ),
-          WebColumn(
-            label: context.tr('web_inv_col_station'),
-            flex: 2,
-            sortKey: stationOf,
-            cell: (context, item) => WebCellText(stationOf(item)),
-          ),
-          WebColumn(
-            label: context.tr('web_col_notes'),
-            flex: 3,
-            minTableWidth: 1000,
-            cell: (context, item) =>
-                WebCellText(item.technicalNotes, tooltip: true),
-          ),
-          if (canAdjust) ...[
-            WebColumn(
-              label: '',
-              width: 124,
-              alignEnd: true,
-              cell: (_, item) => WebRowButton(
-                label: context.tr('transfer_move_btn'),
-                onPressed: () => _actions.transfer(this.context, item),
-              ),
-            ),
-            WebColumn(
-              label: '',
-              width: 124,
-              cell: (_, item) => WebRowButton(
-                label: context.tr(_statusOf(item) == EquipmentStatus.maintenance
-                    ? 'mark_ok_btn'
-                    : 'report_issue_btn'),
-                onPressed: () => _actions.changeStatus(this.context, item),
-              ),
-            ),
-          ],
-        ],
-      ),
     );
   }
 
@@ -151,7 +185,7 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
           Tooltip(
             message: notes,
             child: Icon(Icons.sticky_note_2_outlined,
-                size: 15, color: WebPalette.muted(context)),
+                size: 13, color: WebPalette.muted(context)),
           ),
         ],
       ],

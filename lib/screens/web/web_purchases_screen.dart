@@ -4,6 +4,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_purchase_group_card.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/purchase_order.dart';
@@ -57,9 +58,9 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WebPageHeader(
+          WebSheetHeader(
             title: context.tr('nav_purchases'),
-            subtitle: context.tr('web_purchases_subtitle'),
+            count: items.isEmpty ? null : _summaryOf(all),
             actions: [
               if (items.isNotEmpty) ...[
                 WebSegmentedControl<bool>(
@@ -95,31 +96,32 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
               padding: WebColors.pagePadding,
               child: _buildEmpty(inventory),
             )
-          else ...[
-            _buildSummary(all),
+          else
             Expanded(
-              child: ListView.separated(
-                padding: WebColors.pagePadding,
-                itemCount: groups.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                // Sin tapar el context de la pantalla: la tarjeta desaparece al
-                // recibir su pedido y el aviso se perdería.
-                itemBuilder: (_, index) {
-                  final group = groups[index];
-                  return WebPurchaseGroupCard(
-                    key: ValueKey('group_${group.supplier?.id}_$_grouped'),
-                    group: group,
-                    title: _titleOf(group),
-                    actions: _actions,
-                    canAdjust: canAdjust,
-                    busy: _busy,
-                    onReceiveAll: () =>
-                        _run(() => _actions.receiveAll(context, group.items)),
-                  );
-                },
+              child: ColoredBox(
+                color: WebPalette.surface(context),
+                child: WebSheetRules(
+                  child: ListView.builder(
+                    itemCount: groups.length,
+                    // Sin tapar el context de la pantalla: la tarjeta desaparece al
+                    // recibir su pedido y el aviso se perdería.
+                    itemBuilder: (_, index) {
+                      final group = groups[index];
+                      return WebPurchaseGroupCard(
+                        key: ValueKey('group_${group.supplier?.id}_$_grouped'),
+                        group: group,
+                        title: _titleOf(group),
+                        actions: _actions,
+                        canAdjust: canAdjust,
+                        busy: _busy,
+                        onReceiveAll: () => _run(
+                            () => _actions.receiveAll(context, group.items)),
+                      );
+                    },
+                  ),
+                ),
               ),
             ),
-          ],
         ],
       ),
     );
@@ -130,21 +132,10 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
     return group.supplier?.name ?? context.tr('unassigned_supplier');
   }
 
-  Widget _buildSummary(PurchaseGroup all) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-        child: Text(
-          [
-            context.trPlural('assigned_products_count', all.items.length),
-            '${context.tr('web_buy_estimated')}: ${webPurchaseTotal(context, all)}',
-          ].join(' · '),
-          style: webTabular(webSans(
-            context,
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: WebPalette.muted(context),
-          )),
-        ),
-      );
+  String _summaryOf(PurchaseGroup all) => [
+        context.trPlural('assigned_products_count', all.items.length),
+        '${context.tr('web_buy_estimated')}: ${webPurchaseTotal(context, all)}',
+      ].join(' · ');
 
   Widget _buildEmpty(InventoryManagementProvider inventory) {
     if (inventory.isLoading) return const WebSkeleton(height: 140);

@@ -1235,6 +1235,8 @@ void main() {
         'loc_freezer',
         'stock_prefix',
         'web_inv_col_stock',
+        'web_inv_tile_total',
+        'web_inv_status_ok',
         'staff_fallback',
         'brand_label',
         'equip_available',

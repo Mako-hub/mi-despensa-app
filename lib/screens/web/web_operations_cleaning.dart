@@ -7,6 +7,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -55,29 +56,40 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
     final inventory = context.watch<InventoryManagementProvider>();
     final tasks = inventory.cleaningTasks;
     final error = tasks.isEmpty ? inventory.cleaningError : null;
-    final rows = [
+    final filtered = [
       for (final task in tasks)
-        if ((_done == null || task.isDoneAt(now) == _done) &&
-            (_zone == null || task.zone == _zone) &&
+        if ((_zone == null || task.zone == _zone) &&
             (_frequency == null || task.frequency == _frequency))
           task,
     ]..sort((a, b) => a.title.compareTo(b.title));
+    final rows = [
+      for (final task in filtered)
+        if (_done == null || task.isDoneAt(now) == _done) task,
+    ];
 
     String zoneOf(CleaningTask task) =>
         HospitalityPresets.stationLabel(task.zone, lang);
 
+    // Cada número es lo que se ve al tocarlo, con los demás filtros puestos.
+    WebSheetTile tile(bool? done, String label, Color? color) => WebSheetTile(
+          label: context.tr(label),
+          value:
+              '${filtered.where((task) => done == null || task.isDoneAt(now) == done).length}',
+          color: color,
+          active: _done == done,
+          onTap: () => setState(() => _done = done),
+        );
+
     return WebTablePage(
+      tiles: [
+        if (tasks.isNotEmpty) ...[
+          tile(null, 'web_inv_tile_total', null),
+          tile(false, 'web_clean_pending', WebPalette.warning(context)),
+          tile(true, 'web_clean_done', WebPalette.success(context)),
+        ],
+      ],
       toolbar: [
         if (tasks.isNotEmpty) ...[
-          WebSegmentedControl<bool?>(
-            segments: [
-              WebSegment(value: null, label: context.tr('filter_all')),
-              WebSegment(value: false, label: context.tr('web_clean_pending')),
-              WebSegment(value: true, label: context.tr('web_clean_done')),
-            ],
-            selected: _done,
-            onChanged: (done) => setState(() => _done = done),
-          ),
           WebFilterMenu(
             label: context.tr('zone_label'),
             allLabel: context.tr('web_all_zones'),
@@ -99,12 +111,14 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
         ],
         if (canManage) ...[
           WebButton(
+            dense: true,
             icon: Icons.auto_awesome_outlined,
             label: context.tr('load_suggested_tasks'),
             enabled: !_busy,
             onPressed: () => _run(() => _actions.loadSuggestedTasks(context)),
           ),
           WebPrimaryButton(
+            dense: true,
             icon: Icons.add_rounded,
             label: context.tr('new_task_btn'),
             onPressed: () => _actions.addCleaningTask(context),
@@ -157,9 +171,9 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                   width: 110,
                   sortKey: (task) => task.isDoneAt(now) ? 1 : 0,
                   cell: (context, task) => task.isDoneAt(now)
-                      ? WebToneBadge(context.tr('web_clean_is_done'),
+                      ? WebToneText(context.tr('web_clean_is_done'),
                           tone: WebTone.success)
-                      : WebToneBadge(context.tr('web_clean_is_pending'),
+                      : WebToneText(context.tr('web_clean_is_pending'),
                           tone: WebTone.warning),
                 ),
                 WebColumn(
@@ -178,6 +192,7 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                       null => null,
                     },
                     tooltip: true,
+                    mono: true,
                   ),
                 ),
                 if (canAdjust)
@@ -196,8 +211,8 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                 if (canManage)
                   WebColumn(
                     label: '',
-                    width: 48,
-                    cell: (_, task) => WebIconButton(
+                    width: 36,
+                    cell: (_, task) => WebRowIconButton(
                       icon: Icons.delete_outline_rounded,
                       tooltip: context.tr('delete'),
                       onPressed: () => _actions.deleteTask(this.context, task),
@@ -218,7 +233,7 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
           Tooltip(
             message: context.tr('chemical_notes_line', {'notes': notes}),
             child: Icon(Icons.science_outlined,
-                size: 15, color: WebPalette.warning(context)),
+                size: 13, color: WebPalette.warning(context)),
           ),
         ],
       ],

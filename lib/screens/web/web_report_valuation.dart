@@ -6,6 +6,7 @@ import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_report_export.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
@@ -46,18 +47,20 @@ class _WebReportValuationState extends State<WebReportValuation> {
     final percent = NumberFormat('0.0', context.langCode);
 
     return WebTablePage(
-      toolbar: [
-        WebSearchField(onChanged: (text) => setState(() => _search = text)),
-        WebStat(
+      tiles: [
+        WebSheetTile(
           label: context.tr('web_rep_total'),
           value: webMoney(context, total),
         ),
-        WebStat(
+        WebSheetTile(
           label: context.tr('valued_products'),
           value: '${rows.length}',
         ),
-        if (unpriced > 0)
-          WebStat(label: context.tr('web_count_unpriced'), value: '$unpriced'),
+        WebSheetTile(
+            label: context.tr('web_count_unpriced'), value: '$unpriced'),
+      ],
+      toolbar: [
+        WebSearchField(onChanged: (text) => setState(() => _search = text)),
         WebExportButtons(
           export: rows.isEmpty
               ? null
@@ -119,15 +122,19 @@ class _WebReportValuationState extends State<WebReportValuation> {
                   alignEnd: true,
                   sortKey: (item) => item.quantity,
                   cell: (context, item) => WebCellText(
-                      '${formatQuantity(item.quantity)} ${item.inventoryUnit}'),
+                    '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
+                    mono: true,
+                  ),
                 ),
                 WebColumn(
                   label: context.tr('web_col_unit_cost'),
                   width: 120,
                   alignEnd: true,
                   sortKey: unitCost,
-                  cell: (context, item) =>
-                      WebCellText('\$${money.format(unitCost(item) ?? 0)}'),
+                  cell: (context, item) => WebCellText(
+                    '\$${money.format(unitCost(item) ?? 0)}',
+                    mono: true,
+                  ),
                 ),
                 WebColumn(
                   label: context.tr('web_inv_col_value'),
@@ -135,16 +142,21 @@ class _WebReportValuationState extends State<WebReportValuation> {
                   alignEnd: true,
                   sortKey: stockValue,
                   cell: (context, item) => WebCellText(
-                      webMoney(context, stockValue(item) ?? 0),
-                      strong: true),
+                    webMoney(context, stockValue(item) ?? 0),
+                    strong: true,
+                    mono: true,
+                  ),
                 ),
                 WebColumn(
                   label: '%',
                   width: 80,
                   alignEnd: true,
-                  cell: (context, item) => WebCellText(total == 0
-                      ? null
-                      : '${percent.format((stockValue(item) ?? 0) / total * 100)} %'),
+                  cell: (context, item) => WebCellText(
+                    total == 0
+                        ? null
+                        : '${percent.format((stockValue(item) ?? 0) / total * 100)} %',
+                    mono: true,
+                  ),
                 ),
               ],
             ),

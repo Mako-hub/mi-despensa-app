@@ -8,6 +8,7 @@ import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
@@ -68,7 +69,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
                 Text(
                   context.tr('web_count_help'),
                   style: webSans(context,
-                      fontSize: 12, color: WebPalette.muted(context)),
+                      fontSize: 11.5, color: WebPalette.muted(context)),
                 ),
             ],
             child: rows.isEmpty
@@ -115,7 +116,9 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
             width: 110,
             alignEnd: true,
             cell: (context, item) => WebCellText(
-                '${formatQuantity(item.quantity)} ${item.inventoryUnit}'),
+              '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
+              mono: true,
+            ),
           ),
           WebColumn(
             label: context.tr('web_col_counted'),
@@ -143,6 +146,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
                 '${difference > 0 ? '+' : ''}${formatQuantity(difference)} '
                 '${item.inventoryUnit}',
                 color: _differenceColor(difference),
+                mono: true,
               );
             },
           ),
@@ -158,6 +162,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
               return WebCellText(
                 value == null ? null : webSignedMoney(context, value),
                 color: value == null ? null : _differenceColor(value),
+                mono: true,
               );
             },
           ),
@@ -177,7 +182,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
   ) =>
       Container(
         width: double.infinity,
-        padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
         decoration: BoxDecoration(
           color: WebPalette.surface(context),
           border: Border(top: BorderSide(color: WebPalette.border(context))),
@@ -270,7 +275,7 @@ class _CountFieldState extends State<_CountField> {
     final invalid =
         widget.text.isNotEmpty && StockCount.parse(widget.text) == null;
     final error = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(WebColors.radiusSm),
+      borderRadius: BorderRadius.circular(WebSheet.controlRadius),
       borderSide: BorderSide(color: WebPalette.danger(context)),
     );
     return Semantics(
@@ -285,11 +290,11 @@ class _CountFieldState extends State<_CountField> {
           FilteringTextInputFormatter.allow(RegExp('[0-9.,]')),
         ],
         onChanged: widget.onChanged,
-        style: webTabular(webSans(context, fontSize: 13)),
+        style: webMono(context, fontSize: 11.5),
         decoration: InputDecoration(
           enabledBorder: invalid ? error : null,
           focusedBorder: invalid ? error : null,
-          constraints: const BoxConstraints(maxHeight: WebColors.controlHeight),
+          constraints: const BoxConstraints(maxHeight: WebSheet.rowHeight - 2),
           contentPadding:
               const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         ),

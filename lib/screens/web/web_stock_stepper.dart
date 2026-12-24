@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
@@ -12,11 +13,15 @@ class WebStockStepper extends StatelessWidget {
   final InventoryItemActions actions;
   final bool enabled;
 
+  /// Para las filas de planilla.
+  final bool dense;
+
   const WebStockStepper({
     super.key,
     required this.item,
     required this.actions,
     required this.enabled,
+    this.dense = false,
   });
 
   @override
@@ -24,6 +29,7 @@ class WebStockStepper extends StatelessWidget {
         quantity: item.quantity,
         unit: item.inventoryUnit,
         enabled: enabled,
+        dense: dense,
         onAdjust: (delta) => actions.adjustQuantity(context, delta),
         onSet: (quantity) => actions.setQuantity(context, quantity),
       );
@@ -35,6 +41,10 @@ class WebQuantityStepper extends StatefulWidget {
   final double quantity;
   final String unit;
   final bool enabled;
+
+  /// Para las filas de planilla.
+  final bool dense;
+
   final ValueChanged<double> onAdjust;
   final ValueChanged<double> onSet;
 
@@ -43,6 +53,7 @@ class WebQuantityStepper extends StatefulWidget {
     required this.quantity,
     required this.unit,
     required this.enabled,
+    this.dense = false,
     required this.onAdjust,
     required this.onSet,
   });
@@ -82,6 +93,15 @@ class _WebQuantityStepperState extends State<WebQuantityStepper> {
     widget.onSet(quantity);
   }
 
+  TextStyle _numberStyle({FontWeight? fontWeight, Color? color}) => widget.dense
+      ? webMono(context, fontSize: 11.5, fontWeight: fontWeight, color: color)
+      : webTabular(webSans(
+          context,
+          fontSize: 13,
+          fontWeight: fontWeight,
+          color: color,
+        ));
+
   @override
   Widget build(BuildContext context) {
     if (_editing) {
@@ -94,29 +114,35 @@ class _WebQuantityStepperState extends State<WebQuantityStepper> {
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           onSubmitted: _submit,
-          style: webTabular(webSans(context, fontSize: 13)),
+          style: _numberStyle(),
           decoration: InputDecoration(
             suffixText: widget.unit,
-            constraints:
-                const BoxConstraints(maxHeight: WebColors.controlHeight),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            constraints: BoxConstraints(
+              maxHeight: widget.dense
+                  ? WebSheet.rowHeight - 2
+                  : WebColors.controlHeight,
+            ),
+            // En escritorio el tema le resta 8px al alto del campo.
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: 8,
+              vertical: widget.dense ? 8 : 0,
+            ),
           ),
         ),
       );
     }
 
+    final text = '${InventoryItemActions.formatQuantity(widget.quantity)} '
+        '${widget.unit}';
     final label = Text(
-      '${InventoryItemActions.formatQuantity(widget.quantity)} '
-      '${widget.unit}',
+      text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       textAlign: TextAlign.center,
-      style: webTabular(webSans(
-        context,
-        fontSize: 13,
+      style: _numberStyle(
         fontWeight: FontWeight.w600,
         color: WebPalette.title(context),
-      )),
+      ),
     );
     if (!widget.enabled) return label;
 
@@ -126,13 +152,17 @@ class _WebQuantityStepperState extends State<WebQuantityStepper> {
             enabled: widget.quantity > 0),
         Expanded(
           child: Tooltip(
-            message: context.tr('web_inv_exact_quantity'),
+            // En la planilla una unidad larga puede quedar cortada.
+            message: [
+              if (widget.dense) text,
+              context.tr('web_inv_exact_quantity'),
+            ].join(' · '),
             waitDuration: const Duration(milliseconds: 600),
             child: InkWell(
               onTap: _startEditing,
               borderRadius: BorderRadius.circular(WebColors.radiusXs),
               child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+                padding: EdgeInsets.symmetric(vertical: widget.dense ? 2 : 6),
                 child: label,
               ),
             ),
@@ -144,16 +174,18 @@ class _WebQuantityStepperState extends State<WebQuantityStepper> {
   }
 
   Widget _button(IconData icon, String tooltip, double delta,
-          {bool enabled = true}) =>
-      IconButton(
-        icon: Icon(icon, size: 16),
-        tooltip: context.tr(tooltip),
-        style: IconButton.styleFrom(
-          fixedSize: const Size(28, 28),
-          minimumSize: const Size(28, 28),
-          padding: EdgeInsets.zero,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        ),
-        onPressed: enabled ? () => widget.onAdjust(delta) : null,
-      );
+      {bool enabled = true}) {
+    final size = widget.dense ? const Size(22, 20) : const Size(28, 28);
+    return IconButton(
+      icon: Icon(icon, size: widget.dense ? 13 : 16),
+      tooltip: context.tr(tooltip),
+      style: IconButton.styleFrom(
+        fixedSize: size,
+        minimumSize: size,
+        padding: EdgeInsets.zero,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
+      onPressed: enabled ? () => widget.onAdjust(delta) : null,
+    );
+  }
 }

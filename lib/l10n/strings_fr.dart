@@ -129,6 +129,10 @@ const Map<String, String> stringsFr = {
   'web_inv_plus_one': 'Ajouter un',
   'web_inv_exact_quantity': 'Saisir la quantité exacte',
   'web_inv_more_actions': 'Autres actions',
+  'web_showing': 'Affichés',
+  'web_inv_tile_total': 'Total',
+  'web_inv_tile_out': 'Épuisés / 86',
+  'web_inv_status_ok': 'OK',
   'web_inventory_subtitle':
       'Suivez les stocks, les minimums et les alertes en temps réel.',
   'web_buy_by_supplier': 'Par fournisseur',

@@ -23,6 +23,7 @@ enum StockFilter { all, low, out, expiring }
 
 enum InventorySort {
   product,
+  status,
   stock,
   minimum,
   location,
@@ -167,6 +168,10 @@ class InventoryQuery {
       items.where((item) => _matches(item, now)).toList()
         ..sort((a, b) => _compare(a, b, names));
 
+  /// Cuántos ítems pasan los filtros.
+  int count(List<InventoryItem> items, DateTime now) =>
+      items.where((item) => _matches(item, now)).length;
+
   bool _matches(InventoryItem item, DateTime now) {
     if (type != null && item.itemType != type) return false;
     if (locationId != null && item.locationId != locationId) return false;
@@ -218,6 +223,7 @@ class InventoryQuery {
   Comparable<Object>? _sortKey(InventoryItem item, InventoryNames names) {
     final Object? key = switch (sort) {
       InventorySort.product => fold(item.productName),
+      InventorySort.status => StockStatus.of(item).index,
       InventorySort.stock => item.quantity,
       InventorySort.minimum => item.minimumStockLevel,
       InventorySort.location => _foldOrNull(names.location(item)),

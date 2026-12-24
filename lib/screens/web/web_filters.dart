@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/date_ranges.dart';
 
-/// Búsqueda de una tabla web (32px de alto).
+/// Búsqueda de una tabla web (26px de alto).
 class WebSearchField extends StatelessWidget {
   final TextEditingController? controller;
   final ValueChanged<String> onChanged;
@@ -24,13 +25,20 @@ class WebSearchField extends StatelessWidget {
         child: TextField(
           controller: controller,
           onChanged: onChanged,
-          style: webSans(context, fontSize: 12.5),
+          style: webSans(context, fontSize: 11.5),
           decoration: InputDecoration(
             hintText: context.tr('search_hint'),
-            prefixIcon: const Icon(Icons.search_rounded, size: 17),
+            hintStyle: webSans(
+              context,
+              fontSize: 11.5,
+              color: WebPalette.muted(context),
+            ),
+            prefixIcon: const Icon(Icons.search_rounded, size: 14),
+            prefixIconConstraints: const BoxConstraints(minWidth: 28),
             constraints:
-                const BoxConstraints(maxHeight: WebColors.controlHeight),
-            contentPadding: EdgeInsets.zero,
+                const BoxConstraints(maxHeight: WebSheet.controlHeight),
+            // En escritorio el tema le resta 8px al alto del campo.
+            contentPadding: const EdgeInsets.symmetric(vertical: 10),
           ),
         ),
       );
@@ -75,6 +83,7 @@ class WebDateRangeButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final format = DateFormat.yMd(context.langCode);
     return WebButton(
+      dense: true,
       icon: Icons.date_range_outlined,
       label: '${format.format(range.start)} – ${format.format(range.end)}',
       onPressed: () async {
@@ -87,13 +96,14 @@ class WebDateRangeButton extends StatelessWidget {
 
 /// Filtro desplegable; `null` significa "todos".
 class WebFilterMenu extends StatelessWidget {
-  static const double _maxLabelWidth = 150;
+  static const double defaultLabelWidth = 150;
 
   final String label;
   final String allLabel;
   final Map<String, String> options;
   final String? selected;
   final ValueChanged<String?> onSelected;
+  final double maxLabelWidth;
 
   const WebFilterMenu({
     super.key,
@@ -102,6 +112,7 @@ class WebFilterMenu extends StatelessWidget {
     required this.options,
     required this.selected,
     required this.onSelected,
+    this.maxLabelWidth = defaultLabelWidth,
   });
 
   @override
@@ -132,7 +143,9 @@ class WebFilterMenu extends StatelessWidget {
             ? WebPalette.primarySoft(context)
             : WebPalette.surface(context),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(WebColors.radiusSm),
+          borderRadius: BorderRadius.circular(
+            WebSheet.controlRadius,
+          ),
           side: BorderSide(
             color: active
                 ? WebPalette.primary(context)
@@ -143,27 +156,31 @@ class WebFilterMenu extends StatelessWidget {
         child: InkWell(
           onTap: () => menu.isOpen ? menu.close() : menu.open(),
           child: SizedBox(
-            height: WebColors.controlHeight,
+            height: WebSheet.controlHeight,
             child: Padding(
-              padding: const EdgeInsets.only(left: 11, right: 6),
+              padding: const EdgeInsets.only(left: 8, right: 3),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: _maxLabelWidth),
+                    constraints: BoxConstraints(maxWidth: maxLabelWidth),
                     child: Text(
                       options[selected] ?? label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: webSans(
                         context,
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: active ? FontWeight.w600 : FontWeight.w500,
                         color: color,
                       ),
                     ),
                   ),
-                  Icon(Icons.arrow_drop_down_rounded, size: 18, color: color),
+                  Icon(
+                    Icons.arrow_drop_down_rounded,
+                    size: 16,
+                    color: color,
+                  ),
                 ],
               ),
             ),

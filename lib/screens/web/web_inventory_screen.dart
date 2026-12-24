@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
@@ -35,6 +36,7 @@ class WebInventoryScreen extends StatefulWidget {
 class _WebInventoryScreenState extends State<WebInventoryScreen> {
   /// Desde este ancho el panel convive con la tabla; si no, la tapa.
   static const double _sidePanelMinWidth = 1240;
+  static const double _panelGap = 8;
 
   final _searchController = TextEditingController();
   InventoryQuery _query = const InventoryQuery();
@@ -155,17 +157,21 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WebPageHeader(
+          WebSheetHeader(
             title: context.tr('nav_inventory'),
-            subtitle: context.tr('web_inventory_subtitle'),
-            actions: [
-              if (canManage)
-                WebPrimaryButton(
-                  icon: Icons.add_rounded,
-                  label: context.tr('add_product_title'),
-                  onPressed: _addProduct,
-                ),
-            ],
+            count: all.isEmpty
+                ? null
+                : context.trPlural('items_singular_plural', visible.length),
+            actions: selected.isNotEmpty
+                ? _selectionActions(selected)
+                : [
+                    if (canManage)
+                      WebPrimaryButton(
+                        icon: Icons.add_rounded,
+                        label: context.tr('add_product_title'),
+                        onPressed: _addProduct,
+                      ),
+                  ],
           ),
           if (all.isEmpty)
             Padding(
@@ -173,6 +179,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
               child: _buildEmpty(inventory, canManage),
             )
           else ...[
+            _buildTiles(all, now),
             WebInventoryFilters(
               query: _query,
               searchController: _searchController,
@@ -184,25 +191,21 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
               onChanged: (query) => setState(() => _query = query),
               onClear: _clearFilters,
             ),
-            _buildSummary(visible.length, selected),
             Expanded(
-              child: Padding(
-                padding: WebColors.pagePadding,
-                child: _buildContent(
-                  visible.isEmpty ? _buildNoResults() : table,
-                  open == null
-                      ? null
-                      : WebInventoryPanel(
-                          key: ValueKey('panel_${open.id}'),
-                          item: open,
-                          names: names,
-                          now: now,
-                          canAdjust: canAdjust,
-                          canManage: canManage,
-                          actions: actionsFor(open),
-                          onClose: () => setState(() => _openItemId = null),
-                        ),
-                ),
+              child: _buildContent(
+                visible.isEmpty ? _buildNoResults() : table,
+                open == null
+                    ? null
+                    : WebInventoryPanel(
+                        key: ValueKey('panel_${open.id}'),
+                        item: open,
+                        names: names,
+                        now: now,
+                        canAdjust: canAdjust,
+                        canManage: canManage,
+                        actions: actionsFor(open),
+                        onClose: () => setState(() => _openItemId = null),
+                      ),
               ),
             ),
           ],
@@ -218,15 +221,16 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
           return Stack(
             children: [
               Positioned.fill(
-                right:
-                    panel != null && beside ? WebInventoryPanel.width + 12 : 0,
+                right: panel != null && beside
+                    ? WebInventoryPanel.width + _panelGap * 2
+                    : 0,
                 child: table,
               ),
               if (panel != null)
                 Positioned(
-                  top: 0,
-                  right: 0,
-                  bottom: 0,
+                  top: _panelGap,
+                  right: _panelGap,
+                  bottom: _panelGap,
                   width: WebInventoryPanel.width,
                   child: panel,
                 ),
@@ -235,47 +239,56 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
         },
       );
 
-  /// Cantidad de resultados o, con algo marcado, las acciones en lote.
-  Widget _buildSummary(int count, List<InventoryItem> selected) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: SizedBox(
-          height: WebColors.controlHeight,
-          child: Row(
-            children: [
-              Text(
-                selected.isEmpty
-                    ? context.trPlural('items_singular_plural', count)
-                    : context.trPlural('web_inv_selected', selected.length),
-                style: webSans(
-                  context,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: selected.isEmpty
-                      ? WebPalette.muted(context)
-                      : WebPalette.title(context),
-                ),
-              ),
-              if (selected.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                WebPrimaryButton(
-                  icon: Icons.add_shopping_cart_rounded,
-                  label: context.tr('web_inv_send_to_purchases'),
-                  enabled: !_busy,
-                  onPressed: () => _sendToPurchases(selected),
-                ),
-                const SizedBox(width: 6),
-                WebButton(
-                  label: context.tr('web_inv_clear_selection'),
-                  onPressed: () => setState(() => _selected = const {}),
-                ),
-              ],
-            ],
-          ),
-        ),
+  /// Cada número es lo que se ve al tocarlo, con los demás filtros puestos.
+  Widget _buildTiles(List<InventoryItem> all, DateTime now) => WebSheetTiles(
+        tiles: [
+          for (final (value, label, color) in [
+            (
+              StockFilter.all,
+              'web_inv_tile_total',
+              WebPalette.primaryInk(context),
+            ),
+            (StockFilter.low, 'filter_low', WebPalette.warning(context)),
+            (StockFilter.out, 'web_inv_tile_out', WebPalette.danger(context)),
+            (StockFilter.expiring, 'filter_expiring', WebPalette.info(context)),
+          ])
+            WebSheetTile(
+              label: context.tr(label),
+              value: '${_query.copyWith(stock: value).count(all, now)}',
+              color: color,
+              active: _query.stock == value,
+              onTap: () =>
+                  setState(() => _query = _query.copyWith(stock: value)),
+            ),
+        ],
       );
 
-  Widget _buildNoResults() => Align(
+  /// Con algo marcado, las acciones en lote toman el lugar de "Agregar".
+  List<Widget> _selectionActions(List<InventoryItem> selected) => [
+        Text(
+          context.trPlural('web_inv_selected', selected.length),
+          style: webMono(
+            context,
+            fontSize: 11,
+            fontWeight: FontWeight.w700,
+            color: WebPalette.primaryInk(context),
+          ),
+        ),
+        WebPrimaryButton(
+          icon: Icons.add_shopping_cart_rounded,
+          label: context.tr('web_inv_send_to_purchases'),
+          enabled: !_busy,
+          onPressed: () => _sendToPurchases(selected),
+        ),
+        WebButton(
+          label: context.tr('web_inv_clear_selection'),
+          onPressed: () => setState(() => _selected = const {}),
+        ),
+      ];
+
+  Widget _buildNoResults() => Container(
         alignment: Alignment.topCenter,
+        padding: const EdgeInsets.all(16),
         child: WebEmptyPanel(
           icon: Icons.search_off_rounded,
           title: context.tr('no_results_title'),
