@@ -19,9 +19,9 @@ class WebSheet {
         WebPalette.surface2(context),
       );
 
-  /// El ámbar de los títulos de columna, un poco más claro.
+  /// Encabezado de un grupo: el ámbar de los títulos de columna, más oscuro.
   static Color groupColor(BuildContext context) =>
-      tint(context, WebPalette.isDark(context) ? 0.18 : 0.06);
+      tint(context, WebPalette.isDark(context) ? 0.05 : 0.24);
 
   static Color rowLine(BuildContext context) =>
       WebPalette.border(context).withValues(alpha: 0.8);
