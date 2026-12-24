@@ -235,6 +235,24 @@ service cloud.firestore {
           && !existsAfter(path);
       }
 
+      // El dueño de un local sin empresa lo pasa a una de la que es ADMIN,
+      // incluso en la misma operación que la crea. No toca al resto del equipo.
+      function isMovingIntoCompany() {
+        let data = request.resource.data;
+        let uid = request.auth.uid;
+        return resource.data.ownerId == uid
+          && resource.data.get('companyId', '') == ''
+          && data.companyId is string && data.companyId != ''
+          && uid in getAfter(/databases/$(database)/documents/companies/$(data.companyId)).data.admins
+          && data.diff(resource.data).affectedKeys()
+            .hasOnly(['companyId', 'ownerId', 'assignedUsers', 'userRoles', 'joinCode'])
+          && !('joinCode' in data)
+          && data.ownerId == ''
+          && data.assignedUsers == resource.data.assignedUsers.removeAll([uid])
+          && data.userRoles.diff(resource.data.userRoles).affectedKeys().hasOnly([uid])
+          && !(uid in data.userRoles);
+      }
+
       allow read: if isVerified() && (
         request.auth.uid in resource.data.assignedUsers
         || resource.data.ownerId == request.auth.uid
@@ -244,6 +262,7 @@ service cloud.firestore {
       allow create: if isVerified() && isValidNewVenue();
       allow update: if isVerified() && (
         isAcceptingInvite()
+        || isMovingIntoCompany()
         || (
           (roleIn(resource.data) == 'UserRole.owner' || isGlobalAdmin())
           && isValidStaffUpdate()

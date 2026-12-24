@@ -1338,6 +1338,20 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                     showCreateVenueDialog(context, appConfig);
                   },
                 ),
+              if (appConfig.canCreateCompany)
+                ListTile(
+                  leading: TintedIcon(
+                    icon: Icons.apartment_rounded,
+                    color: Theme.of(dialogCtx).colorScheme.primary,
+                    size: 38,
+                    iconSize: 19,
+                  ),
+                  title: Text(dialogCtx.tr('company_create')),
+                  onTap: () {
+                    Navigator.pop(dialogCtx);
+                    showCreateCompanyDialog(context, appConfig);
+                  },
+                ),
               for (final invite in appConfig.pendingInvites)
                 ListTile(
                   leading: TintedIcon(

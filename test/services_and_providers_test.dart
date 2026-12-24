@@ -209,9 +209,20 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<Company> createCompany(String name, AppUser admin) async =>
-      companies['c${companies.length + 1}'] =
-          Company(id: 'c${companies.length + 1}', name: name, admins: [admin]);
+  Future<Company> createCompany(String name, AppUser admin,
+      {List<Restaurant> venues = const []}) async {
+    final id = 'c${companies.length + 1}';
+    for (final venue in venues) {
+      restaurants[venue.id] = Restaurant.fromMap({
+        ...restaurants[venue.id]!.toMap(),
+        'companyId': id,
+        'ownerId': '',
+        'assignedUsers': [...venue.assignedUsers]..remove(admin.uid),
+        'userRoles': {...venue.userRoles}..remove(admin.uid),
+      }, venue.id);
+    }
+    return companies[id] = Company(id: id, name: name, admins: [admin]);
+  }
 
   @override
   Future<List<Company>> getCompaniesByAdmin(String userId) async =>
@@ -842,6 +853,38 @@ void main() {
           expect(config.canManageStaff(id), isTrue);
           expect(config.canAdjustStock(id), isTrue);
         }
+      });
+
+      test('el dueño de locales sin empresa la crea con ellos adentro',
+          () async {
+        for (final (id, owner) in [
+          ('r1', 'jefe'),
+          ('r2', 'jefe'),
+          ('r3', 'z')
+        ]) {
+          firestore.restaurants[id] = Restaurant(
+            id: id,
+            name: id,
+            address: 'Dir',
+            ownerId: owner,
+            assignedUsers: {owner, 'jefe', 'ana'}.toList(),
+            userRoles: {'ana': UserRole.employee.toString()},
+          );
+        }
+        // Quien solo trabaja ahí no puede.
+        await config.syncAfterAuth(person('ana'));
+        expect(config.canCreateCompany, isFalse);
+
+        await config.syncAfterAuth(person('jefe'));
+        await config.createCompany('EngelGroup');
+
+        expect(config.canCreateCompany, isFalse);
+        expect(config.selectedRestaurant?.id, 'r1');
+        expect(config.invitableVenues.map((v) => v.id), ['r1', 'r2']);
+        expect(config.roleForRestaurant('r2'), UserRole.admin);
+        expect(firestore.restaurants['r1']!.assignedUsers, ['ana']);
+        // El de otra persona no se toca.
+        expect(firestore.restaurants['r3']!.companyId, isNull);
       });
 
       test('una persona entra con un rol distinto en cada local', () async {

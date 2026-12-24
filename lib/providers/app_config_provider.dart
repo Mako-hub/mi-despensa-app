@@ -284,10 +284,19 @@ class AppConfigProvider with ChangeNotifier {
   Company? companyById(String? id) =>
       _companies.where((company) => company.id == id).firstOrNull;
 
-  /// Quien entra invitado trabaja en esa empresa; la propia es solo para quien
-  /// empieza de cero.
+  /// Quien entra invitado trabaja en esa empresa; la propia es para quien
+  /// empieza de cero o ya es dueño de locales sin empresa.
   bool get canCreateCompany =>
-      _currentUser != null && _companies.isEmpty && _venues.isEmpty;
+      _currentUser != null &&
+      _companies.isEmpty &&
+      (_venues.isEmpty || venuesWithoutCompany.isNotEmpty);
+
+  /// Locales propios que entran a la empresa al crearla.
+  List<Restaurant> get venuesWithoutCompany => [
+        for (final venue in _venues)
+          if (venue.companyId == null && venue.ownerId == _currentUser?.uid)
+            venue,
+      ];
 
   /// Los locales los crean los ADMIN, dentro de su empresa.
   bool get canCreateRestaurant => _companies.isNotEmpty;
@@ -484,9 +493,12 @@ class AppConfigProvider with ChangeNotifier {
     if (user == null || !canCreateCompany) {
       throw Exception('No puedes crear otra empresa');
     }
-    final company = await _firestoreService.createCompany(name.trim(), user);
+    final venues = venuesWithoutCompany;
+    final company = await _firestoreService.createCompany(name.trim(), user,
+        venues: venues);
     _companies = [company];
     notifyListeners();
+    if (venues.isNotEmpty) await refreshAccess();
   }
 
   /// Crea un local en [companyId] y lo deja seleccionado.

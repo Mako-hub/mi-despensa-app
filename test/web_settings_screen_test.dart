@@ -550,7 +550,8 @@ void main() {
         await pumpTwoVenues(tester);
         await press(tester, venueMenu);
         expect(find.text('Declarar nuevo establecimiento'), findsNothing);
-        expect(find.text('Crear mi empresa'), findsNothing);
+        // Es dueña de locales sin empresa: puede crearla.
+        expect(find.text('Crear mi empresa'), findsOneWidget);
         await press(tester, venueMenu);
 
         // Lo nombraron ADMIN desde otro equipo: aparece al abrir el menú.

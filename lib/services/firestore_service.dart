@@ -33,8 +33,10 @@ abstract class FirestoreService {
   Future<void> syncRestaurantAccess(AppUser user, Restaurant restaurant);
 
   // Empresas e invitaciones
-  /// Crea la empresa con [admin] como primer ADMIN.
-  Future<Company> createCompany(String name, AppUser admin);
+  /// Crea la empresa con [admin] como primer ADMIN y pone adentro sus [venues],
+  /// todo en la misma operación.
+  Future<Company> createCompany(String name, AppUser admin,
+      {List<Restaurant> venues = const []});
   Future<List<Company>> getCompaniesByAdmin(String userId);
   Future<void> removeCompanyAdmin(String userId, String companyId);
 

@@ -191,7 +191,8 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<Company> createCompany(String name, AppUser admin) async {
+  Future<Company> createCompany(String name, AppUser admin,
+      {List<Restaurant> venues = const []}) async {
     final ref = _firestore.collection('companies').doc();
     final data = {
       'id': ref.id,
@@ -199,7 +200,18 @@ class FirebaseFirestoreService implements FirestoreService {
       'admins': [admin.uid],
       'adminCards': {admin.uid: _adminCard(admin)},
     };
-    await ref.set(data);
+    final batch = _firestore.batch()..set(ref, data);
+    for (final venue in venues) {
+      // Como ADMIN ya manda en el local: deja de figurar como dueño y equipo.
+      batch.update(_restaurantRef(venue.id), {
+        'companyId': ref.id,
+        'ownerId': '',
+        'assignedUsers': FieldValue.arrayRemove([admin.uid]),
+        'userRoles.${admin.uid}': FieldValue.delete(),
+        'joinCode': FieldValue.delete(),
+      });
+    }
+    await batch.commit();
     return Company.fromMap(data, ref.id);
   }
 

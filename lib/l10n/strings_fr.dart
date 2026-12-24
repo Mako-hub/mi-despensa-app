@@ -325,6 +325,8 @@ const Map<String, String> stringsFr = {
   'company_create': 'Créer mon entreprise',
   'company_create_hint':
       'Vous en serez l’administrateur. Si votre entreprise utilise déjà Mi Despensa, n’en créez pas une autre : demandez une invitation.',
+  'company_adopt_hint':
+      'Vous en serez l’administrateur. Ces établissements y entrent avec stock, prix, historique et équipe : {venues}.',
   'company_name_label': 'Nom de l’entreprise',
   'company_name_missing': 'Saisissez le nom de l’entreprise.',
   'first_venue_msg':

@@ -319,6 +319,8 @@ const Map<String, String> stringsEn = {
   'company_create': 'Create my company',
   'company_create_hint':
       'You will be its administrator. If your company already uses Mi Despensa, don’t create another one: ask to be invited.',
+  'company_adopt_hint':
+      'You will be its administrator. These venues join with all their stock, prices, history and team: {venues}.',
   'company_name_label': 'Company name',
   'company_name_missing': 'Enter the company name.',
   'first_venue_msg':

@@ -6,12 +6,14 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 /// Crear la empresa propia. Quien la crea es su primer ADMIN.
 void showCreateCompanyDialog(
     BuildContext context, AppConfigProvider appConfig) {
+  final venues = appConfig.venuesWithoutCompany;
   showDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _CreateDialog(
       title: 'company_create',
-      hint: 'company_create_hint',
+      hint: venues.isEmpty ? 'company_create_hint' : 'company_adopt_hint',
+      hintArgs: {'venues': venues.map((venue) => venue.name).join(', ')},
       fields: const ['company_name_label'],
       missing: 'company_name_missing',
       onCreate: (values, _) => appConfig.createCompany(values.single),
@@ -45,6 +47,7 @@ class _CreateDialog extends StatefulWidget {
 
   final String title;
   final String? hint;
+  final Map<String, Object?> hintArgs;
   final List<String> fields;
 
   /// Aviso si queda algún campo vacío.
@@ -56,6 +59,7 @@ class _CreateDialog extends StatefulWidget {
   const _CreateDialog({
     required this.title,
     this.hint,
+    this.hintArgs = const {},
     required this.fields,
     required this.missing,
     this.companies = const [],
@@ -116,7 +120,7 @@ class _CreateDialogState extends State<_CreateDialog> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (widget.hint case final hint?) ...[
-                  Text(context.tr(hint)),
+                  Text(context.tr(hint, widget.hintArgs)),
                   const SizedBox(height: 14),
                 ],
                 if (widget.companies.length > 1) ...[
