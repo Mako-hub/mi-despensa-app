@@ -126,7 +126,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
               inventory: inv,
               restaurantId: restaurant.id,
               canReceive: canAdjust,
-              canCancel: canManage,
+              canManage: canManage,
             ),
           ],
         );

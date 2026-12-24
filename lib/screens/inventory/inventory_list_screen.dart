@@ -7,6 +7,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
+import 'package:mi_despensa_app/screens/inventory/company_stock_screen.dart';
 import 'package:mi_despensa_app/screens/inventory/shopping_list_screen.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
@@ -455,7 +456,24 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       onChanged: (value) => setState(() => _filter = value),
                     ),
                   ),
-                  _buildShiftSummaryStrip(allItems),
+                  if (canManage && inventoryProvider.otherVenues.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.domain_rounded, size: 18),
+                          label: Text(context.tr('inventory_scope_company')),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => CompanyStockScreen(
+                                    restaurantId: restaurant.id)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  _buildShiftSummaryStrip(allItems, canManage),
                   _buildFilterBar(
                     inventoryProvider.locations,
                     catalogProvider.categories,
@@ -730,7 +748,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   }
 
   /// Barra compacta de resumen de turno tocable: alertas críticas al instante.
-  Widget _buildShiftSummaryStrip(List<InventoryItem> allItems) {
+  Widget _buildShiftSummaryStrip(List<InventoryItem> allItems, bool canManage) {
     final now = DateTime.now();
     final soonThreshold = now.add(const Duration(days: 7));
     final count86 =
@@ -747,14 +765,17 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         .where((i) => i.equipmentStatus == EquipmentStatus.maintenance)
         .length;
 
-    final countIncoming =
-        context.watch<InventoryManagementProvider>().incomingTransfers.length;
+    final inventory = context.watch<InventoryManagementProvider>();
+    final countIncoming = inventory.incomingTransfers.length;
+    // Los responde un gerente: al resto no le sirve el aviso.
+    final countRequests = canManage ? inventory.incomingRequests.length : 0;
 
     if (count86 == 0 &&
         countLow == 0 &&
         countExp == 0 &&
         countMaint == 0 &&
-        countIncoming == 0) {
+        countIncoming == 0 &&
+        countRequests == 0) {
       return const SizedBox.shrink();
     }
 
@@ -764,6 +785,23 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            if (countRequests > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const OperationsHubScreen(initialTab: 5)),
+                ),
+                child: StatusPill(
+                  label: context
+                      .tr('alert_requests_count', {'count': countRequests}),
+                  color: AppColors.amber,
+                  icon: Icons.move_to_inbox_outlined,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
             if (countIncoming > 0) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(20),

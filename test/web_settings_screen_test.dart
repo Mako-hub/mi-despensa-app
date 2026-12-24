@@ -560,6 +560,20 @@ void main() {
         expect(find.text('Lomo'), findsNothing);
       });
 
+      testWidgets('el menú de usuario dice el rol en el local abierto',
+          (tester) async {
+        await pumpTwoVenues(tester);
+        await press(tester, find.byTooltip('Ana'));
+        expect(find.textContaining('Propietario · '), findsOneWidget);
+        await tester.tapAt(const Offset(5, 500));
+        await pumpConsole(tester);
+
+        await press(tester, venueMenu);
+        await press(tester, find.text('Hotel Sur'));
+        await press(tester, find.byTooltip('Ana'));
+        expect(find.text('Propietario · Hotel Sur'), findsOneWidget);
+      });
+
       testWidgets('pregunta si hay un conteo sin guardar', (tester) async {
         await pumpTwoVenues(tester);
         inventory.stockCountDraft['Lomo'] = '3';
@@ -606,6 +620,8 @@ void main() {
                 .widget<Text>(find.byKey(const ValueKey('venue_company')))
                 .data,
             'Grupo');
+        await press(tester, find.byTooltip('Ana'));
+        expect(find.text('Administrador · Grupo'), findsOneWidget);
       });
 
       testWidgets('una invitación se acepta desde el menú', (tester) async {

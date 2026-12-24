@@ -1386,12 +1386,25 @@ class _WebAvatar extends StatelessWidget {
     required this.onLogout,
   });
 
+  /// El rol en el local abierto y dónde vale: un ADMIN lo es de la empresa.
+  String? _roleHere(String lang) {
+    final venue = appConfig.selectedRestaurant;
+    if (venue == null) return null;
+    final role = appConfig.roleForRestaurant(venue.id);
+    if (role == null) return null;
+    final company = role == UserRole.admin
+        ? appConfig.companyById(venue.companyId)?.name
+        : null;
+    return '${AppStrings.roleLabel(lang, role)} · ${company ?? venue.name}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final user = appConfig.currentUser;
     final email = user?.email?.trim() ?? '';
     final name = user?.name?.trim().isNotEmpty == true ? user!.name! : email;
     final initial = email.isNotEmpty ? email[0].toUpperCase() : 'U';
+    final role = _roleHere(context.langCode);
 
     return PopupMenuButton<String>(
       tooltip: name,
@@ -1420,6 +1433,19 @@ class _WebAvatar extends StatelessWidget {
                   email,
                   style:
                       webSans(ctx, fontSize: 11, color: WebPalette.muted(ctx)),
+                ),
+              if (role != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    role,
+                    style: webSans(
+                      ctx,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: WebPalette.primaryInk(ctx),
+                    ),
+                  ),
                 ),
             ],
           ),

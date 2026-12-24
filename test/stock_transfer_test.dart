@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
+import 'package:mi_despensa_app/screens/inventory/inventory_list_screen.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
@@ -590,6 +591,97 @@ void main() {
         await tap(tester, find.text('Entre locales'));
         expect(find.text('Platos'), findsOneWidget);
         expect(find.text('Rechazar'), findsNothing);
+      });
+
+      group('en Android', () {
+        const phone = Size(400, 850);
+
+        testWidgets('un gerente pide desde Inventario y puede cancelar',
+            (tester) async {
+          firestore.inventory['hotel'] = {'p': _plates('p', quantity: 40)};
+          await pump(tester, 'bar', UserRole.restaurantManager,
+              const InventoryListScreen(),
+              size: phone);
+          // Aunque este local todavía no tenga nada.
+          await tap(tester, find.text('Toda la empresa'));
+          expect(find.text('Hotel: 40 u'), findsOneWidget);
+          await tap(tester, find.text('Pedir'));
+          await tester.enterText(
+              find.widgetWithText(TextField, '¿Cuánto necesitas?'), '4');
+          await tap(tester, find.widgetWithText(ElevatedButton, 'Pedir'));
+          final sent = firestore.requests.values.single;
+          expect((sent.fromVenueId, sent.toVenueId, sent.quantity),
+              ('hotel', 'bar', 4));
+          expect(find.text('Ya pedido'), findsOneWidget);
+          expect(find.text('Pedir'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+
+          await pump(tester, 'bar', UserRole.restaurantManager,
+              const OperationsHubScreen(initialTab: 5),
+              size: phone);
+          expect(find.text('Rechazar'), findsNothing);
+          await tap(tester, find.text('Cancelar pedido'));
+          expect(
+              firestore.requests.values.single.status, RequestStatus.cancelled);
+        });
+
+        testWidgets('el aviso lleva al pedido, se acepta y sale el envío',
+            (tester) async {
+          firestore.inventory['hotel'] = {'p': _plates('p', quantity: 40)};
+          firestore.requests['r'] = request();
+          await pump(tester, 'hotel', UserRole.restaurantManager,
+              const InventoryListScreen(),
+              size: phone);
+          await tap(tester, find.text('1 por responder a otros locales'));
+          expect(find.text('Para el sábado'), findsOneWidget);
+          await tap(tester, find.text('Enviar'));
+          await tap(tester, find.widgetWithText(ElevatedButton, 'Enviar').last);
+          expect(firestore.transfers.values.single.quantity, 12);
+          expect(stored('hotel', 'p').quantity, 28);
+          expect(firestore.requests['r']!.status, RequestStatus.accepted);
+          expect(find.text('En camino'), findsOneWidget);
+          expect(find.text('Aceptado'), findsOneWidget);
+        });
+
+        testWidgets('se rechaza', (tester) async {
+          firestore.requests['r'] = request();
+          await pump(tester, 'hotel', UserRole.restaurantManager,
+              const OperationsHubScreen(initialTab: 5),
+              size: phone);
+          await tap(tester, find.text('Rechazar'));
+          await tap(tester, find.widgetWithText(ElevatedButton, 'Rechazar'));
+          expect(firestore.requests['r']!.status, RequestStatus.declined);
+        });
+
+        testWidgets('un empleado no pide ni responde', (tester) async {
+          firestore.requests['r'] = request();
+          await pump(
+              tester, 'hotel', UserRole.employee, const InventoryListScreen(),
+              size: phone);
+          expect(find.text('Toda la empresa'), findsNothing);
+          expect(find.text('1 por responder a otros locales'), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          await pump(tester, 'hotel', UserRole.employee,
+              const OperationsHubScreen(initialTab: 5),
+              size: phone);
+          expect(find.text('12 u · Platos'), findsOneWidget);
+          expect(find.text('Rechazar'), findsNothing);
+        });
+
+        testWidgets('avisa si no se pudo cargar y deja reintentar',
+            (tester) async {
+          firestore.companyStockError = Exception('sin permiso');
+          firestore.inventory['hotel'] = {'p': _plates('p')};
+          await pump(tester, 'bar', UserRole.restaurantManager,
+              const InventoryListScreen(),
+              size: phone);
+          await tap(tester, find.text('Toda la empresa'));
+          expect(find.text('No se pudo cargar el stock de la empresa'),
+              findsOneWidget);
+          firestore.companyStockError = null;
+          await tap(tester, find.text('Actualizar'));
+          expect(find.text('Hotel: 10 u'), findsOneWidget);
+        });
       });
 
       test('se guarda y se lee igual', () {

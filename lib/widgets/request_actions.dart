@@ -32,6 +32,23 @@ String requestStatusLabel(StockRequest request, String venueId, String lang) =>
 class RequestActions extends OperationsActions {
   const RequestActions(super.restaurantId);
 
+  /// Los otros locales que tienen [product], y cuánto.
+  static Map<CompanyVenue, double> sourcesOf(
+          CompanyProduct product, InventoryManagementProvider inventory) =>
+      {
+        for (final venue in inventory.otherVenues)
+          if (product.quantities[venue.id] case final available?
+              when available > 0)
+            venue: available,
+      };
+
+  /// Los [CompanyProduct.id] que este local ya pidió y esperan respuesta.
+  Set<String> waiting(InventoryManagementProvider inventory) => {
+        for (final request in inventory.requests)
+          if (request.isOpen && !request.isForVenue(restaurantId))
+            '${request.productId}/${request.unit}',
+      };
+
   /// Pide [product] a uno de [sources], los locales con stock y cuánto tienen.
   Future<void> ask(BuildContext context, CompanyProduct product,
       Map<CompanyVenue, double> sources) async {

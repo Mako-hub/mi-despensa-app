@@ -81,11 +81,8 @@ class _WebCompanyStockState extends State<WebCompanyStock> {
       widget.restaurantId: inventory.inventoryItems,
       ...others,
     }, search: _search);
-    final waiting = {
-      for (final request in inventory.requests)
-        if (request.isOpen && !request.isForVenue(widget.restaurantId))
-          '${request.productId}/${request.unit}',
-    };
+    final actions = RequestActions(widget.restaurantId);
+    final waiting = actions.waiting(inventory);
     return WebTablePage(
       toolbar: [
         WebSearchField(
@@ -103,12 +100,7 @@ class _WebCompanyStockState extends State<WebCompanyStock> {
           for (final venue in inventory.otherVenues) venue.id: venue.name,
         },
         action: (row) {
-          final sources = {
-            for (final venue in inventory.otherVenues)
-              if (row.quantities[venue.id] case final available?
-                  when available > 0)
-                venue: available,
-          };
+          final sources = RequestActions.sourcesOf(row, inventory);
           if (waiting.contains(row.id)) {
             return WebToneText(context.tr('request_waiting'),
                 tone: WebTone.warning);
@@ -116,8 +108,7 @@ class _WebCompanyStockState extends State<WebCompanyStock> {
           if (sources.isEmpty) return const SizedBox.shrink();
           return WebRowButton(
             label: context.tr('request_btn'),
-            onPressed: () => RequestActions(widget.restaurantId)
-                .ask(this.context, row, sources),
+            onPressed: () => actions.ask(this.context, row, sources),
           );
         },
       ),
