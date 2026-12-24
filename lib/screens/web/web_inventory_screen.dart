@@ -71,7 +71,8 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
             .read<InventoryManagementProvider>()
             .addItemsToShoppingList(widget.restaurantId, items);
         if (!mounted) return '';
-        setState(() => _selected = const {});
+        setState(() => _selected =
+            _selected.difference({for (final item in items) item.id}));
         return context.trPluralRead('menus_missing_sent', count);
       }, 'shopping_list_update_error');
 
@@ -120,8 +121,9 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
 
     final all = inventory.inventoryItems;
     final visible = _query.apply(all, names, now);
+    // Lo marcado que un filtro oculta no se manda, pero sigue marcado.
     final selected = [
-      for (final item in all)
+      for (final item in visible)
         if (_selected.contains(item.id)) item,
     ];
     final open = all.where((item) => item.id == _openItemId).firstOrNull;
