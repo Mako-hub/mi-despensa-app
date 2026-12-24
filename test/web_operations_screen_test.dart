@@ -236,6 +236,28 @@ void main() {
       firestore = FakeFirestoreService();
     });
 
+    testWidgets('app: el tablero 86 pone una tarjeta por fila en el celular',
+        (tester) async {
+      double topOf(String name) => tester.getTopLeft(find.text(name)).dy;
+
+      await pumpScreen(tester,
+          size: const Size(400, 900), home: const OperationsHubScreen());
+      expect(tester.takeException(), isNull);
+      expect((topOf('Agotado') - topOf('Marcado')).abs(), greaterThan(50));
+      // El nombre entra en un solo renglón.
+      expect(tester.getSize(find.text('Agotado')).height, lessThan(30));
+    });
+
+    testWidgets('app: el tablero 86 pone dos tarjetas por fila en tablets',
+        (tester) async {
+      double topOf(String name) => tester.getTopLeft(find.text(name)).dy;
+
+      await pumpScreen(tester,
+          size: const Size(900, 900), home: const OperationsHubScreen());
+      // El botón de una de ellas corre apenas el nombre.
+      expect(topOf('Agotado'), closeTo(topOf('Marcado'), 12));
+    });
+
     testWidgets('tablero: marca 86 y manda lo elegido a Compras',
         (tester) async {
       await pumpScreen(tester);
