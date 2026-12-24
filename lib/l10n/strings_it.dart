@@ -1053,4 +1053,5 @@ const Map<String, String> stringsIt = {
   'web_prod_saved_next': '«{name}» salvato. Puoi inserire il prossimo.',
   'web_prod_slow':
       'Il server non risponde. La modifica verrà inviata al ritorno della connessione: puoi chiudere questa finestra, ma non la pagina.',
+  'notifications': 'Notifiche',
 };

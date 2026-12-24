@@ -1064,4 +1064,5 @@ const Map<String, String> stringsFr = {
       '« {name} » enregistré. Vous pouvez saisir le suivant.',
   'web_prod_slow':
       'Le serveur ne répond pas. La modification sera envoyée au retour de la connexion : vous pouvez fermer cette fenêtre, mais pas la page.',
+  'notifications': 'Notifications',
 };

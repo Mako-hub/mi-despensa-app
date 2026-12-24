@@ -1058,4 +1058,5 @@ const Map<String, String> stringsEs = {
   'web_prod_saved_next': '«{name}» guardado. Ya puedes cargar el siguiente.',
   'web_prod_slow':
       'Sin respuesta del servidor. El cambio se enviará cuando vuelva la conexión: puedes cerrar esta ventana, pero no la página.',
+  'notifications': 'Notificaciones',
 };

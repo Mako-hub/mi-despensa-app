@@ -1035,7 +1035,7 @@ class _WebNotificationMenu extends StatelessWidget {
           child: Row(
             children: [
               Text(
-                ctx.tr('notifications'),
+                ctx.trRead('notifications'),
                 style: webSans(
                   ctx,
                   fontSize: 12.5,
@@ -1059,7 +1059,7 @@ class _WebNotificationMenu extends StatelessWidget {
           PopupMenuItem<int>(
             enabled: false,
             child: Text(
-              ctx.tr('service_ok_title'),
+              ctx.trRead('service_ok_title'),
               style: webSans(ctx, fontSize: 12, color: WebPalette.muted(ctx)),
             ),
           )
@@ -1389,7 +1389,7 @@ class _WebAvatar extends StatelessWidget {
                   size: 16, color: WebPalette.danger(ctx)),
               const SizedBox(width: 8),
               Text(
-                ctx.tr('exit'),
+                ctx.trRead('exit'),
                 style: webSans(
                   ctx,
                   fontSize: 13,

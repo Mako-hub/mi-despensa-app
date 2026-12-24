@@ -1055,4 +1055,5 @@ const Map<String, String> stringsDe = {
   'web_prod_saved_next': '„{name}“ gespeichert. Du kannst das nächste anlegen.',
   'web_prod_slow':
       'Der Server antwortet nicht. Die Änderung wird gesendet, sobald die Verbindung zurück ist: Du kannst dieses Fenster schließen, aber nicht die Seite.',
+  'notifications': 'Benachrichtigungen',
 };

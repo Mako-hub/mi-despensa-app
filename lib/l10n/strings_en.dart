@@ -1038,4 +1038,5 @@ const Map<String, String> stringsEn = {
   'web_prod_saved_next': '“{name}” saved. You can add the next one.',
   'web_prod_slow':
       'The server is not responding. The change will be sent when the connection returns: you can close this window, but not the page.',
+  'notifications': 'Notifications',
 };

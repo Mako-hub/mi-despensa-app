@@ -474,6 +474,24 @@ void main() {
       expect(find.text('Martes'), findsNothing);
     });
 
+    testWidgets('abren el menú de usuario, la campanita y el idioma',
+        (tester) async {
+      await pumpHome(tester, const WebDashboardScreen(),
+          settle: false, width: 832);
+      for (final (button, option) in [
+        (find.byTooltip('Ana'), 'Salir'),
+        (find.byIcon(Icons.notifications_outlined), 'Notificaciones'),
+        (find.text('ES'), 'English'),
+      ]) {
+        await tester.tap(button);
+        await pumpConsole(tester);
+        expect(tester.takeException(), isNull, reason: option);
+        expect(find.textContaining(option), findsWidgets);
+        await tester.tapAt(const Offset(5, 500));
+        await pumpConsole(tester);
+      }
+    });
+
     testWidgets('el menú lateral se usa con el teclado', (tester) async {
       await pumpHome(tester, const WebDashboardScreen(), settle: false);
       final settings = find.byType(WebSettingsScreen);
