@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
+import 'package:mi_despensa_app/utils/item_costs.dart';
 
 class FirebaseFirestoreService implements FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -30,13 +31,22 @@ class FirebaseFirestoreService implements FirestoreService {
 
   Future<void> _commitWithLog(WriteBatch batch, ActivityLogEntry? log) {
     if (log != null) {
-      batch.set(_firestore.collection('activityLog').doc(log.id), log.toMap());
+      final (:open, :costs) = splitCosts(log.details, logCostFields);
+      batch.set(_firestore.collection('activityLog').doc(log.id),
+          {...log.toMap(), 'details': open});
+      if (costs.isNotEmpty) {
+        batch.set(
+            _restaurantRef(log.restaurantId!)
+                .collection('logCosts')
+                .doc(log.id),
+            {...costs, 'timestamp': log.timestamp});
+      }
     }
     return batch.commit();
   }
 
-  GetOptions _source(bool fromServer) => GetOptions(
-      source: fromServer ? Source.server : Source.serverAndCache);
+  GetOptions _source(bool fromServer) =>
+      GetOptions(source: fromServer ? Source.server : Source.serverAndCache);
 
   Map<String, dynamic> _memberCard(AppUser user) =>
       {'uid': user.uid, 'name': user.name, 'email': user.email};
@@ -235,6 +245,7 @@ class FirebaseFirestoreService implements FirestoreService {
       'address': restaurant.address,
       'phoneNumber': restaurant.phoneNumber,
       'managerNotes': restaurant.managerNotes,
+      'currency': restaurant.currency,
     });
   }
 
@@ -245,6 +256,8 @@ class FirebaseFirestoreService implements FirestoreService {
 
     for (final sub in const [
       'inventoryItems',
+      'itemCosts',
+      'logCosts',
       'locations',
       'categories',
       'suppliers',
@@ -313,8 +326,12 @@ class FirebaseFirestoreService implements FirestoreService {
   @override
   Future<void> createInventoryItem(InventoryItem item, String restaurantId,
       {ActivityLogEntry? log, Product? product}) {
+    final (:open, :costs) = splitCosts(item.toMap(), itemCostFields);
     final batch = _firestore.batch()
-      ..set(_itemRef(restaurantId, item.id), item.toMap());
+      ..set(_itemRef(restaurantId, item.id), open);
+    if (costs.values.any((cost) => cost != null)) {
+      batch.set(_costsRef(restaurantId).doc(item.id), costs);
+    }
     if (product != null) {
       batch.set(_productsRef(restaurantId).doc(product.id), product.toMap());
     }
@@ -337,31 +354,46 @@ class FirebaseFirestoreService implements FirestoreService {
     return InventoryItem.fromMap(doc.data() as Map<String, dynamic>, doc.id);
   }
 
+  CollectionReference<Map<String, dynamic>> _costsRef(String restaurantId) =>
+      _restaurantRef(restaurantId).collection('itemCosts');
+
+  static List<InventoryItem> _itemsOf(
+    QuerySnapshot<Map<String, dynamic>> snapshot, {
+    required bool withCosts,
+  }) =>
+      [
+        for (final doc in snapshot.docs)
+          if (InventoryItem.fromMap(doc.data(), doc.id) case final item)
+            withCosts ? item : withoutCosts(item),
+      ];
+
+  static Map<String, Map<String, dynamic>> _costsOf(
+          QuerySnapshot<Map<String, dynamic>> snapshot) =>
+      {for (final doc in snapshot.docs) doc.id: doc.data()};
+
   @override
   Future<List<InventoryItem>> getInventoryItemsByRestaurant(String restaurantId,
-      {bool fromServer = false}) async {
-    final QuerySnapshot query = await _firestore
-        .collection('restaurants')
-        .doc(restaurantId)
-        .collection('inventoryItems')
-        .get(_source(fromServer));
-
-    return query.docs
-        .map((doc) =>
-            InventoryItem.fromMap(doc.data() as Map<String, dynamic>, doc.id))
-        .toList();
+      {bool fromServer = false, bool withCosts = true}) async {
+    final source = _source(fromServer);
+    final itemsQuery =
+        _restaurantRef(restaurantId).collection('inventoryItems').get(source);
+    if (!withCosts) return _itemsOf(await itemsQuery, withCosts: false);
+    final (items, costs) =
+        await (itemsQuery, _costsRef(restaurantId).get(source)).wait;
+    return mergeCosts(_itemsOf(items, withCosts: true), _costsOf(costs));
   }
 
   @override
-  Stream<List<InventoryItem>> watchInventoryItems(String restaurantId) {
-    return _firestore
-        .collection('restaurants')
-        .doc(restaurantId)
+  Stream<List<InventoryItem>> watchInventoryItems(String restaurantId,
+      {bool withCosts = true}) {
+    final items = _restaurantRef(restaurantId)
         .collection('inventoryItems')
         .snapshots()
-        .map((snapshot) => snapshot.docs
-            .map((doc) => InventoryItem.fromMap(doc.data(), doc.id))
-            .toList());
+        .map((snapshot) => _itemsOf(snapshot, withCosts: withCosts));
+    return withCosts
+        ? watchWithCosts(
+            items, _costsRef(restaurantId).snapshots().map(_costsOf))
+        : items;
   }
 
   @override
@@ -372,18 +404,24 @@ class FirebaseFirestoreService implements FirestoreService {
     double quantityDelta = 0,
     ActivityLogEntry? log,
   }) {
+    final (:open, :costs) = splitCosts(changes, itemCostFields);
     final batch = _firestore.batch()
       ..update(_itemRef(restaurantId, itemId), {
-        ...changes,
+        ...open,
         if (quantityDelta != 0) 'quantity': FieldValue.increment(quantityDelta),
       });
+    if (costs.isNotEmpty) {
+      batch.set(_costsRef(restaurantId).doc(itemId), costs);
+    }
     return _commitWithLog(batch, log);
   }
 
   @override
   Future<void> deleteInventoryItem(String itemId, String restaurantId,
       {ActivityLogEntry? log}) {
-    final batch = _firestore.batch()..delete(_itemRef(restaurantId, itemId));
+    final batch = _firestore.batch()
+      ..delete(_itemRef(restaurantId, itemId))
+      ..delete(_costsRef(restaurantId).doc(itemId));
     return _commitWithLog(batch, log);
   }
 
@@ -655,6 +693,21 @@ class FirebaseFirestoreService implements FirestoreService {
         .collection('activityLog')
         .doc(logEntry.id)
         .set(logEntry.toMap());
+  }
+
+  @override
+  Future<Map<String, double>> getRecordedLosses(
+      String restaurantId, DateTime start, DateTime end) async {
+    final query = await _restaurantRef(restaurantId)
+        .collection('logCosts')
+        .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+        .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(end))
+        .get();
+    return {
+      for (final doc in query.docs)
+        if (doc.data()['estimatedLoss'] case final num loss)
+          doc.id: loss.toDouble(),
+    };
   }
 
   @override

@@ -113,6 +113,7 @@ PrintSheet inventoryPrintSheet({
   required InventoryNames names,
   required InventoryQuery query,
   required String lang,
+  bool showCosts = true,
 }) {
   String tr(String key) => AppStrings.translate(lang, key);
   final date = DateFormat.yMd(lang);
@@ -146,7 +147,8 @@ PrintSheet inventoryPrintSheet({
           PrintColumn(tr('filter_category'), flex: 2.6),
           PrintColumn(tr('web_inv_col_supplier'), flex: 2.8),
           PrintColumn(tr('expiry_date_label'), flex: 2.2),
-          PrintColumn(tr('web_inv_col_value'), flex: 2, alignEnd: true),
+          if (showCosts)
+            PrintColumn(tr('web_inv_col_value'), flex: 2, alignEnd: true),
         ],
         rows: [
           for (final item in items)
@@ -162,10 +164,11 @@ PrintSheet inventoryPrintSheet({
                 date.format(expiry.toDate())
               else
                 null,
-              if (stockValue(item) case final value?)
-                moneyText(lang, value)
-              else
-                null,
+              if (showCosts)
+                switch (stockValue(item)) {
+                  final value? => moneyText(lang, value),
+                  null => null,
+                },
             ],
         ],
       ),
@@ -179,6 +182,7 @@ PrintSheet purchasePrintSheet({
   required List<PurchaseGroup> groups,
   required String lang,
   String Function(PurchaseGroup group)? titleOf,
+  bool showCosts = true,
 }) {
   String tr(String key) => AppStrings.translate(lang, key);
   return PrintSheet(
@@ -196,7 +200,8 @@ PrintSheet purchasePrintSheet({
                 flex: 2.5,
                 alignEnd: true,
               ),
-              PrintColumn(tr('web_buy_estimated'), flex: 2, alignEnd: true),
+              if (showCosts)
+                PrintColumn(tr('web_buy_estimated'), flex: 2, alignEnd: true),
             ],
             rows: [
               for (final item in items)
@@ -204,14 +209,17 @@ PrintSheet purchasePrintSheet({
                   item.productName,
                   '${formatQuantity(item.quantityToBuy ?? 0)} '
                       '${purchaseUnit(item)}',
-                  if (purchaseCost(item) case final cost?)
-                    moneyText(lang, cost)
-                  else
-                    null,
+                  if (showCosts)
+                    switch (purchaseCost(item)) {
+                      final cost? => moneyText(lang, cost),
+                      null => null,
+                    },
                 ],
             ],
-            total: '${tr('web_buy_estimated')}: '
-                '${purchaseTotalText(lang, group)}',
+            total: !showCosts
+                ? null
+                : '${tr('web_buy_estimated')}: '
+                    '${purchaseTotalText(lang, group)}',
           ),
     ],
   );

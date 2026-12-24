@@ -692,7 +692,7 @@ const Map<String, String> stringsFr = {
   'no_priced_products_title': 'Aucun produit chiffré',
   'no_priced_products_msg':
       'Modifiez vos produits et ajoutez un Coût moyen ou Dernier achat pour voir leur valorisation.',
-  'item_unit_cost_line': '{qty} {unit} · \${cost} / u',
+  'item_unit_cost_line': '{qty} {unit} · {cost} / u',
   'low_stock_report': 'Stock faible',
   'low_stock_report_title': 'Rapport de stock faible - {name}',
   'report_failed_title': 'Impossible de générer le rapport',
@@ -855,6 +855,9 @@ const Map<String, String> stringsFr = {
   'venue_name_field': 'Le nom',
   'venue_address_field': 'L’adresse',
   'contact_phone_label': 'Téléphone de contact',
+  'currency_label': 'Devise',
+  'currency_unset': '\$ (non définie)',
+  'currency_hint': 'Change le symbole ; les montants ne sont pas convertis.',
   'manager_notes_label': 'Notes du responsable',
 
   // Gestion du personnel
@@ -998,8 +1001,8 @@ const Map<String, String> stringsFr = {
   'pdf_out_of_stock_products': 'Produits en rupture : {count}',
   'pdf_valuation_summary': 'Résumé de valorisation',
   'pdf_valued_products_count': 'Produits valorisés : {count}',
-  'pdf_total_inventory_value': 'Valeur totale du stock : \${value}',
-  'pdf_avg_value': 'Valeur moyenne par produit : \${value}',
+  'pdf_total_inventory_value': 'Valeur totale du stock : {value}',
+  'pdf_avg_value': 'Valeur moyenne par produit : {value}',
   'pdf_low_stock_summary': 'Résumé du stock faible',
   'pdf_total_deficit': 'Déficit total : {value} unités',
   'pdf_critical_attention':

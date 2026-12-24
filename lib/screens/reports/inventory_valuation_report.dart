@@ -7,6 +7,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class InventoryValuationReportScreen extends StatefulWidget {
@@ -223,7 +224,7 @@ class _InventoryValuationReportScreenState
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  '\$${totalValue.toStringAsFixed(2)}',
+                  withCurrency(totalValue.toStringAsFixed(2)),
                   style: TextStyle(
                     fontSize: 34,
                     fontWeight: FontWeight.w800,
@@ -250,7 +251,7 @@ class _InventoryValuationReportScreenState
                     Expanded(
                       child: _buildSummaryStat(
                         label: context.tr('avg_per_product'),
-                        value: '\$${average.toStringAsFixed(2)}',
+                        value: withCurrency(average.toStringAsFixed(2)),
                         onPrimary: theme.colorScheme.onPrimary,
                       ),
                     ),
@@ -333,7 +334,8 @@ class _InventoryValuationReportScreenState
                               context.tr('item_unit_cost_line', {
                                 'qty': item.quantity,
                                 'unit': item.inventoryUnit,
-                                'cost': unitCost.toStringAsFixed(2),
+                                'cost':
+                                    withCurrency(unitCost.toStringAsFixed(2)),
                               }),
                               style: TextStyle(fontSize: 12, color: muted),
                             ),
@@ -341,7 +343,7 @@ class _InventoryValuationReportScreenState
                         ),
                       ),
                       Text(
-                        '\$${value.toStringAsFixed(2)}',
+                        withCurrency(value.toStringAsFixed(2)),
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w800,

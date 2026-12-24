@@ -316,17 +316,19 @@ class _ReceiveDialogState extends State<_ReceiveDialog> {
                     .tr('received_qty_label', {'unit': purchaseUnit(item)}),
               ),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _priceController,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                labelText: context.tr('unit_purchase_price_optional'),
-                suffixText:
-                    purchaseFactor(item) == 1 ? null : purchaseUnit(item),
+            if (context.watch<AppConfigProvider>().canSeeCosts) ...[
+              const SizedBox(height: 10),
+              TextField(
+                controller: _priceController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: context.tr('unit_purchase_price_optional'),
+                  suffixText:
+                      purchaseFactor(item) == 1 ? null : purchaseUnit(item),
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,

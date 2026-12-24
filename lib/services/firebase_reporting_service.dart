@@ -57,8 +57,8 @@ class FirebaseReportingService implements ReportingService {
   Future<List<InventoryItem>> generateLowStockReport(
       String restaurantId) async {
     try {
-      final List<InventoryItem> items =
-          await _firestoreService.getInventoryItemsByRestaurant(restaurantId);
+      final List<InventoryItem> items = await _firestoreService
+          .getInventoryItemsByRestaurant(restaurantId, withCosts: false);
       final lowStock =
           items.where((item) => item.quantity < item.minimumStockLevel).toList()
             ..sort((a, b) {
@@ -132,8 +132,8 @@ class FirebaseReportingService implements ReportingService {
   Future<List<InventoryItem>> generateExpiryReport(
       String restaurantId, int daysThreshold) async {
     try {
-      final List<InventoryItem> items =
-          await _firestoreService.getInventoryItemsByRestaurant(restaurantId);
+      final List<InventoryItem> items = await _firestoreService
+          .getInventoryItemsByRestaurant(restaurantId, withCosts: false);
       final DateTime thresholdDate =
           DateTime.now().add(Duration(days: daysThreshold));
 

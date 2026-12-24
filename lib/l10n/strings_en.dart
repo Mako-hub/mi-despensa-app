@@ -677,7 +677,7 @@ const Map<String, String> stringsEn = {
   'no_priced_products_title': 'No priced products',
   'no_priced_products_msg':
       'Edit your products and add an Average Cost or Last Purchase price to see valuation.',
-  'item_unit_cost_line': '{qty} {unit} · \${cost} ea',
+  'item_unit_cost_line': '{qty} {unit} · {cost} ea',
   'low_stock_report': 'Low stock',
   'low_stock_report_title': 'Low stock report - {name}',
   'report_failed_title': 'Could not generate report',
@@ -839,6 +839,9 @@ const Map<String, String> stringsEn = {
   'venue_name_field': 'The name',
   'venue_address_field': 'The address',
   'contact_phone_label': 'Contact phone',
+  'currency_label': 'Currency',
+  'currency_unset': '\$ (not set)',
+  'currency_hint': 'Changes the symbol; amounts are not converted.',
   'manager_notes_label': 'Manager notes',
 
   // Staff Management
@@ -976,8 +979,8 @@ const Map<String, String> stringsEn = {
   'pdf_out_of_stock_products': 'Out-of-stock products: {count}',
   'pdf_valuation_summary': 'Valuation summary',
   'pdf_valued_products_count': 'Valued products: {count}',
-  'pdf_total_inventory_value': 'Total inventory value: \${value}',
-  'pdf_avg_value': 'Average value per product: \${value}',
+  'pdf_total_inventory_value': 'Total inventory value: {value}',
+  'pdf_avg_value': 'Average value per product: {value}',
   'pdf_low_stock_summary': 'Low-stock summary',
   'pdf_total_deficit': 'Total deficit: {value} units',
   'pdf_critical_attention': 'Products requiring immediate attention: {count}',

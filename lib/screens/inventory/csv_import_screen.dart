@@ -214,6 +214,7 @@ Future<CsvImportResult> importCsvItems(
     final items = await firestore.getInventoryItemsByRestaurant(
       restaurantId,
       fromServer: true,
+      withCosts: false,
     );
     final locations =
         await firestore.getLocations(restaurantId, fromServer: true);

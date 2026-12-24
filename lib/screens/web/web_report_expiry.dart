@@ -11,6 +11,8 @@ import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:provider/provider.dart';
 
 /// Lo vencido y lo que vence dentro del plazo elegido.
 class WebReportExpiry extends StatefulWidget {
@@ -38,6 +40,7 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
   @override
   Widget build(BuildContext context) {
     final now = widget.now();
+    final canSeeCosts = context.watch<AppConfigProvider>().canSeeCosts;
     final names = widget.names;
     int daysOf(InventoryItem item) => daysToExpiry(item, now) ?? _days + 1;
 
@@ -62,10 +65,11 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
           value: '${rows.length - expired}',
           color: WebPalette.warning(context),
         ),
-        WebSheetTile(
-          label: context.tr('web_inv_col_value'),
-          value: webMoney(context, value),
-        ),
+        if (canSeeCosts)
+          WebSheetTile(
+            label: context.tr('web_inv_col_value'),
+            value: webMoney(context, value),
+          ),
       ],
       toolbar: [
         WebSearchField(onChanged: (text) => setState(() => _search = text)),
@@ -146,19 +150,20 @@ class _WebReportExpiryState extends State<WebReportExpiry> {
                   cell: (context, item) =>
                       WebCellText(names.location(item), tooltip: true),
                 ),
-                WebColumn(
-                  label: context.tr('web_inv_col_value'),
-                  width: 110,
-                  alignEnd: true,
-                  sortKey: stockValue,
-                  cell: (context, item) => WebCellText(
-                    switch (stockValue(item)) {
-                      final value? => webMoney(context, value),
-                      null => null,
-                    },
-                    mono: true,
+                if (canSeeCosts)
+                  WebColumn(
+                    label: context.tr('web_inv_col_value'),
+                    width: 110,
+                    alignEnd: true,
+                    sortKey: stockValue,
+                    cell: (context, item) => WebCellText(
+                      switch (stockValue(item)) {
+                        final value? => webMoney(context, value),
+                        null => null,
+                      },
+                      mono: true,
+                    ),
                   ),
-                ),
               ],
             ),
     );

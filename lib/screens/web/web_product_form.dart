@@ -813,12 +813,13 @@ class _WebProductFormState extends State<WebProductForm> with ProductFormLogic {
                     lang: context.langCodeRead,
                   )),
         ]),
-        FieldRow(children: [
-          _number('cost', 'average_cost_label', costPriceController,
-              enabled: canManage),
-          _number('purchase', 'last_purchase_label', purchasePriceController,
-              enabled: canManage),
-        ]),
+        if (context.watch<AppConfigProvider>().canSeeCosts)
+          FieldRow(children: [
+            _number('cost', 'average_cost_label', costPriceController,
+                enabled: canManage),
+            _number('purchase', 'last_purchase_label', purchasePriceController,
+                enabled: canManage),
+          ]),
         if (!_isAsset)
           _number('conversion', 'web_prod_units_per_case',
               conversionFactorController,

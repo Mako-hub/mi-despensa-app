@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
@@ -19,6 +20,7 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
   final _addressController = TextEditingController();
   final _phoneController = TextEditingController();
   final _notesController = TextEditingController();
+  String _currency = '';
   bool _isSaving = false;
 
   @override
@@ -31,6 +33,7 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
       _addressController.text = res.address;
       _phoneController.text = res.phoneNumber ?? '';
       _notesController.text = res.managerNotes ?? '';
+      _currency = ActiveCurrency.code ?? '';
     }
   }
 
@@ -60,6 +63,7 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
         managerNotes: () => _notesController.text.trim().isNotEmpty
             ? _notesController.text.trim()
             : null,
+        currency: () => _currency.isEmpty ? null : _currency,
       );
       await appConfig.updateRestaurantDetails(updated);
       if (!mounted) return;
@@ -156,6 +160,29 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
                           lang: context.langCodeRead,
                         );
                       },
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: _currency,
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: context.tr('currency_label'),
+                        helperText: context.tr('currency_hint'),
+                        helperMaxLines: 2,
+                        prefixIcon: const Icon(Icons.payments_outlined),
+                      ),
+                      items: [
+                        for (final option
+                            in currencyOptions(context.tr('currency_unset'))
+                                .entries)
+                          DropdownMenuItem(
+                            value: option.key,
+                            child: Text(option.value),
+                          ),
+                      ],
+                      onChanged: canEdit
+                          ? (code) => setState(() => _currency = code ?? '')
+                          : null,
                     ),
                     const SizedBox(height: 12),
                     TextFormField(

@@ -41,6 +41,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
   final String title;
   final PurchaseActions actions;
   final bool canAdjust;
+  final bool canSeeCosts;
   final bool busy;
   final VoidCallback onReceiveAll;
 
@@ -50,6 +51,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
     required this.title,
     required this.actions,
     required this.canAdjust,
+    required this.canSeeCosts,
     required this.busy,
     required this.onReceiveAll,
   });
@@ -79,15 +81,16 @@ class WebPurchaseGroupCard extends StatelessWidget {
       height: WebSheet.rowHeight * 2,
       color: WebSheet.groupColor(context),
       actions: [
-        Text(
-          webPurchaseTotal(context, group),
-          style: webMono(
-            context,
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
-            color: WebPalette.title(context),
+        if (canSeeCosts)
+          Text(
+            webPurchaseTotal(context, group),
+            style: webMono(
+              context,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: WebPalette.title(context),
+            ),
           ),
-        ),
         const SizedBox(width: 4),
         WebButton(
           dense: true,
@@ -110,6 +113,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
             groups: [group],
             lang: context.langCodeRead,
             titleOf: (_) => title,
+            showCosts: canSeeCosts,
           ),
         ),
         if (canAdjust)
@@ -149,7 +153,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
           child: quantity,
         ),
       ),
-      end(_costWidth, cost),
+      if (canSeeCosts) end(_costWidth, cost),
       if (canAdjust) SizedBox(width: _actionsWidth, child: trailing),
     ];
   }

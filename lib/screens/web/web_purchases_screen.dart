@@ -94,6 +94,7 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
                       groups: groups,
                       lang: context.langCodeRead,
                       titleOf: _grouped ? _titleOf : null,
+                      showCosts: context.read<AppConfigProvider>().canSeeCosts,
                     ),
                   ),
                   if (canAdjust)
@@ -130,6 +131,8 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
                         title: _titleOf(group),
                         actions: _actions,
                         canAdjust: canAdjust,
+                        canSeeCosts:
+                            context.read<AppConfigProvider>().canSeeCosts,
                         busy: _busy,
                         onReceiveAll: () => _run(
                             () => _actions.receiveAll(context, group.items)),
@@ -151,7 +154,8 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
 
   String _summaryOf(PurchaseGroup all) => [
         context.trPlural('assigned_products_count', all.items.length),
-        '${context.tr('web_buy_estimated')}: ${webPurchaseTotal(context, all)}',
+        if (context.watch<AppConfigProvider>().canSeeCosts)
+          '${context.tr('web_buy_estimated')}: ${webPurchaseTotal(context, all)}',
       ].join(' · ');
 
   Widget _buildEmpty(InventoryManagementProvider inventory) {

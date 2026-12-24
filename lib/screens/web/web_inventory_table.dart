@@ -8,6 +8,7 @@ import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 
@@ -61,7 +62,7 @@ Color webExpiryColor(BuildContext context, InventoryItem item, DateTime now) {
 }
 
 String moneyText(String lang, double value) =>
-    '\$${NumberFormat('#,##0', lang).format(value)}';
+    withCurrency(NumberFormat('#,##0', lang).format(value));
 
 String webMoney(BuildContext context, double value) =>
     moneyText(context.langCode, value);
@@ -124,6 +125,7 @@ class WebInventoryTable extends StatelessWidget {
   final String? openItemId;
   final bool canAdjust;
   final bool canManage;
+  final bool canSeeCosts;
   final InventoryItemActions Function(InventoryItem item) actionsFor;
   final ValueChanged<InventorySort> onSort;
   final ValueChanged<String> onToggle;
@@ -140,6 +142,7 @@ class WebInventoryTable extends StatelessWidget {
     required this.openItemId,
     required this.canAdjust,
     required this.canManage,
+    required this.canSeeCosts,
     required this.actionsFor,
     required this.onSort,
     required this.onToggle,
@@ -154,9 +157,10 @@ class WebInventoryTable extends StatelessWidget {
           builder: (context, constraints) {
             final columns = [
               for (final column in _columns)
-                if (constraints.maxWidth >= _allColumnsMinWidth ||
-                    (column.sort != InventorySort.category &&
-                        column.sort != InventorySort.supplier))
+                if ((canSeeCosts || column.sort != InventorySort.value) &&
+                    (constraints.maxWidth >= _allColumnsMinWidth ||
+                        (column.sort != InventorySort.category &&
+                            column.sort != InventorySort.supplier)))
                   column,
             ];
             return Column(

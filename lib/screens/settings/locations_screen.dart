@@ -42,7 +42,8 @@ class _LocationsScreenState extends State<LocationsScreen> {
       await Future.wait([
         inventory.loadLocationsForRestaurant(restaurantId),
         if (inventory.inventoryItems.isEmpty)
-          inventory.loadInventoryItems(restaurantId),
+          inventory.loadInventoryItems(restaurantId,
+              withCosts: context.read<AppConfigProvider>().canSeeCosts),
       ]);
     } catch (e) {
       if (mounted) {

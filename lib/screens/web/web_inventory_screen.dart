@@ -153,6 +153,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       openItemId: open?.id,
       canAdjust: canAdjust,
       canManage: canManage,
+      canSeeCosts: config.canSeeCosts,
       actionsFor: actionsFor,
       onSort: (column) => setState(() => _query = _query.sortedBy(column)),
       onToggle: _toggle,
@@ -191,6 +192,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                             names: names,
                             query: _query,
                             lang: context.langCodeRead,
+                            showCosts: config.canSeeCosts,
                           ),
                         ),
                       if (canManage)

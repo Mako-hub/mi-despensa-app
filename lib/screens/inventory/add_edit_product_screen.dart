@@ -1149,42 +1149,46 @@ class _AddEditProductScreenState extends State<AddEditProductScreen>
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: costPriceController,
-                decoration: _buildDecoration(context.tr('average_cost_label')),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                enabled: canManage,
-                validator: (v) =>
-                    FormValidators.validateOptionalNonNegativeNumber(
-                  v,
-                  fieldName: context.trRead('average_cost_label'),
-                  lang: context.langCodeRead,
+        if (context.watch<AppConfigProvider>().canSeeCosts) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: costPriceController,
+                  decoration:
+                      _buildDecoration(context.tr('average_cost_label')),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  enabled: canManage,
+                  validator: (v) =>
+                      FormValidators.validateOptionalNonNegativeNumber(
+                    v,
+                    fieldName: context.trRead('average_cost_label'),
+                    lang: context.langCodeRead,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: purchasePriceController,
-                decoration: _buildDecoration(context.tr('last_purchase_label')),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                enabled: canManage,
-                validator: (v) =>
-                    FormValidators.validateOptionalNonNegativeNumber(
-                  v,
-                  fieldName: context.trRead('last_purchase_label'),
-                  lang: context.langCodeRead,
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: purchasePriceController,
+                  decoration:
+                      _buildDecoration(context.tr('last_purchase_label')),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  enabled: canManage,
+                  validator: (v) =>
+                      FormValidators.validateOptionalNonNegativeNumber(
+                    v,
+                    fieldName: context.trRead('last_purchase_label'),
+                    lang: context.langCodeRead,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         if (!isAsset) ...[
           const SizedBox(height: 12),
           TextFormField(

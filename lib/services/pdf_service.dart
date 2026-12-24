@@ -5,6 +5,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/movement.dart';
 import 'package:mi_despensa_app/utils/purchase_order.dart';
@@ -397,8 +398,8 @@ class PdfService {
           item.productName,
           item.quantity.toStringAsFixed(2),
           item.inventoryUnit,
-          '\$${unitCost.toStringAsFixed(2)}',
-          '\$${totalValue.toStringAsFixed(2)}',
+          pdfMoney(unitCost.toDouble()),
+          pdfMoney(totalValue.toDouble()),
         ];
       }).toList(),
     );
@@ -607,10 +608,9 @@ class PdfService {
         ),
         pw.SizedBox(height: 8),
         pw.Text(_t(lang, 'pdf_total_inventory_value',
-            {'value': totalValue.toStringAsFixed(2)})),
+            {'value': pdfMoney(totalValue)})),
         pw.Text(_t(lang, 'pdf_valued_products_count', {'count': itemCount})),
-        pw.Text(
-            _t(lang, 'pdf_avg_value', {'value': average.toStringAsFixed(2)})),
+        pw.Text(_t(lang, 'pdf_avg_value', {'value': pdfMoney(average)})),
       ],
     );
   }

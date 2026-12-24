@@ -492,6 +492,85 @@ void main() {
       }
     });
 
+    group('cambio de local', () {
+      Future<void> press(WidgetTester tester, Finder finder) async {
+        await tester.tap(finder);
+        await pumpConsole(tester);
+      }
+
+      Future<void> pumpTwoVenues(WidgetTester tester) async {
+        firestore.restaurants['r2'] = Restaurant(
+          id: 'r2',
+          name: 'Hotel Sur',
+          address: 'Calle 2',
+          ownerId: 'u',
+          assignedUsers: ['u'],
+          userRoles: {'u': UserRole.owner.toString()},
+          joinCode: 'BBBBBB',
+        );
+        firestore.inventory['r2'] = {'Arroz': product('Arroz')};
+        await pumpHome(tester, const WebDashboardScreen(), settle: false);
+      }
+
+      final venueMenu = find.byTooltip('Cambiar establecimiento');
+
+      testWidgets('muestra el inventario del local elegido', (tester) async {
+        await pumpTwoVenues(tester);
+        await press(tester, find.byIcon(Icons.inventory_2_outlined).first);
+        expect(find.text('Lomo'), findsWidgets);
+
+        await press(tester, venueMenu);
+        await press(tester, find.text('Hotel Sur'));
+
+        expect(tester.takeException(), isNull);
+        expect(config.selectedRestaurant?.id, 'r2');
+        expect(find.text('Arroz'), findsWidgets);
+        expect(find.text('Lomo'), findsNothing);
+      });
+
+      testWidgets('pregunta si hay un conteo sin guardar', (tester) async {
+        await pumpTwoVenues(tester);
+        inventory.stockCountDraft['Lomo'] = '3';
+
+        await press(tester, venueMenu);
+        await press(tester, find.text('Hotel Sur'));
+        await press(tester, inDialog('Cancelar'));
+        expect(config.selectedRestaurant?.id, 'r1');
+        expect(inventory.stockCountDraft, {'Lomo': '3'});
+
+        await press(tester, venueMenu);
+        await press(tester, find.text('Hotel Sur'));
+        await press(tester,
+            find.descendant(of: dialog, matching: find.byType(ElevatedButton)));
+        expect(config.selectedRestaurant?.id, 'r2');
+      });
+
+      testWidgets('ofrece crear un local o unirse con un código',
+          (tester) async {
+        await pumpTwoVenues(tester);
+        for (final (option, title) in [
+          ('Declarar nuevo establecimiento', 'Declarar establecimiento'),
+          ('Unirme con código', 'Unirse a un establecimiento'),
+        ]) {
+          await press(tester, venueMenu);
+          await press(tester, find.text(option));
+          expect(inDialog(title), findsOneWidget);
+          await press(tester, inDialog('Cancelar'));
+          expect(tester.takeException(), isNull);
+        }
+      });
+    });
+
+    testWidgets('la moneda del local se elige en Ajustes', (tester) async {
+      await pumpSettings(tester, tab: 'Local');
+      await tap(tester, field('currency'));
+      await tap(tester, find.text('CHF').last);
+      await tap(tester, find.text('Guardar'));
+      expect(tester.takeException(), isNull);
+      expect(firestore.restaurants['r1']?.currency, 'CHF');
+      expect(config.selectedRestaurant?.currency, 'CHF');
+    });
+
     testWidgets('el menú lateral se usa con el teclado', (tester) async {
       await pumpHome(tester, const WebDashboardScreen(), settle: false);
       final settings = find.byType(WebSettingsScreen);

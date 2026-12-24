@@ -4,6 +4,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_form.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:provider/provider.dart';
 
@@ -98,6 +99,7 @@ class _WebSettingsVenueState extends State<WebSettingsVenue> {
       address: values['address'],
       phoneNumber: () => optional('phone'),
       managerNotes: () => optional('notes'),
+      currency: () => optional('currency'),
     ));
     return AppStrings.translate(lang, 'venue_saved_msg');
   }
@@ -138,6 +140,13 @@ class _WebSettingsVenueState extends State<WebSettingsVenue> {
                         'phone',
                         context.tr('contact_phone_label'),
                         initial: restaurant.phoneNumber ?? '',
+                      ),
+                      WebFormField(
+                        'currency',
+                        context.tr('currency_label'),
+                        initial: ActiveCurrency.code ?? '',
+                        hint: context.tr('currency_hint'),
+                        options: currencyOptions(context.tr('currency_unset')),
                       ),
                       WebFormField(
                         'notes',

@@ -12,6 +12,7 @@ import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
 
 /// Reportes de la consola web: cuatro tablas en una sola pantalla. Pensado
 /// solo para escritorio.
@@ -41,10 +42,17 @@ enum _Tab {
 }
 
 class _WebReportsScreenState extends State<WebReportsScreen> {
-  _Tab _tab = _Tab.valuation;
+  _Tab _selected = _Tab.valuation;
 
   @override
   Widget build(BuildContext context) {
+    final tabs = [
+      for (final tab in _Tab.values)
+        if (tab != _Tab.valuation ||
+            context.watch<AppConfigProvider>().canSeeCosts)
+          tab,
+    ];
+    final tab = tabs.contains(_selected) ? _selected : tabs.first;
     final inventory = context.watch<InventoryManagementProvider>();
     final categories = context.watch<ProductCatalogProvider>().categories;
     final items = inventory.inventoryItems;
@@ -76,15 +84,15 @@ class _WebReportsScreenState extends State<WebReportsScreen> {
           ),
           WebTabBar<_Tab>(
             tabs: {
-              for (final tab in _Tab.values) tab: context.tr(tab.label),
+              for (final tab in tabs) tab: context.tr(tab.label),
             },
-            selected: _tab,
-            onChanged: (tab) => setState(() => _tab = tab),
+            selected: tab,
+            onChanged: (tab) => setState(() => _selected = tab),
           ),
           Expanded(
-            child: _tab != _Tab.movements && items.isEmpty
+            child: tab != _Tab.movements && items.isEmpty
                 ? _buildEmpty(inventory)
-                : switch (_tab) {
+                : switch (tab) {
                     _Tab.valuation => WebReportValuation(
                         items: items, names: names, now: widget.now),
                     _Tab.lowStock =>

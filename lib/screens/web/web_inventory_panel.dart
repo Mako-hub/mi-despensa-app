@@ -11,6 +11,8 @@ import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:provider/provider.dart';
 
 /// Ficha completa de un ítem, al costado de la tabla.
 class WebInventoryPanel extends StatelessWidget {
@@ -146,7 +148,8 @@ class WebInventoryPanel extends StatelessWidget {
         ('station_sector', HospitalityPresets.stationLabel(station, lang)),
       ('category_label', names.category(item)),
       ('web_inv_col_supplier', names.supplier(item)),
-      ('stock_value', value == null ? null : webMoney(context, value)),
+      if (context.watch<AppConfigProvider>().canSeeCosts)
+        ('stock_value', value == null ? null : webMoney(context, value)),
       if (status != null)
         (
           'technical_status',

@@ -21,6 +21,7 @@ import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/utils/item_costs.dart';
 
 class FakeAuthService implements AuthService {
   final _controller = StreamController<AppUser?>.broadcast();
@@ -176,6 +177,7 @@ class FakeFirestoreService implements FirestoreService {
       address: restaurant.address,
       phoneNumber: () => restaurant.phoneNumber,
       managerNotes: () => restaurant.managerNotes,
+      currency: () => restaurant.currency,
     );
   }
 
@@ -262,6 +264,18 @@ class FakeFirestoreService implements FirestoreService {
     return inventory[restaurantId]![itemId]!;
   }
 
+  List<InventoryItem> _visible(String restaurantId, bool withCosts) => [
+        for (final item in (inventory[restaurantId] ?? {}).values)
+          withCosts ? item : withoutCosts(item),
+      ];
+
+  Map<String, double> recordedLosses = {};
+
+  @override
+  Future<Map<String, double>> getRecordedLosses(
+          String restaurantId, DateTime start, DateTime end) async =>
+      recordedLosses;
+
   /// Cuántos artículos se pueden crear antes de que falle; null: sin límite.
   int? createItemsLeft;
 
@@ -274,14 +288,15 @@ class FakeFirestoreService implements FirestoreService {
 
   @override
   Future<List<InventoryItem>> getInventoryItemsByRestaurant(String restaurantId,
-      {bool fromServer = false}) async {
+      {bool fromServer = false, bool withCosts = true}) async {
     _checkServer(fromServer);
-    return (inventory[restaurantId] ?? {}).values.toList();
+    return _visible(restaurantId, withCosts);
   }
 
   @override
-  Stream<List<InventoryItem>> watchInventoryItems(String restaurantId) {
-    return Stream.value((inventory[restaurantId] ?? {}).values.toList());
+  Stream<List<InventoryItem>> watchInventoryItems(String restaurantId,
+      {bool withCosts = true}) {
+    return Stream.value(_visible(restaurantId, withCosts));
   }
 
   @override

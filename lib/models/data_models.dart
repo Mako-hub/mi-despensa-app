@@ -90,6 +90,9 @@ class Restaurant {
   final String joinCode;
   final bool locationsInitialized;
 
+  /// Código de moneda (ej. CHF); null si todavía no se eligió.
+  final String? currency;
+
   Restaurant({
     required this.id,
     required this.name,
@@ -101,6 +104,7 @@ class Restaurant {
     required this.userRoles,
     required this.joinCode,
     this.locationsInitialized = false,
+    this.currency,
   });
 
   Map<String, dynamic> toMap() {
@@ -115,6 +119,7 @@ class Restaurant {
       'userRoles': userRoles,
       'joinCode': joinCode,
       'locationsInitialized': locationsInitialized,
+      'currency': currency,
     };
   }
 
@@ -130,6 +135,7 @@ class Restaurant {
       userRoles: Map<String, String>.from(map['userRoles'] ?? {}),
       joinCode: map['joinCode'] ?? '',
       locationsInitialized: map['locationsInitialized'] ?? false,
+      currency: map['currency'] as String?,
     );
   }
 
@@ -140,7 +146,7 @@ class Restaurant {
     return AppUser.parseUserRole(raw);
   }
 
-  /// El teléfono y las notas usan funciones para poder vaciarlos.
+  /// El teléfono, las notas y la moneda usan funciones para poder vaciarlos.
   Restaurant copyWith({
     String? name,
     String? address,
@@ -151,6 +157,7 @@ class Restaurant {
     Map<String, String>? userRoles,
     String? joinCode,
     bool? locationsInitialized,
+    String? Function()? currency,
   }) {
     return Restaurant(
       id: id,
@@ -163,6 +170,7 @@ class Restaurant {
       userRoles: userRoles ?? this.userRoles,
       joinCode: joinCode ?? this.joinCode,
       locationsInitialized: locationsInitialized ?? this.locationsInitialized,
+      currency: currency == null ? this.currency : currency(),
     );
   }
 }

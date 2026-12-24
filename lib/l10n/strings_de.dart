@@ -689,7 +689,7 @@ const Map<String, String> stringsDe = {
   'no_priced_products_title': 'Keine Produkte mit Preis',
   'no_priced_products_msg':
       'Bearbeite Produkte und ergänze Durchschnittskosten oder Einkaufspreis.',
-  'item_unit_cost_line': '{qty} {unit} · \${cost} / Stk.',
+  'item_unit_cost_line': '{qty} {unit} · {cost} / Stk.',
   'low_stock_report': 'Niedriger Bestand',
   'low_stock_report_title': 'Bericht Niedriger Bestand - {name}',
   'report_failed_title': 'Bericht konnte nicht erstellt werden',
@@ -851,6 +851,9 @@ const Map<String, String> stringsDe = {
   'venue_name_field': 'Der Name',
   'venue_address_field': 'Die Adresse',
   'contact_phone_label': 'Kontakttelefon',
+  'currency_label': 'Währung',
+  'currency_unset': '\$ (nicht festgelegt)',
+  'currency_hint': 'Ändert nur das Symbol; Beträge werden nicht umgerechnet.',
   'manager_notes_label': 'Notizen der Leitung',
 
   // Teamverwaltung
@@ -992,8 +995,8 @@ const Map<String, String> stringsDe = {
   'pdf_out_of_stock_products': 'Produkte ohne Bestand: {count}',
   'pdf_valuation_summary': 'Bewertungsübersicht',
   'pdf_valued_products_count': 'Bewertete Produkte: {count}',
-  'pdf_total_inventory_value': 'Gesamtwert des Inventars: \${value}',
-  'pdf_avg_value': 'Durchschnittswert je Produkt: \${value}',
+  'pdf_total_inventory_value': 'Gesamtwert des Inventars: {value}',
+  'pdf_avg_value': 'Durchschnittswert je Produkt: {value}',
   'pdf_low_stock_summary': 'Übersicht niedriger Bestand',
   'pdf_total_deficit': 'Gesamtfehlmenge: {value} Einheiten',
   'pdf_critical_attention': 'Produkte mit sofortigem Handlungsbedarf: {count}',

@@ -54,10 +54,12 @@ abstract class FirestoreService {
   Future<InventoryItem> getInventoryItem(String itemId, String restaurantId);
 
   /// Con [fromServer] falla si no hay conexión, en vez de devolver lo que haya
-  /// quedado guardado en el equipo.
+  /// quedado guardado en el equipo. Los precios se piden solo con [withCosts]:
+  /// el servidor los niega a quien no administra el local.
   Future<List<InventoryItem>> getInventoryItemsByRestaurant(String restaurantId,
-      {bool fromServer = false});
-  Stream<List<InventoryItem>> watchInventoryItems(String restaurantId);
+      {bool fromServer = false, bool withCosts = true});
+  Stream<List<InventoryItem>> watchInventoryItems(String restaurantId,
+      {bool withCosts = true});
 
   /// Escribe solo [changes]. [quantityDelta] suma o resta sobre el stock que
   /// tenga el servidor, así dos ajustes simultáneos no se pisan.
@@ -125,6 +127,10 @@ abstract class FirestoreService {
 
   // Operaciones para registro de actividad
   Future<void> logActivity(ActivityLogEntry logEntry);
+
+  /// Pérdida guardada de cada merma del período, por id de movimiento.
+  Future<Map<String, double>> getRecordedLosses(
+      String restaurantId, DateTime start, DateTime end);
   Future<List<ActivityLogEntry>> getActivityLogs({
     String? restaurantId,
     DateTime? startDate,

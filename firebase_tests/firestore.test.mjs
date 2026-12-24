@@ -338,3 +338,47 @@ describe('datos del local', () => {
     await assertSucceeds(updateDoc(doc(as('admin'), 'users/viewer'), { role: 'UserRole.globalManager' }));
   });
 });
+
+describe('precios', () => {
+  const COST = `${R1}/itemCosts/i1`;
+  const LOG_COST = `${R1}/logCosts/log1`;
+  const put = (path, data) => env.withSecurityRulesDisabled(
+    (ctx) => setDoc(doc(ctx.firestore(), path), data));
+
+  test('solo el dueño y el encargado leen los precios', async () => {
+    await put(COST, { averageCostPrice: 3 });
+    await put(LOG_COST, { estimatedLoss: 6 });
+    for (const path of [COST, LOG_COST]) {
+      for (const uid of ['owner', 'manager', 'admin']) {
+        await assertSucceeds(getDoc(doc(as(uid), path)));
+      }
+      for (const uid of ['employee', 'viewer', 'other']) {
+        await assertFails(getDoc(doc(as(uid), path)));
+      }
+    }
+    await assertFails(getDocs(collection(as('employee'), `${R1}/itemCosts`)));
+    await assertFails(getDocs(collection(as('employee'), `${R1}/logCosts`)));
+  });
+
+  test('un empleado no escribe precios y sí ajusta el stock', async () => {
+    await assertFails(setDoc(doc(as('employee'), COST), { averageCostPrice: 1 }));
+    await assertSucceeds(updateDoc(doc(as('employee'), `${R1}/inventoryItems/i1`), { quantity: 4 }));
+    await assertSucceeds(setDoc(doc(as('manager'), COST), { averageCostPrice: 1 }));
+  });
+
+  test('los precios no vuelven a la ficha que lee todo el equipo', async () => {
+    const item = `${R1}/inventoryItems/i1`;
+    await assertFails(updateDoc(doc(as('owner'), item), { averageCostPrice: 9 }));
+    await assertFails(setDoc(doc(as('owner'), `${R1}/inventoryItems/i2`), { averageCostPrice: 9 }));
+    await put(item, { quantity: 5, averageCostPrice: 9 });
+    await assertSucceeds(updateDoc(doc(as('employee'), item), { quantity: 3 }));
+    await assertSucceeds(updateDoc(doc(as('owner'), item), { averageCostPrice: deleteField() }));
+  });
+
+  test('el historial del equipo no lleva costos', async () => {
+    const log = (details) => ({ userId: 'employee', restaurantId: 'r1', details });
+    const target = (id) => doc(as('employee'), `activityLog/${id}`);
+    await assertFails(setDoc(target('a'), log({ quantity: 1, estimatedLoss: 5 })));
+    await assertSucceeds(setDoc(target('b'), log({ quantity: 1 })));
+  });
+});

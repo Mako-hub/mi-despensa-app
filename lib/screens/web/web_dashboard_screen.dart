@@ -18,6 +18,7 @@ import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_form.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/screens/web/web_venue_menu.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/account_dialogs.dart';
@@ -43,12 +44,15 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
   void _ensureLiveSync(String restaurantId) {
     if (restaurantId.isEmpty || _watchedRestaurantId == restaurantId) return;
     _watchedRestaurantId = restaurantId;
+    // Los filtros guardan ids del local anterior.
+    _inventoryQuery = const InventoryQuery();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final inv =
           Provider.of<InventoryManagementProvider>(context, listen: false);
       final cat = Provider.of<ProductCatalogProvider>(context, listen: false);
-      inv.startWatchingInventory(restaurantId);
+      inv.startWatchingInventory(restaurantId,
+          withCosts: context.read<AppConfigProvider>().canSeeCosts);
       inv.loadLocationsForRestaurant(restaurantId);
       inv.loadSuppliers(restaurantId);
       cat.loadCategories(restaurantId);
@@ -69,6 +73,15 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
       _selectedIndex = index;
     });
   }
+
+  /// Cambiar de local descarta la ficha abierta y el conteo sin guardar.
+  Future<bool> _canLeaveVenue() => _settingsForm.canLeave(
+        context,
+        otherChanges: context
+            .read<InventoryManagementProvider>()
+            .stockCountDraft
+            .isNotEmpty,
+      );
 
   void _openQuickSearch(BuildContext context) {
     showDialog<void>(
@@ -251,6 +264,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                           onLogout: () => confirmLogout(context),
                           onOpenSearch: () => _openQuickSearch(context),
                           onNavigate: _go,
+                          canLeaveVenue: _canLeaveVenue,
                         ),
                         Expanded(child: wrappedContent),
                       ],
@@ -308,6 +322,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                               onLogout: () => confirmLogout(context),
                               onOpenSearch: () => _openQuickSearch(context),
                               onNavigate: _go,
+                              canLeaveVenue: _canLeaveVenue,
                             ),
                             Expanded(child: wrappedContent),
                           ],
@@ -801,6 +816,7 @@ class _WebTopbar extends StatelessWidget {
   final VoidCallback onLogout;
   final VoidCallback onOpenSearch;
   final ValueChanged<int> onNavigate;
+  final Future<bool> Function() canLeaveVenue;
 
   const _WebTopbar({
     required this.appConfig,
@@ -811,6 +827,7 @@ class _WebTopbar extends StatelessWidget {
     required this.onLogout,
     required this.onOpenSearch,
     required this.onNavigate,
+    required this.canLeaveVenue,
   });
 
   @override
@@ -818,8 +835,6 @@ class _WebTopbar extends StatelessWidget {
     final localeProvider = Provider.of<LocaleProvider>(context);
     final themeProvider = Provider.of<ThemeProvider>(context);
     final isDark = WebPalette.isDark(context);
-    final restaurantName = appConfig.selectedRestaurant?.name ??
-        context.tr('no_selected_restaurant');
     final totalAlerts = items86 + lowStock + inMaintenance;
 
     return Container(
@@ -833,61 +848,10 @@ class _WebTopbar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: WebPalette.primarySoft(context),
-              borderRadius: BorderRadius.circular(WebColors.radiusSm),
-            ),
-            child: Icon(
-              Icons.storefront_rounded,
-              size: 16,
-              color: WebPalette.primary(context),
-            ),
-          ),
-          const SizedBox(width: 9),
           Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  restaurantName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: webSans(
-                    context,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    color: WebPalette.title(context),
-                    height: 1.15,
-                  ),
-                ),
-                if (!compact)
-                  Row(
-                    children: [
-                      WebPulseDot(
-                        color: WebPalette.success(context),
-                        size: 5,
-                      ),
-                      const SizedBox(width: 2),
-                      Flexible(
-                        child: Text(
-                          context.tr('web_connected'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: webSans(
-                            context,
-                            fontSize: 10.5,
-                            color: WebPalette.muted(context),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-              ],
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: WebVenueMenu(compact: compact, canLeave: canLeaveVenue),
             ),
           ),
           if (!compact) ...[

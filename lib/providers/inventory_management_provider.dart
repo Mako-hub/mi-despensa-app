@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/menu_calculator.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
+import 'package:mi_despensa_app/utils/item_costs.dart';
 
 class InventoryManagementProvider with ChangeNotifier {
   final FirestoreService _firestoreService;
@@ -21,6 +22,7 @@ class InventoryManagementProvider with ChangeNotifier {
 
   StreamSubscription<List<InventoryItem>>? _inventorySubscription;
   String? _watchingRestaurantId;
+  bool _watchingCosts = false;
 
   String? _cleaningError;
 
@@ -63,15 +65,18 @@ class InventoryManagementProvider with ChangeNotifier {
   /// Suscribe en tiempo real al inventario de [restaurantId] para que todos
   /// los puestos (cocina, barra, salón, depósito) vean cambios y alertas 86
   /// al instante y con soporte de caché offline de Firestore.
-  void startWatchingInventory(String restaurantId) {
+  /// [withCosts] trae también los precios, si el usuario los puede ver.
+  void startWatchingInventory(String restaurantId, {bool withCosts = true}) {
     if (_watchingRestaurantId == restaurantId &&
+        _watchingCosts == withCosts &&
         _inventorySubscription != null) {
       return;
     }
     _inventorySubscription?.cancel();
     // No mostrar los artículos de un local como si fueran de otro.
     if (_watchingRestaurantId != null &&
-        _watchingRestaurantId != restaurantId) {
+        (_watchingRestaurantId != restaurantId ||
+            _watchingCosts != withCosts)) {
       _inventoryItems = [];
       _locations = [];
       _suppliers = [];
@@ -79,11 +84,13 @@ class InventoryManagementProvider with ChangeNotifier {
       _cleaningTasks = [];
     }
     _watchingRestaurantId = restaurantId;
+    _watchingCosts = withCosts;
     _isLoading = true;
     notifyListeners();
 
-    _inventorySubscription =
-        _firestoreService.watchInventoryItems(restaurantId).listen(
+    _inventorySubscription = _firestoreService
+        .watchInventoryItems(restaurantId, withCosts: withCosts)
+        .listen(
       (items) {
         _inventoryItems = items;
         _error = null;
@@ -125,11 +132,12 @@ class InventoryManagementProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> loadInventoryItems(String restaurantId) async {
+  Future<void> loadInventoryItems(String restaurantId,
+      {bool withCosts = true}) async {
     _setLoading(true);
     try {
-      _inventoryItems =
-          await _firestoreService.getInventoryItemsByRestaurant(restaurantId);
+      _inventoryItems = await _firestoreService
+          .getInventoryItemsByRestaurant(restaurantId, withCosts: withCosts);
       _error = null;
     } catch (e) {
       _error = 'Failed to load inventory items: $e';
@@ -459,6 +467,10 @@ class InventoryManagementProvider with ChangeNotifier {
       for (final field in after.toMap().entries)
         if (field.value != previous[field.key]) field.key: field.value,
     };
+    // Los precios se guardan juntos: uno solo borraría el otro.
+    if (changes.keys.any(itemCostFields.contains)) {
+      changes.addAll(splitCosts(after.toMap(), itemCostFields).costs);
+    }
     final delta = relative ? after.quantity - before.quantity : 0.0;
     if (relative) changes.remove('quantity');
     if (delta == 0 && changes.keys.every((key) => key == 'lastUpdated')) return;
@@ -675,8 +687,7 @@ class InventoryManagementProvider with ChangeNotifier {
         lostQuantity < current.quantity ? lostQuantity : current.quantity;
     if (lost <= 0) return 0;
     final newQty = current.quantity - lost;
-    final unitCost =
-        current.averageCostPrice ?? current.lastPurchasePrice ?? 0.0;
+    final unitCost = current.averageCostPrice ?? current.lastPurchasePrice;
 
     await _saveChanges(
       current,
@@ -697,8 +708,11 @@ class InventoryManagementProvider with ChangeNotifier {
           'quantity': lost,
           'unit': current.inventoryUnit,
           'reason': reason,
-          'unitCost': unitCost,
-          'estimatedLoss': unitCost * lost,
+          'itemId': current.id,
+          if (unitCost != null) ...{
+            'unitCost': unitCost,
+            'estimatedLoss': unitCost * lost,
+          },
           'diff': -lost,
           'final': newQty,
           if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),

@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 
 class AppConfigProvider with ChangeNotifier {
   static const String _stationKey = 'preferred_station';
@@ -12,7 +13,16 @@ class AppConfigProvider with ChangeNotifier {
   static final RegExp _joinCodePattern = RegExp(r'^[A-Z0-9]{6,}$');
 
   AppUser? _currentUser;
-  Restaurant? _selectedRestaurant;
+  Restaurant? _venue;
+
+  Restaurant? get _selectedRestaurant => _venue;
+
+  /// Los importes de toda la app usan la moneda del local activo.
+  set _selectedRestaurant(Restaurant? venue) {
+    _venue = venue;
+    ActiveCurrency.code = venue?.currency;
+  }
+
   String? _preferredStation;
   bool _isEmailVerified = true;
   bool _isLoading = false;
@@ -243,6 +253,10 @@ class AppConfigProvider with ChangeNotifier {
     return user.assignedRestaurants.contains(restaurantId) &&
         (role == UserRole.restaurantManager || role == UserRole.owner);
   }
+
+  /// Precios, valor del stock y costo de mermas: solo quien administra el
+  /// local. Las reglas de Firebase aplican el mismo criterio.
+  bool get canSeeCosts => canManageRestaurant(_selectedRestaurant?.id ?? '');
 
   /// Permiso para gestionar personal, código QR, datos del local y eliminación.
   bool canManageStaff(String restaurantId) {

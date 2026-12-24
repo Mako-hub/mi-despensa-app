@@ -37,6 +37,8 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
   Future<void> _save(StockCount count) => OperationsActions(widget.restaurantId)
       .saveCount(context, count.quantities);
 
+  bool get _canSeeCosts => context.read<AppConfigProvider>().canSeeCosts;
+
   @override
   Widget build(BuildContext context) {
     final config = context.watch<AppConfigProvider>();
@@ -176,22 +178,23 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
               );
             },
           ),
-          WebColumn(
-            label: context.tr('web_inv_col_value'),
-            width: 100,
-            alignEnd: true,
-            cell: (context, item) {
-              final counted = StockCount.parse(draft[item.id]);
-              final value = counted == null
-                  ? null
-                  : StockCount.differenceValue(item, counted);
-              return WebCellText(
-                value == null ? null : webSignedMoney(context, value),
-                color: value == null ? null : _differenceColor(value),
-                mono: true,
-              );
-            },
-          ),
+          if (_canSeeCosts)
+            WebColumn(
+              label: context.tr('web_inv_col_value'),
+              width: 100,
+              alignEnd: true,
+              cell: (context, item) {
+                final counted = StockCount.parse(draft[item.id]);
+                final value = counted == null
+                    ? null
+                    : StockCount.differenceValue(item, counted);
+                return WebCellText(
+                  value == null ? null : webSignedMoney(context, value),
+                  color: value == null ? null : _differenceColor(value),
+                  mono: true,
+                );
+              },
+            ),
         ],
       );
 
@@ -218,26 +221,28 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
           runSpacing: 8,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            WebStat(
-              label: context.tr('web_count_missing'),
-              value: webSignedMoney(context, count.missingValue),
-              color: _differenceColor(count.missingValue),
-            ),
-            WebStat(
-              label: context.tr('web_count_surplus'),
-              value: webSignedMoney(context, count.surplusValue),
-              color: _differenceColor(count.surplusValue),
-            ),
-            WebStat(
-              label: context.tr('web_count_net'),
-              value: webSignedMoney(
-                  context, count.missingValue + count.surplusValue),
-            ),
-            if (count.unpricedCount > 0)
+            if (_canSeeCosts) ...[
               WebStat(
-                label: context.tr('web_count_unpriced'),
-                value: '${count.unpricedCount}',
+                label: context.tr('web_count_missing'),
+                value: webSignedMoney(context, count.missingValue),
+                color: _differenceColor(count.missingValue),
               ),
+              WebStat(
+                label: context.tr('web_count_surplus'),
+                value: webSignedMoney(context, count.surplusValue),
+                color: _differenceColor(count.surplusValue),
+              ),
+              WebStat(
+                label: context.tr('web_count_net'),
+                value: webSignedMoney(
+                    context, count.missingValue + count.surplusValue),
+              ),
+              if (count.unpricedCount > 0)
+                WebStat(
+                  label: context.tr('web_count_unpriced'),
+                  value: '${count.unpricedCount}',
+                ),
+            ],
             if (count.hasInvalid)
               Text(
                 context.tr('web_count_invalid'),
