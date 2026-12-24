@@ -8,7 +8,6 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
-import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/providers/theme_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/inventory_list_screen.dart';
 import 'package:mi_despensa_app/screens/menus/weekly_menus_screen.dart';
@@ -20,6 +19,7 @@ import 'package:mi_despensa_app/screens/web/web_purchases_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/session.dart';
 
 const Map<String, String> _nativeLanguageNames = {
   'es': 'Español',
@@ -78,11 +78,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
 
     if (confirm != true) return;
     if (!context.mounted) return;
-    _watchedRestaurantId = null;
-    Provider.of<InventoryManagementProvider>(context, listen: false).clear();
-    Provider.of<ProductCatalogProvider>(context, listen: false).clear();
-    Provider.of<ReportingProvider>(context, listen: false).clearReports();
-    await appConfig.logout();
+    await closeSession(context);
   }
 
   void _openQuickSearch(BuildContext context) {

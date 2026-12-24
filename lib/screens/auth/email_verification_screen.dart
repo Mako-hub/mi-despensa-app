@@ -3,9 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
-import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
-import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
-import 'package:mi_despensa_app/providers/reporting_provider.dart';
+import 'package:mi_despensa_app/utils/session.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
@@ -174,17 +172,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                       const SizedBox(height: 12),
                       TextButton(
-                        onPressed: () async {
-                          Provider.of<InventoryManagementProvider>(context,
-                                  listen: false)
-                              .clear();
-                          Provider.of<ProductCatalogProvider>(context,
-                                  listen: false)
-                              .clear();
-                          Provider.of<ReportingProvider>(context, listen: false)
-                              .clearReports();
-                          await appConfig.logout();
-                        },
+                        onPressed: () => closeSession(context),
                         child: Text(context.tr('verify_logout_btn')),
                       ),
                     ],

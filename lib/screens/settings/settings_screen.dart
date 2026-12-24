@@ -10,6 +10,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/session.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -436,7 +437,7 @@ class SettingsScreen extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  onTap: () => _confirmLogout(context, appConfig),
+                  onTap: () => _confirmLogout(context),
                 ),
               ],
             ),
@@ -988,7 +989,7 @@ class SettingsScreen extends StatelessWidget {
                   context.tr('exit'),
                   style: TextStyle(fontSize: 11, color: WebPalette.danger(context)),
                 ),
-                onPressed: () => _confirmLogout(context, appConfig),
+                onPressed: () => _confirmLogout(context),
               ),
             ],
           ),
@@ -1037,7 +1038,7 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  Future<void> _confirmLogout(BuildContext context, AppConfigProvider appConfig) async {
+  Future<void> _confirmLogout(BuildContext context) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (dialogCtx) => AlertDialog(
@@ -1051,7 +1052,7 @@ class SettingsScreen extends StatelessWidget {
     );
     if (confirm != true) return;
     if (!context.mounted) return;
-    await appConfig.logout();
+    await closeSession(context);
   }
 }
 
