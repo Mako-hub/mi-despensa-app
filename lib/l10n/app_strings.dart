@@ -15,6 +15,15 @@ class AppStrings {
 
   static const List<String> supportedCodes = ['es', 'en', 'de', 'it', 'fr'];
 
+  /// Nombre de cada idioma en ese idioma.
+  static const Map<String, String> nativeNames = {
+    'es': 'Español',
+    'en': 'English',
+    'de': 'Deutsch',
+    'it': 'Italiano',
+    'fr': 'Français',
+  };
+
   static const Map<String, Map<String, String>> _translations = {
     'es': stringsEs,
     'en': stringsEn,

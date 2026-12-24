@@ -9,6 +9,10 @@ class ProductCatalogProvider with ChangeNotifier {
 
   List<Product> _products = [];
   final List<ProductCategory> _categories = [];
+
+  /// Solo vale la respuesta del último pedido de categorías.
+  int _categoriesRequest = 0;
+  String? _categoriesOwner;
   bool _isLoading = false;
   String? _error;
 
@@ -32,17 +36,23 @@ class ProductCatalogProvider with ChangeNotifier {
   }
 
   Future<void> loadCategories(String restaurantId) async {
+    final request = ++_categoriesRequest;
+    // No mostrar las de un local como si fueran de otro.
+    if (_categoriesOwner != restaurantId) _categories.clear();
+    _categoriesOwner = restaurantId;
     _setLoading(true);
     try {
-      _categories.clear();
-      final loadedCategories =
-          await _firestoreService.getAllCategories(restaurantId);
-      _categories.addAll(loadedCategories);
+      final loaded = await _firestoreService.getAllCategories(restaurantId);
+      if (request != _categoriesRequest) return;
+      _categories
+        ..clear()
+        ..addAll(loaded);
       _error = null;
     } catch (e) {
+      if (request != _categoriesRequest) return;
       _error = 'Failed to load categories: $e';
     } finally {
-      _setLoading(false);
+      if (request == _categoriesRequest) _setLoading(false);
     }
   }
 
@@ -172,6 +182,8 @@ class ProductCatalogProvider with ChangeNotifier {
   }
 
   void clear() {
+    _categoriesRequest++;
+    _categoriesOwner = null;
     _products = [];
     _categories.clear();
     _error = null;

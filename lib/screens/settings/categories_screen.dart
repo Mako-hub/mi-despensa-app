@@ -6,6 +6,7 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/utils/catalog_rules.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class CategoriesScreen extends StatefulWidget {
@@ -63,6 +64,22 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final controller = TextEditingController();
     String? error;
 
+    // El mismo control con Enter y con el botón.
+    void submit(BuildContext ctx, StateSetter setLocalState) {
+      final value = controller.text.trim();
+      final nameError = catalogNameError(
+        value,
+        [for (final c in catalog.categories) c.name],
+        duplicateKey: 'duplicate_category_error',
+        lang: ctx.langCodeRead,
+      );
+      if (nameError != null) {
+        setLocalState(() => error = nameError);
+        return;
+      }
+      Navigator.pop(ctx, value);
+    }
+
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -77,10 +94,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               hintText: ctx.tr('category_name_hint'),
               errorText: error,
             ),
-            onSubmitted: (_) {
-              final value = controller.text.trim();
-              if (value.isNotEmpty) Navigator.pop(ctx, value);
-            },
+            onSubmitted: (_) => submit(ctx, setLocalState),
           ),
           actions: [
             TextButton(
@@ -88,22 +102,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               child: Text(ctx.tr('cancel')),
             ),
             ElevatedButton(
-              onPressed: () {
-                final value = controller.text.trim();
-                if (value.isEmpty) {
-                  setLocalState(() => error = ctx.trRead('write_a_name'));
-                  return;
-                }
-                final exists = catalog.categories.any(
-                  (c) => c.name.trim().toLowerCase() == value.toLowerCase(),
-                );
-                if (exists) {
-                  setLocalState(
-                      () => error = ctx.trRead('duplicate_category_error'));
-                  return;
-                }
-                Navigator.pop(ctx, value);
-              },
+              onPressed: () => submit(ctx, setLocalState),
               child: Text(ctx.tr('create')),
             ),
           ],
@@ -148,11 +147,30 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
     final controller = TextEditingController(text: category.name);
     String? error;
 
+    // El mismo control con Enter y con el botón.
+    void submit(BuildContext ctx, StateSetter setLocalState) {
+      final value = controller.text.trim();
+      final nameError = catalogNameError(
+        value,
+        [
+          for (final c in catalog.categories)
+            if (c.id != category.id) c.name,
+        ],
+        duplicateKey: 'duplicate_category_error',
+        lang: ctx.langCodeRead,
+      );
+      if (nameError != null) {
+        setLocalState(() => error = nameError);
+        return;
+      }
+      Navigator.pop(ctx, value);
+    }
+
     final name = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setLocalState) => AlertDialog(
-          title: Text(ctx.tr('edit')),
+          title: Text(ctx.tr('edit_category_title')),
           content: TextField(
             controller: controller,
             autofocus: true,
@@ -162,10 +180,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               hintText: ctx.tr('category_name_hint'),
               errorText: error,
             ),
-            onSubmitted: (_) {
-              final value = controller.text.trim();
-              if (value.isNotEmpty) Navigator.pop(ctx, value);
-            },
+            onSubmitted: (_) => submit(ctx, setLocalState),
           ),
           actions: [
             TextButton(
@@ -173,24 +188,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
               child: Text(ctx.tr('cancel')),
             ),
             ElevatedButton(
-              onPressed: () {
-                final value = controller.text.trim();
-                if (value.isEmpty) {
-                  setLocalState(() => error = ctx.trRead('write_a_name'));
-                  return;
-                }
-                final exists = catalog.categories.any(
-                  (c) =>
-                      c.id != category.id &&
-                      c.name.trim().toLowerCase() == value.toLowerCase(),
-                );
-                if (exists) {
-                  setLocalState(
-                      () => error = ctx.trRead('duplicate_category_error'));
-                  return;
-                }
-                Navigator.pop(ctx, value);
-              },
+              onPressed: () => submit(ctx, setLocalState),
               child: Text(ctx.tr('save')),
             ),
           ],
@@ -207,6 +205,7 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
           id: category.id,
           name: name,
           description: category.description,
+          parentCategoryId: category.parentCategoryId,
           restaurantId: category.restaurantId,
         ),
         restaurantId,
@@ -216,13 +215,13 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(context.trRead('category_created_msg', {'name': name})),
+          content: Text(context.trRead('category_saved_msg', {'name': name})),
         ),
       );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trRead('delete_error', {'error': e}))),
+        SnackBar(content: Text(context.trRead('save_error', {'error': e}))),
       );
     }
   }

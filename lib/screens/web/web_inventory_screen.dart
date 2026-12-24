@@ -9,7 +9,9 @@ import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
+import 'package:mi_despensa_app/screens/web/web_side_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
@@ -23,10 +25,14 @@ class WebInventoryScreen extends StatefulWidget {
   final String restaurantId;
   final DateTime Function() now;
 
+  /// Filtro con el que se abre.
+  final InventoryQuery initialQuery;
+
   const WebInventoryScreen({
     super.key,
     required this.restaurantId,
     this.now = DateTime.now,
+    this.initialQuery = const InventoryQuery(),
   });
 
   @override
@@ -36,13 +42,16 @@ class WebInventoryScreen extends StatefulWidget {
 class _WebInventoryScreenState extends State<WebInventoryScreen> {
   /// Desde este ancho el panel convive con la tabla; si no, la tapa.
   static const double _sidePanelMinWidth = 1240;
-  static const double _panelGap = 8;
+
+  /// Por debajo, las etiquetas QR muestran solo el ícono.
+  static const double _labelsMinWidth = 960;
 
   final _searchController = TextEditingController();
-  InventoryQuery _query = const InventoryQuery();
+  late InventoryQuery _query = widget.initialQuery;
   Set<String> _selected = const {};
   String? _openItemId;
   bool _busy = false;
+  bool _printing = false;
 
   @override
   void dispose() {
@@ -71,7 +80,8 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
             .read<InventoryManagementProvider>()
             .addItemsToShoppingList(widget.restaurantId, items);
         if (!mounted) return '';
-        setState(() => _selected = const {});
+        setState(() => _selected =
+            _selected.difference({for (final item in items) item.id}));
         return context.trPluralRead('menus_missing_sent', count);
       }, 'shopping_list_update_error');
 
@@ -86,6 +96,12 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
         if (!mounted) return '';
         return context.trRead('demo_items_loaded', {'count': count});
       }, 'demo_items_error');
+
+  Future<void> _printLabels(List<InventoryItemActions> items) async {
+    setState(() => _printing = true);
+    await printQrLabels(context, items);
+    if (mounted) setState(() => _printing = false);
+  }
 
   void _addProduct() => Navigator.push(
         context,
@@ -120,8 +136,9 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
 
     final all = inventory.inventoryItems;
     final visible = _query.apply(all, names, now);
+    // Lo marcado que un filtro oculta no se manda, pero sigue marcado.
     final selected = [
-      for (final item in all)
+      for (final item in visible)
         if (_selected.contains(item.id)) item,
     ];
     final open = all.where((item) => item.id == _openItemId).firstOrNull;
@@ -157,21 +174,38 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WebSheetHeader(
-            title: context.tr('nav_inventory'),
-            count: all.isEmpty
-                ? null
-                : context.trPlural('items_singular_plural', visible.length),
-            actions: selected.isNotEmpty
-                ? _selectionActions(selected)
-                : [
-                    if (canManage)
-                      WebPrimaryButton(
-                        icon: Icons.add_rounded,
-                        label: context.tr('add_product_title'),
-                        onPressed: _addProduct,
-                      ),
-                  ],
+          LayoutBuilder(
+            builder: (_, constraints) => WebSheetHeader(
+              title: context.tr('nav_inventory'),
+              count: all.isEmpty
+                  ? null
+                  : context.trPlural('items_singular_plural', visible.length),
+              actions: selected.isNotEmpty
+                  ? _selectionActions(
+                      selected,
+                      actionsFor,
+                      narrow: constraints.maxWidth < _labelsMinWidth,
+                    )
+                  : [
+                      if (all.isNotEmpty)
+                        WebPrintButton(
+                          dense: false,
+                          enabled: visible.isNotEmpty,
+                          sheet: () => inventoryPrintSheet(
+                            items: visible,
+                            names: names,
+                            query: _query,
+                            lang: context.langCodeRead,
+                          ),
+                        ),
+                      if (canManage)
+                        WebPrimaryButton(
+                          icon: Icons.add_rounded,
+                          label: context.tr('add_product_title'),
+                          onPressed: _addProduct,
+                        ),
+                    ],
+            ),
           ),
           if (all.isEmpty)
             Padding(
@@ -192,9 +226,9 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
               onClear: _clearFilters,
             ),
             Expanded(
-              child: _buildContent(
-                visible.isEmpty ? _buildNoResults() : table,
-                open == null
+              child: WebSidePanelLayout(
+                sideBySideMinWidth: _sidePanelMinWidth,
+                panel: open == null
                     ? null
                     : WebInventoryPanel(
                         key: ValueKey('panel_${open.id}'),
@@ -206,6 +240,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                         actions: actionsFor(open),
                         onClose: () => setState(() => _openItemId = null),
                       ),
+                child: visible.isEmpty ? _buildNoResults() : table,
               ),
             ),
           ],
@@ -213,31 +248,6 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       ),
     );
   }
-
-  Widget _buildContent(Widget table, Widget? panel) => LayoutBuilder(
-        builder: (context, constraints) {
-          final beside = constraints.maxWidth >= _sidePanelMinWidth;
-          // Siempre un Stack: abrir el panel no reinicia el scroll.
-          return Stack(
-            children: [
-              Positioned.fill(
-                right: panel != null && beside
-                    ? WebInventoryPanel.width + _panelGap * 2
-                    : 0,
-                child: table,
-              ),
-              if (panel != null)
-                Positioned(
-                  top: _panelGap,
-                  right: _panelGap,
-                  bottom: _panelGap,
-                  width: WebInventoryPanel.width,
-                  child: panel,
-                ),
-            ],
-          );
-        },
-      );
 
   /// Cada número es lo que se ve al tocarlo, con los demás filtros puestos.
   Widget _buildTiles(List<InventoryItem> all, DateTime now) => WebSheetTiles(
@@ -264,7 +274,12 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       );
 
   /// Con algo marcado, las acciones en lote toman el lugar de "Agregar".
-  List<Widget> _selectionActions(List<InventoryItem> selected) => [
+  List<Widget> _selectionActions(
+    List<InventoryItem> selected,
+    InventoryItemActions Function(InventoryItem item) actionsFor, {
+    required bool narrow,
+  }) =>
+      [
         Text(
           context.trPlural('web_inv_selected', selected.length),
           style: webMono(
@@ -279,6 +294,14 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
           label: context.tr('web_inv_send_to_purchases'),
           enabled: !_busy,
           onPressed: () => _sendToPurchases(selected),
+        ),
+        WebButton(
+          icon: Icons.qr_code_2_rounded,
+          iconOnly: narrow,
+          label: context.tr('print_labels_title'),
+          enabled: !_printing,
+          onPressed: () =>
+              _printLabels([for (final item in selected) actionsFor(item)]),
         ),
         WebButton(
           label: context.tr('web_inv_clear_selection'),

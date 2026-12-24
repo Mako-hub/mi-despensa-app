@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -8,26 +7,19 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
-import 'package:mi_despensa_app/providers/reporting_provider.dart';
 import 'package:mi_despensa_app/providers/theme_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/inventory_list_screen.dart';
 import 'package:mi_despensa_app/screens/menus/weekly_menus_screen.dart';
 import 'package:mi_despensa_app/screens/reports/executive_dashboard_screen.dart';
-import 'package:mi_despensa_app/screens/settings/settings_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_purchases_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_settings_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
-
-const Map<String, String> _nativeLanguageNames = {
-  'es': 'Español',
-  'en': 'English',
-  'de': 'Deutsch',
-  'it': 'Italiano',
-  'fr': 'Français',
-};
+import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/widgets/account_dialogs.dart';
 
 /// Consola administrativa unificada para navegador.
 class WebDashboardScreen extends StatefulWidget {
@@ -38,7 +30,10 @@ class WebDashboardScreen extends StatefulWidget {
 }
 
 class _WebDashboardScreenState extends State<WebDashboardScreen> {
+  static const _inventoryIndex = 1;
+
   int _selectedIndex = 0;
+  InventoryQuery _inventoryQuery = const InventoryQuery();
   String? _watchedRestaurantId;
 
   void _ensureLiveSync(String restaurantId) {
@@ -56,41 +51,17 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
     });
   }
 
-  Future<void> _confirmLogout(
-      BuildContext context, AppConfigProvider appConfig) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(dialogCtx.tr('logout_confirm_title')),
-        content: Text(dialogCtx.tr('logout_confirm_message')),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: Text(dialogCtx.tr('cancel')),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: Text(dialogCtx.tr('exit')),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-    if (!context.mounted) return;
-    _watchedRestaurantId = null;
-    Provider.of<InventoryManagementProvider>(context, listen: false).clear();
-    Provider.of<ProductCatalogProvider>(context, listen: false).clear();
-    Provider.of<ReportingProvider>(context, listen: false).clearReports();
-    await appConfig.logout();
-  }
+  /// Abre una sección; [query] es el filtro con el que se abre Inventario.
+  void _go(int index, [InventoryQuery query = const InventoryQuery()]) =>
+      setState(() {
+        _inventoryQuery = query;
+        _selectedIndex = index;
+      });
 
   void _openQuickSearch(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (dialogCtx) => _QuickSearchDialog(
-        onNavigate: (idx) => setState(() => _selectedIndex = idx),
-      ),
+      builder: (dialogCtx) => _QuickSearchDialog(onNavigate: _go),
     );
   }
 
@@ -186,6 +157,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                 WebInventoryScreen(
                   key: ValueKey('inventory_$restaurantId'),
                   restaurantId: restaurantId,
+                  initialQuery: _inventoryQuery,
                 ),
                 WebPurchasesScreen(
                   key: ValueKey('purchases_$restaurantId'),
@@ -200,11 +172,11 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                   key: ValueKey('reports_$restaurantId'),
                   restaurantId: restaurantId,
                 ),
-                const SettingsScreen(),
+                WebSettingsScreen(key: ValueKey('settings_$restaurantId')),
               ]
             : const <Widget>[
                 InventoryListScreen(),
-                SettingsScreen(),
+                WebSettingsScreen(),
               ];
 
         return CallbackShortcuts(
@@ -242,9 +214,12 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                 final wrappedContent = WebShellScope(
                   onNavigate: (index) {
                     if (index >= 0 && index < destinations.length) {
-                      setState(() => _selectedIndex = index);
+                      _go(index);
                     }
                   },
+                  onOpenInventory: hasRestaurant
+                      ? (query) => _go(_inventoryIndex, query)
+                      : null,
                   child: content,
                 );
 
@@ -258,10 +233,9 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                           items86: items86,
                           lowStock: lowStock,
                           inMaintenance: inMaintenance,
-                          onLogout: () => _confirmLogout(context, appConfig),
+                          onLogout: () => confirmLogout(context),
                           onOpenSearch: () => _openQuickSearch(context),
-                          onNavigate: (index) =>
-                              setState(() => _selectedIndex = index),
+                          onNavigate: _go,
                         ),
                         Expanded(child: wrappedContent),
                       ],
@@ -280,8 +254,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                         labelBehavior:
                             NavigationDestinationLabelBehavior.onlyShowSelected,
                         selectedIndex: safeIndex,
-                        onDestinationSelected: (index) =>
-                            setState(() => _selectedIndex = index),
+                        onDestinationSelected: _go,
                         destinations: [
                           for (final destination in destinations)
                             NavigationDestination(
@@ -305,10 +278,9 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                         extended: extended,
                         destinations: destinations,
                         selectedIndex: safeIndex,
-                        onSelect: (index) =>
-                            setState(() => _selectedIndex = index),
+                        onSelect: _go,
                         appConfig: appConfig,
-                        onLogout: () => _confirmLogout(context, appConfig),
+                        onLogout: () => confirmLogout(context),
                       ),
                       Expanded(
                         child: Column(
@@ -318,11 +290,9 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                               items86: items86,
                               lowStock: lowStock,
                               inMaintenance: inMaintenance,
-                              onLogout: () =>
-                                  _confirmLogout(context, appConfig),
+                              onLogout: () => confirmLogout(context),
                               onOpenSearch: () => _openQuickSearch(context),
-                              onNavigate: (index) =>
-                                  setState(() => _selectedIndex = index),
+                              onNavigate: _go,
                             ),
                             Expanded(child: wrappedContent),
                           ],
@@ -1161,7 +1131,7 @@ class _WebLangChip extends StatelessWidget {
                       : null,
                 ),
                 Text(
-                  _nativeLanguageNames[code] ?? code.toUpperCase(),
+                  AppStrings.nativeNames[code] ?? code.toUpperCase(),
                   style: webSans(
                     ctx,
                     fontSize: 12.5,

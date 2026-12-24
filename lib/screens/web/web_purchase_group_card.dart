@@ -3,6 +3,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
@@ -13,8 +14,18 @@ import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/widgets/purchase_actions.dart';
 
 /// Costo estimado; con "+" cuando falta el precio de algún producto.
+String purchaseTotalText(String lang, PurchaseGroup group) =>
+    '${moneyText(lang, group.cost)}${group.hasUnpriced ? ' +' : ''}';
+
 String webPurchaseTotal(BuildContext context, PurchaseGroup group) =>
-    '${webMoney(context, group.cost)}${group.hasUnpriced ? ' +' : ''}';
+    purchaseTotalText(context.langCode, group);
+
+/// Teléfono, correo y notas, en un renglón.
+String supplierContact(Supplier? supplier) => [
+      supplier?.phone,
+      supplier?.email,
+      supplier?.notes,
+    ].where((text) => text != null && text.isNotEmpty).join(' · ');
 
 /// Pedido a un proveedor: encabezado con acciones y una fila por producto.
 class WebPurchaseGroupCard extends StatelessWidget {
@@ -49,7 +60,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
           final wide = constraints.maxWidth >= _minimumMinWidth;
           return Column(
             children: [
-              _buildHeader(context),
+              _buildHeader(context, wide),
               _buildColumnTitles(context, wide),
               for (final (index, item) in group.items.indexed)
                 _buildRow(context, item, index, wide),
@@ -58,17 +69,12 @@ class WebPurchaseGroupCard extends StatelessWidget {
         },
       );
 
-  Widget _buildHeader(BuildContext context) {
-    final contact = [
-      group.supplier?.phone,
-      group.supplier?.email,
-      group.supplier?.notes,
-    ].where((text) => text != null && text.isNotEmpty).join(' · ');
+  Widget _buildHeader(BuildContext context, bool wide) {
     final sendable = group.receivable.isNotEmpty;
 
     return WebSheetSection(
       title: title,
-      subtitle: contact,
+      subtitle: supplierContact(group.supplier),
       // Dos renglones, para que los de abajo sigan alineados.
       height: WebSheet.rowHeight * 2,
       color: WebSheet.groupColor(context),
@@ -96,6 +102,15 @@ class WebPurchaseGroupCard extends StatelessWidget {
           label: context.tr('send'),
           enabled: sendable,
           onPressed: () => actions.shareOrder(context, title, group.items),
+        ),
+        WebPrintButton(
+          iconOnly: !wide,
+          enabled: sendable,
+          sheet: () => purchasePrintSheet(
+            groups: [group],
+            lang: context.langCodeRead,
+            titleOf: (_) => title,
+          ),
         ),
         if (canAdjust)
           WebButton(

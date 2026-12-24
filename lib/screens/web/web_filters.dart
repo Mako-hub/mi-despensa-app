@@ -12,11 +12,15 @@ class WebSearchField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final double width;
 
+  /// Clave del texto de ayuda.
+  final String hint;
+
   const WebSearchField({
     super.key,
     this.controller,
     required this.onChanged,
     this.width = 280,
+    this.hint = 'search_hint',
   });
 
   @override
@@ -27,7 +31,7 @@ class WebSearchField extends StatelessWidget {
           onChanged: onChanged,
           style: webSans(context, fontSize: 11.5),
           decoration: InputDecoration(
-            hintText: context.tr('search_hint'),
+            hintText: context.tr(hint),
             hintStyle: webSans(
               context,
               fontSize: 11.5,

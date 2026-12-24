@@ -640,6 +640,10 @@ const Map<String, String> stringsIt = {
   'share_pdf': 'Condividi PDF',
   'share_csv': 'Condividi CSV',
   'print': 'Stampa',
+  'print_labels_title': 'Etichette QR',
+  'print_done': 'Fatto',
+  'print_signature': 'Firma',
+  'print_page': 'Pagina {page} di {total}',
   'reports_select_restaurant_msg':
       'Scegli una struttura per consultare i report.',
   'reports_of_venue': 'Report di {name}',
@@ -1000,4 +1004,38 @@ const Map<String, String> stringsIt = {
   'pdf_alert_total': 'Totale in allerta: {count}',
   'pdf_no_date': 'Senza data',
   'pdf_system_user': 'Sistema',
+
+  // Ajustes (web)
+  'web_set_products': 'Prodotti',
+  'web_set_field': 'Settore',
+  'web_set_phone': 'Telefono',
+  'web_set_role': 'Ruolo',
+  'web_set_cold': 'Freddo',
+  'web_set_tab_staff': 'Personale',
+  'web_set_tab_venue': 'Locale',
+  'web_set_tab_import': 'Importa',
+  'web_set_tab_prefs': 'Preferenze',
+  'web_set_view_products': "Vedi nell'inventario",
+  'web_set_unsaved_title': 'Annullare le modifiche?',
+  'web_set_unsaved_msg': 'Ci sono modifiche non salvate.',
+  'web_set_move_msg':
+      '"{name}" ha {count} prodotto. Scegli dove spostarlo prima di eliminare.|"{name}" ha {count} prodotti. Scegli dove spostarli prima di eliminare.',
+  'web_set_move_to': 'Sposta in',
+  'web_set_move_btn': 'Sposta ed elimina',
+  'web_set_no_target':
+      "Non c'è un'altra destinazione per i suoi prodotti. Creane prima una.",
+  'temp_range_error': 'Scrivi i due limiti; il minimo deve essere inferiore',
+  'edit_location_title': 'Modifica posizione',
+  'edit_category_title': 'Modifica categoria',
+  'location_saved_msg': 'Posizione "{name}" salvata.',
+  'category_saved_msg': 'Categoria "{name}" salvata.',
+  'supplier_saved_msg': 'Fornitore "{name}" salvato.',
+  'supplier_deleted_msg': 'Fornitore "{name}" eliminato.',
+  'duplicate_supplier_error': 'Esiste già un fornitore così',
+  'delete_supplier_title': 'Eliminare il fornitore?',
+  'delete_supplier_msg': '"{name}" verrà eliminato dal locale.',
+  'supplier_has_products_msg':
+      'Non puoi eliminare "{name}": ha {count} prodotto assegnato. Riassegnalo prima.|Non puoi eliminare "{name}": ha {count} prodotti assegnati. Riassegnali prima.',
+  'reset_email_msg':
+      'Verrà inviato un link per reimpostare la password a {email}.',
 };

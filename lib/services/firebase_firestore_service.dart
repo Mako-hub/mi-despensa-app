@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
+import 'package:mi_despensa_app/utils/item_group.dart';
 
 class FirebaseFirestoreService implements FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -396,6 +397,37 @@ class FirebaseFirestoreService implements FirestoreService {
       }
       await batch.commit();
     }
+  }
+
+  @override
+  Future<int> countInventoryItems(
+      String restaurantId, ItemGroup group, String id) async {
+    final found = await _restaurantRef(restaurantId)
+        .collection('inventoryItems')
+        .where(group.field, isEqualTo: id)
+        .get(const GetOptions(source: Source.server));
+    return found.docs.length;
+  }
+
+  @override
+  Future<int> moveInventoryItems(
+      String restaurantId, ItemGroup group, String from, String to) async {
+    // Se buscan en el servidor: la lista en pantalla puede estar atrasada.
+    final found = await _restaurantRef(restaurantId)
+        .collection('inventoryItems')
+        .where(group.field, isEqualTo: from)
+        .get(const GetOptions(source: Source.server));
+    for (var i = 0; i < found.docs.length; i += 400) {
+      final batch = _firestore.batch();
+      for (final doc in found.docs.skip(i).take(400)) {
+        batch.update(doc.reference, {
+          group.field: to,
+          'lastUpdated': Timestamp.now(),
+        });
+      }
+      await batch.commit();
+    }
+    return found.docs.length;
   }
 
   @override

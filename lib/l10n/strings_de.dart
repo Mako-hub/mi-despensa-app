@@ -640,6 +640,10 @@ const Map<String, String> stringsDe = {
   'share_pdf': 'PDF teilen',
   'share_csv': 'CSV teilen',
   'print': 'Drucken',
+  'print_labels_title': 'QR-Etiketten',
+  'print_done': 'Erledigt',
+  'print_signature': 'Unterschrift',
+  'print_page': 'Seite {page} von {total}',
   'reports_select_restaurant_msg':
       'Wähle zuerst einen Betrieb aus, um Berichte anzusehen.',
   'reports_of_venue': 'Berichte für {name}',
@@ -1001,4 +1005,38 @@ const Map<String, String> stringsDe = {
   'pdf_alert_total': 'Insgesamt im Alarm: {count}',
   'pdf_no_date': 'Kein Datum',
   'pdf_system_user': 'System',
+
+  // Ajustes (web)
+  'web_set_products': 'Produkte',
+  'web_set_field': 'Branche',
+  'web_set_phone': 'Telefon',
+  'web_set_role': 'Rolle',
+  'web_set_cold': 'Kühlung',
+  'web_set_tab_staff': 'Team',
+  'web_set_tab_venue': 'Betrieb',
+  'web_set_tab_import': 'Importieren',
+  'web_set_tab_prefs': 'Einstellungen',
+  'web_set_view_products': 'Im Inventar ansehen',
+  'web_set_unsaved_title': 'Änderungen verwerfen?',
+  'web_set_unsaved_msg': 'Es gibt ungespeicherte Änderungen.',
+  'web_set_move_msg':
+      '„{name}“ hat {count} Produkt. Wähle vor dem Löschen, wohin es verschoben wird.|„{name}“ hat {count} Produkte. Wähle vor dem Löschen, wohin sie verschoben werden.',
+  'web_set_move_to': 'Verschieben nach',
+  'web_set_move_btn': 'Verschieben und löschen',
+  'web_set_no_target':
+      'Es gibt kein anderes Ziel für die Produkte. Lege zuerst eines an.',
+  'temp_range_error': 'Beide Grenzen angeben; das Minimum muss kleiner sein',
+  'edit_location_title': 'Lagerort bearbeiten',
+  'edit_category_title': 'Kategorie bearbeiten',
+  'location_saved_msg': 'Lagerort „{name}“ gespeichert.',
+  'category_saved_msg': 'Kategorie „{name}“ gespeichert.',
+  'supplier_saved_msg': 'Lieferant „{name}“ gespeichert.',
+  'supplier_deleted_msg': 'Lieferant „{name}“ gelöscht.',
+  'duplicate_supplier_error': 'Diesen Lieferanten gibt es schon',
+  'delete_supplier_title': 'Lieferant löschen?',
+  'delete_supplier_msg': '„{name}“ wird aus dem Betrieb gelöscht.',
+  'supplier_has_products_msg':
+      '„{name}“ kann nicht gelöscht werden: {count} Produkt ist zugewiesen. Bitte zuerst neu zuweisen.|„{name}“ kann nicht gelöscht werden: {count} Produkte sind zugewiesen. Bitte zuerst neu zuweisen.',
+  'reset_email_msg':
+      'Ein Link zum Zurücksetzen des Passworts wird an {email} gesendet.',
 };

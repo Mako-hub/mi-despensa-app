@@ -5,9 +5,11 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
@@ -24,6 +26,7 @@ class WebOperationsBoard extends StatefulWidget {
 }
 
 class _WebOperationsBoardState extends State<WebOperationsBoard> {
+  final _table = WebTableController<InventoryItem>();
   Set<String> _selected = const {};
   bool _busy = false;
 
@@ -32,6 +35,13 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
 
   static bool _isOut(InventoryItem item) =>
       item.isOutOfService86 || item.quantity <= 0;
+
+  static String _statusText(InventoryItem item, String lang) {
+    if (!_isOut(item)) return AppStrings.translate(lang, 'status_low_stock');
+    return item.quantity <= 0
+        ? AppStrings.translate(lang, 'status_out_of_stock')
+        : '86';
+  }
 
   Future<void> _sendToPurchases(List<InventoryItem> items) async {
     setState(() => _busy = true);
@@ -90,6 +100,10 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
       for (final item in rows)
         if (_out == null || _isOut(item) == _out) item,
     ];
+    String? stationOf(InventoryItem item) => switch (item.station) {
+          final station? => HospitalityPresets.stationLabel(station, lang),
+          null => null,
+        };
     WebSheetTile tile(bool? out, String label, int count, Color? color) =>
         WebSheetTile(
           label: context.tr(label),
@@ -111,7 +125,7 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
             WebPalette.warning(context)),
       ],
       toolbar: [
-        if (selected.isEmpty)
+        if (selected.isEmpty) ...[
           // Mismo alto con y sin selección: la tabla no salta.
           SizedBox(
             height: WebSheet.controlHeight,
@@ -122,8 +136,20 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
                 value: '${visible.length}',
               ),
             ),
-          )
-        else ...[
+          ),
+          WebPrintButton(
+            enabled: visible.isNotEmpty,
+            sheet: () => PrintSheet(
+              title: context.trRead('tab_86'),
+              note: switch (_out) {
+                null => null,
+                true => context.trRead('web_inv_tile_out'),
+                false => context.trRead('low_stock_report'),
+              },
+              sections: [_table.printSection()],
+            ),
+          ),
+        ] else ...[
           Text(
             context.trPlural('web_inv_selected', selected.length),
             style: webMono(
@@ -153,6 +179,7 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
               title: context.tr('no_results_title'),
             )
           : WebDataTable<InventoryItem>(
+              controller: _table,
               rows: visible,
               idOf: (item) => item.id,
               initialSort: 1,
@@ -164,6 +191,7 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
                   label: context.tr('web_inv_col_product'),
                   flex: 4,
                   sortKey: (item) => InventoryQuery.fold(item.productName),
+                  text: (item) => item.productName,
                   cell: (context, item) => WebCellText(item.productName,
                       strong: true, tooltip: true),
                 ),
@@ -171,21 +199,19 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
                   label: context.tr('web_col_status'),
                   width: 130,
                   sortKey: (item) => _isOut(item) ? 0 : 1,
-                  cell: (context, item) => _isOut(item)
-                      ? WebToneText(
-                          item.quantity <= 0
-                              ? context.tr('status_out_of_stock')
-                              : '86',
-                          tone: WebTone.danger,
-                        )
-                      : WebToneText(context.tr('status_low_stock'),
-                          tone: WebTone.warning),
+                  text: (item) => _statusText(item, lang),
+                  cell: (context, item) => WebToneText(
+                    _statusText(item, lang),
+                    tone: _isOut(item) ? WebTone.danger : WebTone.warning,
+                  ),
                 ),
                 WebColumn(
                   label: context.tr('web_inv_col_stock'),
                   width: 100,
                   alignEnd: true,
                   sortKey: (item) => item.quantity,
+                  text: (item) =>
+                      '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
                   cell: (context, item) => WebCellText(
                     '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
                     mono: true,
@@ -196,6 +222,7 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
                   width: 80,
                   alignEnd: true,
                   sortKey: (item) => item.minimumStockLevel,
+                  text: (item) => formatQuantity(item.minimumStockLevel),
                   cell: (context, item) => WebCellText(
                     formatQuantity(item.minimumStockLevel),
                     mono: true,
@@ -205,23 +232,22 @@ class _WebOperationsBoardState extends State<WebOperationsBoard> {
                   label: context.tr('web_inv_col_station'),
                   flex: 2,
                   minTableWidth: 900,
-                  sortKey: (item) => item.station == null
-                      ? null
-                      : HospitalityPresets.stationLabel(item.station!, lang),
-                  cell: (context, item) => WebCellText(item.station == null
-                      ? null
-                      : HospitalityPresets.stationLabel(item.station!, lang)),
+                  sortKey: stationOf,
+                  text: stationOf,
+                  cell: (context, item) => WebCellText(stationOf(item)),
                 ),
                 WebColumn(
                   label: context.tr('filter_location'),
                   flex: 3,
                   sortKey: names.location,
+                  text: names.location,
                   cell: (context, item) =>
                       WebCellText(names.location(item), tooltip: true),
                 ),
                 WebColumn(
                   label: context.tr('nav_purchases'),
                   width: 80,
+                  text: (item) => item.onShoppingList ? 'X' : null,
                   cell: (context, item) => item.onShoppingList
                       ? Tooltip(
                           message: context.tr('on_shopping_list_check'),

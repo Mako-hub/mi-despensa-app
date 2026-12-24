@@ -7,9 +7,11 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/utils/date_ranges.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/operations_actions.dart';
@@ -31,6 +33,9 @@ class WebOperationsCold extends StatefulWidget {
 
 class _WebOperationsColdState extends State<WebOperationsCold> {
   static const _defaultDays = 7;
+
+  final _unitsTable = WebTableController<InventoryLocation>();
+  final _logsTable = WebTableController<TemperatureLog>();
 
   late DateTimeRange _range = lastDays(widget.now(), _defaultDays);
 
@@ -91,7 +96,30 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
   }
 
   String _date(DateTime date) =>
-      DateFormat.yMd(context.langCode).add_Hm().format(date);
+      DateFormat.yMd(context.langCodeRead).add_Hm().format(date);
+
+  PrintSheet _sheet({required bool hasUnits}) {
+    final day = DateFormat.yMd(context.langCodeRead);
+    return PrintSheet(
+      title: context.trRead('tab_haccp'),
+      sections: [
+        if (hasUnits)
+          _unitsTable.printSection(
+              title: context.trRead('cold_equipment_title')),
+        if (_logs?.isNotEmpty ?? false)
+          _logsTable.printSection(
+            title: context.trRead('last_measurements'),
+            note: '${day.format(_range.start)} - ${day.format(_range.end)}',
+          ),
+      ],
+    );
+  }
+
+  static String? _celsius(double? celsius) =>
+      celsius == null ? null : '${celsius.toStringAsFixed(1)} °C';
+
+  String _rangeStatus({required bool inRange}) =>
+      context.trRead(inRange ? 'web_temp_ok' : 'web_temp_out');
 
   @override
   Widget build(BuildContext context) {
@@ -109,7 +137,19 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             WebSheetSection(
-                title: context.tr('cold_equipment_title'), count: units.length),
+              title: context.tr('cold_equipment_title'),
+              count: units.length,
+              actions: [
+                WebPrintButton(
+                  // Mientras cargan las mediciones saldría incompleta.
+                  enabled: switch (_logs) {
+                    final logs? => units.isNotEmpty || logs.isNotEmpty,
+                    null => false,
+                  },
+                  sheet: () => _sheet(hasUnits: units.isNotEmpty),
+                ),
+              ],
+            ),
             if (units.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),
@@ -154,6 +194,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
   Widget _buildUnits(List<InventoryLocation> units, bool canAdjust) =>
       WebDataTable<InventoryLocation>(
         shrinkWrap: true,
+        controller: _unitsTable,
         rows: units,
         idOf: (unit) => unit.id,
         columns: [
@@ -161,12 +202,14 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
             label: context.tr('web_col_equipment'),
             flex: 3,
             sortKey: (unit) => InventoryQuery.fold(unit.name),
+            text: (unit) => unit.name,
             cell: (context, unit) =>
                 WebCellText(unit.name, strong: true, tooltip: true),
           ),
           WebColumn(
             label: context.tr('web_col_range'),
             flex: 2,
+            text: _rangeOf,
             cell: (context, unit) => WebCellText(
               _rangeOf(unit),
               mono: true,
@@ -177,12 +220,16 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
             width: 110,
             alignEnd: true,
             sortKey: (unit) => unit.lastTempCelsius,
+            text: (unit) => _celsius(unit.lastTempCelsius),
             cell: (context, unit) =>
                 _temperature(unit.lastTempCelsius, inRange: _isInRange(unit)),
           ),
           WebColumn(
             label: context.tr('web_col_status'),
             width: 140,
+            text: (unit) => unit.lastTempCelsius == null
+                ? context.trRead('no_records_short')
+                : _rangeStatus(inRange: _isInRange(unit)),
             cell: (context, unit) => unit.lastTempCelsius == null
                 ? WebToneText(context.tr('no_records_short'),
                     tone: WebTone.neutral)
@@ -192,13 +239,9 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
             label: context.tr('web_col_last_measure'),
             flex: 2,
             sortKey: (unit) => unit.lastTempAt?.millisecondsSinceEpoch,
-            cell: (context, unit) => WebCellText(
-              switch (unit.lastTempAt) {
-                final at? => _date(at.toDate()),
-                null => null,
-              },
-              mono: true,
-            ),
+            text: _lastMeasure,
+            cell: (context, unit) =>
+                WebCellText(_lastMeasure(unit), mono: true),
           ),
           if (canAdjust)
             WebColumn(
@@ -212,6 +255,11 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
             ),
         ],
       );
+
+  String? _lastMeasure(InventoryLocation unit) => switch (unit.lastTempAt) {
+        final at? => _date(at.toDate()),
+        null => null,
+      };
 
   static bool _isInRange(InventoryLocation unit) =>
       switch (unit.lastTempCelsius) {
@@ -228,13 +276,13 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
   }
 
   Widget _temperature(double? celsius, {required bool inRange}) => WebCellText(
-        celsius == null ? null : '${celsius.toStringAsFixed(1)} °C',
+        _celsius(celsius),
         color: inRange ? null : WebPalette.danger(context),
         mono: true,
       );
 
   Widget _rangeBadge({required bool inRange}) => WebToneText(
-        context.tr(inRange ? 'web_temp_ok' : 'web_temp_out'),
+        _rangeStatus(inRange: inRange),
         tone: inRange ? WebTone.success : WebTone.danger,
       );
 
@@ -256,6 +304,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
       );
     }
     return WebDataTable<TemperatureLog>(
+      controller: _logsTable,
       rows: logs,
       idOf: (log) => log.id,
       columns: [
@@ -263,6 +312,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           label: context.tr('web_col_date'),
           width: 150,
           sortKey: (log) => log.timestamp.millisecondsSinceEpoch,
+          text: (log) => _date(log.timestamp.toDate()),
           cell: (context, log) => WebCellText(
             _date(log.timestamp.toDate()),
             mono: true,
@@ -272,6 +322,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           label: context.tr('web_col_equipment'),
           flex: 3,
           sortKey: (log) => InventoryQuery.fold(log.locationName),
+          text: (log) => log.locationName,
           cell: (context, log) =>
               WebCellText(log.locationName, strong: true, tooltip: true),
         ),
@@ -280,6 +331,7 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           width: 110,
           alignEnd: true,
           sortKey: (log) => log.temperatureCelsius,
+          text: (log) => _celsius(log.temperatureCelsius),
           cell: (context, log) =>
               _temperature(log.temperatureCelsius, inRange: log.isInRange),
         ),
@@ -287,17 +339,20 @@ class _WebOperationsColdState extends State<WebOperationsCold> {
           label: context.tr('web_col_status'),
           width: 140,
           sortKey: (log) => log.isInRange ? 1 : 0,
+          text: (log) => _rangeStatus(inRange: log.isInRange),
           cell: (context, log) => _rangeBadge(inRange: log.isInRange),
         ),
         WebColumn(
           label: context.tr('web_col_by'),
           flex: 2,
           sortKey: (log) => InventoryQuery.fold(log.recordedBy),
+          text: (log) => log.recordedBy,
           cell: (context, log) => WebCellText(log.recordedBy, tooltip: true),
         ),
         WebColumn(
           label: context.tr('web_col_notes'),
           flex: 3,
+          text: (log) => log.notes,
           cell: (context, log) => WebCellText(log.notes, tooltip: true),
         ),
       ],

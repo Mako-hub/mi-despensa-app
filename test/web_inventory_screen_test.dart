@@ -217,6 +217,29 @@ void main() {
     expect(find.text('3 artículos'), findsOneWidget);
   });
 
+  testWidgets('no manda a Compras lo marcado que un filtro oculta',
+      (tester) async {
+    await pumpScreen(tester);
+    await tester.tap(inRow('Arroz', find.byType(Checkbox)));
+    await tester.tap(inRow('Lomo', find.byType(Checkbox)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('STOCK BAJO').first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 seleccionado'), findsOneWidget);
+
+    await tester.tap(find.text('Enviar a Compras'));
+    await tester.pumpAndSettle();
+    expect(stored('Lomo').onShoppingList, isTrue);
+    expect(stored('Arroz').onShoppingList, isFalse);
+
+    // Al sacar el filtro, lo que faltaba mandar sigue marcado.
+    await tester.tap(find.text('TOTAL'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 seleccionado'), findsOneWidget);
+    expect(tester.widget<Checkbox>(inRow('Arroz', find.byType(Checkbox))).value,
+        isTrue);
+  });
+
   testWidgets('se marca tocando el borde de la celda, sin abrir el detalle',
       (tester) async {
     await pumpScreen(tester);

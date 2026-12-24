@@ -7,6 +7,8 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/catalog_rules.dart';
+import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class SuppliersScreen extends StatefulWidget {
@@ -44,79 +46,104 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     final catCtrl = TextEditingController(text: existing?.category ?? '');
     final notesCtrl = TextEditingController(text: existing?.notes ?? '');
 
+    final inv =
+        Provider.of<InventoryManagementProvider>(context, listen: false);
+    String? error;
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(existing == null
-            ? ctx.tr('new_supplier_title')
-            : ctx.tr('edit_supplier_title')),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                autofocus: true,
-                textCapitalization: TextCapitalization.words,
-                decoration:
-                    InputDecoration(labelText: ctx.tr('name_required_label')),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: catCtrl,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                    labelText: ctx.tr('supplier_category_label')),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration:
-                    InputDecoration(labelText: ctx.tr('supplier_phone_label')),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(labelText: ctx.tr('email')),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: notesCtrl,
-                maxLines: 2,
-                decoration:
-                    InputDecoration(labelText: ctx.tr('supplier_notes_label')),
-              ),
-            ],
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocalState) => AlertDialog(
+          title: Text(existing == null
+              ? ctx.tr('new_supplier_title')
+              : ctx.tr('edit_supplier_title')),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  autofocus: true,
+                  textCapitalization: TextCapitalization.words,
+                  decoration: InputDecoration(
+                      labelText: ctx.tr('name_required_label'),
+                      errorText: error),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: catCtrl,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: InputDecoration(
+                      labelText: ctx.tr('supplier_category_label')),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: phoneCtrl,
+                  keyboardType: TextInputType.phone,
+                  decoration: InputDecoration(
+                      labelText: ctx.tr('supplier_phone_label')),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: emailCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(labelText: ctx.tr('email')),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: notesCtrl,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                      labelText: ctx.tr('supplier_notes_label')),
+                ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: Text(ctx.tr('cancel'))),
+            ElevatedButton(
+              onPressed: () {
+                final nameError = catalogNameError(
+                  nameCtrl.text,
+                  [
+                    for (final s in inv.suppliers)
+                      if (s.id != existing?.id) s.name,
+                  ],
+                  duplicateKey: 'duplicate_supplier_error',
+                  lang: ctx.langCodeRead,
+                );
+                if (nameError != null) {
+                  setLocalState(() => error = nameError);
+                  return;
+                }
+                Navigator.pop(ctx, true);
+              },
+              child: Text(ctx.tr('save')),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.tr('cancel'))),
-          ElevatedButton(
-            onPressed: () {
-              if (nameCtrl.text.trim().isNotEmpty) Navigator.pop(ctx, true);
-            },
-            child: Text(ctx.tr('save')),
-          ),
-        ],
       ),
     );
 
     if (ok == true && mounted) {
-      final inv =
-          Provider.of<InventoryManagementProvider>(context, listen: false);
-      await inv.saveSupplier(Supplier(
+      final name = nameCtrl.text.trim();
+      final supplier = Supplier(
         id: existing?.id ?? const Uuid().v4(),
-        name: nameCtrl.text.trim(),
+        name: name,
         phone: phoneCtrl.text.trim().isNotEmpty ? phoneCtrl.text.trim() : null,
         email: emailCtrl.text.trim().isNotEmpty ? emailCtrl.text.trim() : null,
         category: catCtrl.text.trim().isNotEmpty ? catCtrl.text.trim() : null,
         notes: notesCtrl.text.trim().isNotEmpty ? notesCtrl.text.trim() : null,
         restaurantId: restaurantId,
-      ));
+      );
+      try {
+        await inv.saveSupplier(supplier);
+        if (mounted) _notify('supplier_saved_msg', {'name': name});
+      } catch (e) {
+        if (mounted) _notify('save_error', {'error': e});
+      }
     }
 
     nameCtrl.dispose();
@@ -124,6 +151,59 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     emailCtrl.dispose();
     catCtrl.dispose();
     notesCtrl.dispose();
+  }
+
+  void _notify(String key, Map<String, Object?> params) =>
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.trRead(key, params))));
+
+  Future<void> _deleteSupplier(Supplier supplier, String restaurantId) async {
+    final inv =
+        Provider.of<InventoryManagementProvider>(context, listen: false);
+    final int count;
+    try {
+      count =
+          await inv.countItems(restaurantId, ItemGroup.supplier, supplier.id);
+    } catch (e) {
+      if (mounted) _notify('delete_error', {'error': e});
+      return;
+    }
+    if (!mounted) return;
+    if (count > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(context.trPluralRead(
+            'supplier_has_products_msg', count, {'name': supplier.name})),
+      ));
+      return;
+    }
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ctx.tr('delete_supplier_title')),
+        content: Text(ctx.tr('delete_supplier_msg', {'name': supplier.name})),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(ctx.tr('cancel')),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(ctx.tr('delete')),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    try {
+      await inv.deleteSupplier(supplier.id, restaurantId);
+      if (mounted) _notify('supplier_deleted_msg', {'name': supplier.name});
+    } catch (e) {
+      if (mounted) _notify('delete_error', {'error': e});
+    }
   }
 
   @override
@@ -185,7 +265,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         : constraints.maxWidth >= 680
                             ? 2
                             : 1;
-                    final innerW = constraints.maxWidth - (WebColors.pagePadH * 2);
+                    final innerW =
+                        constraints.maxWidth - (WebColors.pagePadH * 2);
                     final cardWidth = (innerW - gap * (cols - 1)) / cols;
                     return SingleChildScrollView(
                       padding: const EdgeInsets.all(WebColors.pagePadH),
@@ -194,7 +275,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         runSpacing: gap,
                         children: suppliers.map((s) {
                           final meta = [
-                            if (s.category != null && s.category!.trim().isNotEmpty)
+                            if (s.category != null &&
+                                s.category!.trim().isNotEmpty)
                               s.category!.trim(),
                             if (s.phone != null && s.phone!.trim().isNotEmpty)
                               s.phone!.trim(),
@@ -270,8 +352,8 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                                                 color: AppColors.danger,
                                                 size: 18),
                                             tooltip: context.tr('delete'),
-                                            onPressed: () => inv.deleteSupplier(
-                                                s.id, restaurant.id),
+                                            onPressed: () => _deleteSupplier(
+                                                s, restaurant.id),
                                           ),
                                         ],
                                       )

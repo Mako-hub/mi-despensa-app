@@ -54,10 +54,10 @@ class _RestaurantSettingsScreenState extends State<RestaurantSettingsScreen> {
       final updated = res.copyWith(
         name: _nameController.text.trim(),
         address: _addressController.text.trim(),
-        phoneNumber: _phoneController.text.trim().isNotEmpty
+        phoneNumber: () => _phoneController.text.trim().isNotEmpty
             ? _phoneController.text.trim()
             : null,
-        managerNotes: _notesController.text.trim().isNotEmpty
+        managerNotes: () => _notesController.text.trim().isNotEmpty
             ? _notesController.text.trim()
             : null,
       );

@@ -90,6 +90,9 @@ class ReportingProvider with ChangeNotifier {
   }
 
   void clearReports() {
+    // Un reporte que llegue tarde ya no corresponde.
+    _movementRequest++;
+    _isGeneratingReport = false;
     _inventoryValuationReport = null;
     _lowStockReport = null;
     _inventoryMovementReport = null;
