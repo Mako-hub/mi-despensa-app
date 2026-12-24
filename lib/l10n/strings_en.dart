@@ -321,6 +321,8 @@ const Map<String, String> stringsEn = {
       'You will be its administrator. If your company already uses Mi Despensa, don’t create another one: ask to be invited.',
   'company_adopt_hint':
       'You will be its administrator. These venues join with all their stock, prices, history and team: {venues}.',
+  'product_name_taken':
+      '“{name}” already exists in the company. Pick it under “Existing” to use it in this venue.',
   'company_name_label': 'Company name',
   'company_name_missing': 'Enter the company name.',
   'first_venue_msg':

@@ -264,9 +264,8 @@ mixin ProductFormLogic<W extends ProductFormWidget> on State<W> {
           skuController.text = catalogMatch.sku ?? '';
           unitController.text = catalogMatch.unit;
           existingImageUrl = catalogMatch.imageUrl;
-          if (catalog.categories.any((c) => c.id == catalogMatch!.categoryId)) {
-            selectedCategoryId = catalogMatch.categoryId;
-          }
+          selectedCategoryId =
+              catalog.categoryIdFor(catalogMatch) ?? selectedCategoryId;
           lookupMessage = context
               .trRead('found_in_catalog_msg', {'name': catalogMatch.name});
         });
@@ -356,6 +355,15 @@ mixin ProductFormLogic<W extends ProductFormWidget> on State<W> {
 
     await _loadCatalogDetails();
     if (!mounted) return;
+    final catalog = Provider.of<ProductCatalogProvider>(context, listen: false);
+    // Otro local ya lo pudo crear: repetirlo partiría su stock en dos.
+    final sameName = catalog.productNamed(productNameController.text);
+    if (sameName != null &&
+        sameName.id !=
+            (persistentProductId ?? widget.existingItem?.productId)) {
+      throw FormatException(
+          context.trRead('product_name_taken', {'name': sameName.name}));
+    }
     onSending?.call();
     final firestore = Provider.of<FirestoreService>(context, listen: false);
     final inventory =
@@ -363,6 +371,20 @@ mixin ProductFormLogic<W extends ProductFormWidget> on State<W> {
     final user = appConfig.currentUser;
     final original = widget.existingItem;
     final restaurantId = widget.restaurantId;
+
+    // Producto de otro local con una categoría que acá todavía no existe: se
+    // crea, para no tener que cargarla de nuevo.
+    final sharedCategory = selectedExistingProduct?.categoryName?.trim() ?? '';
+    if (selectedCategoryId == null && sharedCategory.isNotEmpty) {
+      selectedCategoryId = (await catalog.addCategory(
+        sharedCategory,
+        restaurantId,
+        null,
+        userEmail: user?.email,
+        userId: user?.uid,
+      ))
+          .id;
+    }
 
     persistentProductId ??= original?.productId ?? const Uuid().v4();
     persistentInventoryItemId ??= original?.id ?? const Uuid().v4();
@@ -397,6 +419,10 @@ mixin ProductFormLogic<W extends ProductFormWidget> on State<W> {
           ? skuController.text.trim()
           : null,
       categoryId: selectedCategoryId,
+      categoryName: catalog.categories
+          .where((category) => category.id == selectedCategoryId)
+          .firstOrNull
+          ?.name,
       unit: unitText,
       imageUrl: imageUrl,
       isArchived: false,

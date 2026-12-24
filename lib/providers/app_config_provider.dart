@@ -138,6 +138,7 @@ class AppConfigProvider with ChangeNotifier {
       rethrow;
     }
     _syncAccess(_venues);
+    _syncCompanyAccess();
   }
 
   /// Vuelve a leer empresas, locales e invitaciones, por si alguien los cambió.
@@ -147,6 +148,7 @@ class AppConfigProvider with ChangeNotifier {
     final access = await _fetchAccess(user);
     if (_currentUser?.uid != user.uid) return;
     _setAccess(_currentUser!, access);
+    _syncCompanyAccess();
     notifyListeners();
   }
 
@@ -186,7 +188,47 @@ class AppConfigProvider with ChangeNotifier {
         (orderedIds.isEmpty ? null : byId[orderedIds.first]);
   }
 
+  /// Local anotado en cada empresa, para no escribirlo de nuevo.
+  final Map<String, String> _companyAccess = {};
+
+  /// Anota en cada empresa el local donde el usuario tiene más permisos. Los
+  /// ADMIN no lo necesitan.
+  void _syncCompanyAccess() {
+    final user = _currentUser;
+    if (user == null) return;
+    const ranking = [
+      UserRole.owner,
+      UserRole.restaurantManager,
+      UserRole.employee,
+    ];
+    int rankOf(Restaurant venue) {
+      final rank = ranking.indexOf(roleForRestaurant(venue.id) ?? user.role);
+      return rank < 0 ? ranking.length : rank;
+    }
+
+    final best = <String, Restaurant>{};
+    for (final venue in _venues) {
+      final companyId = venue.companyId;
+      if (companyId == null || isCompanyAdmin(companyId)) continue;
+      final current = best[companyId];
+      if (current == null || rankOf(venue) < rankOf(current)) {
+        best[companyId] = venue;
+      }
+    }
+    for (final MapEntry(key: companyId, value: venue) in best.entries) {
+      if (_companyAccess[companyId] == venue.id) continue;
+      _companyAccess[companyId] = venue.id;
+      unawaited(_firestoreService
+          .syncCompanyAccess(user.uid, venue)
+          .catchError((Object e) {
+        _companyAccess.remove(companyId);
+        debugPrint('Non-critical: company access sync failed: $e');
+      }));
+    }
+  }
+
   void _clearAccess() {
+    _companyAccess.clear();
     _companies = const [];
     _invites = const [];
     _venues = const [];
@@ -604,6 +646,8 @@ class AppConfigProvider with ChangeNotifier {
       await _firestoreService.deleteInvite(invite);
     } else {
       await _firestoreService.acceptInvite(user, invite);
+      // Al aceptar quedó anotado el local nuevo.
+      _companyAccess.remove(invite.companyId);
     }
     await refreshAccess();
     final venue = venueId == null ? null : _venueById(venueId);

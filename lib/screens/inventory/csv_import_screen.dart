@@ -231,6 +231,12 @@ Future<CsvImportResult> importCsvItems(
       for (final c in categories) InventoryQuery.fold(c.name.trim()): c.id,
     };
 
+    // Los que ya creó algún local de la empresa se usan, no se repiten.
+    final products = {
+      for (final product in await firestore.getAllProducts(restaurantId))
+        InventoryQuery.fold(product.name.trim()): product,
+    };
+
     for (final (index, row) in rows.indexed) {
       if (present.contains(index)) continue;
 
@@ -253,20 +259,25 @@ Future<CsvImportResult> importCsvItems(
                 .id;
       }
 
-      final product = Product(
-        id: const Uuid().v4(),
-        name: row.name,
-        categoryId: categoryId,
-        unit: row.unit,
-        isArchived: false,
-      );
+      final productKey = InventoryQuery.fold(row.name.trim());
+      final shared = products[productKey];
+      final product = shared ??
+          Product(
+            id: const Uuid().v4(),
+            name: row.name,
+            categoryId: categoryId,
+            categoryName: row.categoryName,
+            unit: row.unit,
+            isArchived: false,
+          );
       await inventory.addInventoryItem(
-        _itemFromCsv(row, product, locationId),
+        _itemFromCsv(row, product, locationId, categoryId),
         restaurantId,
-        product: product,
+        product: shared == null ? product : null,
         userEmail: user?.email,
         userId: user?.uid,
       );
+      products[productKey] = product;
       created++;
     }
     return CsvImportResult(
@@ -290,12 +301,13 @@ InventoryItem _itemFromCsv(
   ParsedCsvItem row,
   Product product,
   String? locationId,
+  String? categoryId,
 ) =>
     InventoryItem(
       id: const Uuid().v4(),
       productId: product.id,
-      productName: row.name,
-      productUnit: row.unit,
+      productName: product.name,
+      productUnit: product.unit,
       quantity: row.quantity,
       inventoryUnit: row.unit,
       minimumStockLevel: row.minStock,
@@ -303,7 +315,7 @@ InventoryItem _itemFromCsv(
       locationId: locationId,
       subLocation: row.subLocation,
       station: row.station,
-      categoryId: product.categoryId,
+      categoryId: categoryId,
       itemType: row.itemType,
       equipmentStatus:
           row.itemType == ItemType.equipment || row.itemType == ItemType.utensil

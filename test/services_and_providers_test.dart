@@ -276,18 +276,29 @@ class FakeFirestoreService implements FirestoreService {
     );
   }
 
+  /// El catálogo es de la empresa, si el local tiene.
+  String _catalogOf(String restaurantId) =>
+      restaurants[restaurantId]?.companyId ?? restaurantId;
+
+  final Map<String, String> companyAccess = {};
+
+  @override
+  Future<void> syncCompanyAccess(String userId, Restaurant venue) async =>
+      companyAccess['${venue.companyId}/$userId'] = venue.id;
+
   @override
   Future<void> createProduct(Product product, String restaurantId) async {
-    products.putIfAbsent(restaurantId, () => {})[product.id] = product;
+    products.putIfAbsent(_catalogOf(restaurantId), () => {})[product.id] =
+        product;
   }
 
   @override
   Future<Product?> getProduct(String productId, String restaurantId) async =>
-      products[restaurantId]?[productId];
+      products[_catalogOf(restaurantId)]?[productId];
 
   @override
   Future<List<Product>> getAllProducts(String restaurantId) async =>
-      (products[restaurantId] ?? {})
+      (products[_catalogOf(restaurantId)] ?? {})
           .values
           .where((p) => !p.isArchived)
           .toList();
@@ -824,6 +835,18 @@ void main() {
           role: UserRole.viewer,
           assignedRestaurants: const []);
 
+      InventoryItem stockOf(String name, String productId) => InventoryItem(
+            id: name,
+            productId: productId,
+            productName: name,
+            productUnit: 'u',
+            quantity: 4,
+            inventoryUnit: 'u',
+            minimumStockLevel: 0,
+            onShoppingList: false,
+            lastUpdated: Timestamp.now(),
+          );
+
       /// `jefe` es ADMIN de c1, con los locales de [ids].
       Future<void> startCompany(List<String> ids) async {
         await config.syncAfterAuth(person('jefe'));
@@ -914,6 +937,36 @@ void main() {
         await expectLater(
             config.invite('x@test.com', roles: {idOf('Bar'): UserRole.viewer}),
             throwsException);
+      });
+
+      test('los locales comparten el catálogo; cada uno tiene su stock',
+          () async {
+        await startCompany(['Hotel', 'Bar']);
+        final hotel = idOf('Hotel');
+        final bar = idOf('Bar');
+        final inventory = InventoryManagementProvider(firestore);
+        await inventory.addInventoryItem(stockOf('Plato', 'p1'), hotel,
+            product:
+                Product(id: 'p1', name: 'Plato', unit: 'u', isArchived: false));
+
+        final catalog = ProductCatalogProvider(firestore);
+        await catalog.loadProducts(bar);
+        expect(catalog.productNamed(' PLATO ')?.id, 'p1');
+        expect(await firestore.getInventoryItemsByRestaurant(bar), isEmpty);
+      });
+
+      test('anota en la empresa el local donde tiene más permisos', () async {
+        await startCompany(['Bar', 'Hotel']);
+        expect(firestore.companyAccess, isEmpty);
+        await config.invite('ana@test.com', roles: {
+          idOf('Bar'): UserRole.employee,
+          idOf('Hotel'): UserRole.restaurantManager,
+        });
+        await config.syncAfterAuth(person('ana'));
+        for (final invite in config.pendingInvites) {
+          await config.acceptInvite(invite);
+        }
+        expect(firestore.companyAccess, {'c1/ana': idOf('Hotel')});
       });
 
       test('un ADMIN invitado ve toda la empresa y se lo puede quitar',

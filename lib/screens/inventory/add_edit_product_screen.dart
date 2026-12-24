@@ -874,9 +874,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen>
             skuController.text = p.sku ?? '';
             barcodeController.text = p.barcode ?? '';
             existingImageUrl = p.imageUrl;
-            if (catalog.categories.any((c) => c.id == p.categoryId)) {
-              selectedCategoryId = p.categoryId;
-            }
+            selectedCategoryId = catalog.categoryIdFor(p) ?? selectedCategoryId;
             unitController.text = p.unit;
           }
         }),

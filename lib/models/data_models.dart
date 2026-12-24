@@ -276,6 +276,9 @@ class Product {
   final List<String>? tags;
   final List<String>? allergens;
   final String? categoryId;
+
+  /// Cada local tiene sus categorías: en otro se la busca por nombre.
+  final String? categoryName;
   final String unit;
   final bool isArchived;
 
@@ -291,6 +294,7 @@ class Product {
     this.tags,
     this.allergens,
     this.categoryId,
+    this.categoryName,
     required this.unit,
     required this.isArchived,
   });
@@ -308,6 +312,7 @@ class Product {
       'tags': tags,
       'allergens': allergens,
       'categoryId': categoryId,
+      'categoryName': categoryName,
       'unit': unit,
       'isArchived': isArchived,
     };
@@ -327,6 +332,7 @@ class Product {
       allergens:
           map['allergens'] != null ? List<String>.from(map['allergens']) : null,
       categoryId: map['categoryId'],
+      categoryName: map['categoryName'],
       unit: map['unit'] ?? 'Unidades',
       isArchived: map['isArchived'] ?? false,
     );
@@ -344,6 +350,7 @@ class Product {
     List<String>? tags,
     List<String>? allergens,
     String? categoryId,
+    String? categoryName,
     String? unit,
     bool? isArchived,
   }) {
@@ -359,6 +366,7 @@ class Product {
       tags: tags ?? this.tags,
       allergens: allergens ?? this.allergens,
       categoryId: categoryId ?? this.categoryId,
+      categoryName: categoryName ?? this.categoryName,
       unit: unit ?? this.unit,
       isArchived: isArchived ?? this.isArchived,
     );

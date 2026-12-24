@@ -1,11 +1,12 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import 'dart:typed_data';
+import 'package:flutter/foundation.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/item_costs.dart';
+import 'package:mi_despensa_app/utils/shared_products.dart';
 
 class FirebaseFirestoreService implements FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -19,8 +20,25 @@ class FirebaseFirestoreService implements FirestoreService {
   CollectionReference<Map<String, dynamic>> get _invitesRef =>
       _firestore.collection('invites');
 
+  /// Empresa de cada local ya leído. Un local siempre se lee antes que sus
+  /// productos.
+  final Map<String, String?> _companyIds = {};
+
+  Restaurant _venueFrom(DocumentSnapshot<Map<String, dynamic>> doc) {
+    final venue = Restaurant.fromMap(doc.data()!, doc.id);
+    _companyIds[venue.id] = venue.companyId;
+    return venue;
+  }
+
   CollectionReference<Map<String, dynamic>> _productsRef(String restaurantId) =>
-      _restaurantRef(restaurantId).collection('products');
+      switch (_companyIds[restaurantId]) {
+        final companyId? => _companyRef(companyId).collection('products'),
+        null => _restaurantRef(restaurantId).collection('products'),
+      };
+
+  DocumentReference<Map<String, dynamic>> _staffRef(
+          String companyId, String userId) =>
+      _companyRef(companyId).collection('staff').doc(userId);
 
   DocumentReference<Map<String, dynamic>> _itemRef(
           String restaurantId, String itemId) =>
@@ -131,6 +149,7 @@ class FirebaseFirestoreService implements FirestoreService {
     //    antes de poblar sus subcolecciones.
     await restaurantRef
         .set({...restaurant.toMap(), 'locationsInitialized': true});
+    _companyIds[restaurant.id] = restaurant.companyId;
 
     // 2. Luego sembramos las ubicaciones iniciales en un batch.
     final batch = _firestore.batch();
@@ -155,12 +174,11 @@ class FirebaseFirestoreService implements FirestoreService {
 
   @override
   Future<Restaurant> getRestaurant(String restaurantId) async {
-    final DocumentSnapshot doc =
-        await _firestore.collection('restaurants').doc(restaurantId).get();
+    final doc = await _restaurantRef(restaurantId).get();
     if (!doc.exists) {
       throw Exception('Restaurant not found');
     }
-    return Restaurant.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+    return _venueFrom(doc);
   }
 
   @override
@@ -175,8 +193,7 @@ class FirebaseFirestoreService implements FirestoreService {
     // Un ADMIN también puede figurar en el equipo de un local.
     final byId = {
       for (final result in results)
-        for (final doc in result.docs)
-          doc.id: Restaurant.fromMap(doc.data(), doc.id),
+        for (final doc in result.docs) doc.id: _venueFrom(doc),
     };
     return byId.values.toList();
   }
@@ -189,6 +206,10 @@ class FirebaseFirestoreService implements FirestoreService {
         .doc(user.uid)
         .set(_memberCard(user));
   }
+
+  @override
+  Future<void> syncCompanyAccess(String userId, Restaurant venue) =>
+      _staffRef(venue.companyId!, userId).set({'venueId': venue.id});
 
   @override
   Future<Company> createCompany(String name, AppUser admin,
@@ -277,7 +298,8 @@ class FirebaseFirestoreService implements FirestoreService {
           'assignedUsers': FieldValue.arrayUnion([user.uid]),
           'userRoles.${user.uid}': invite.role.toString(),
         })
-        ..set(venue.collection('members').doc(user.uid), _memberCard(user));
+        ..set(venue.collection('members').doc(user.uid), _memberCard(user))
+        ..set(_staffRef(invite.companyId, user.uid), {'venueId': venueId});
     } else {
       batch.update(_companyRef(invite.companyId), {
         'admins': FieldValue.arrayUnion([user.uid]),
@@ -429,10 +451,16 @@ class FirebaseFirestoreService implements FirestoreService {
     final source = _source(fromServer);
     final itemsQuery =
         _restaurantRef(restaurantId).collection('inventoryItems').get(source);
-    if (!withCosts) return _itemsOf(await itemsQuery, withCosts: false);
+    final products = await _watchSharedProducts(restaurantId).first;
+    if (!withCosts) {
+      return mergeProducts(
+          _itemsOf(await itemsQuery, withCosts: false), products);
+    }
     final (items, costs) =
         await (itemsQuery, _costsRef(restaurantId).get(source)).wait;
-    return mergeCosts(_itemsOf(items, withCosts: true), _costsOf(costs));
+    return mergeProducts(
+        mergeCosts(_itemsOf(items, withCosts: true), _costsOf(costs)),
+        products);
   }
 
   @override
@@ -442,10 +470,44 @@ class FirebaseFirestoreService implements FirestoreService {
         .collection('inventoryItems')
         .snapshots()
         .map((snapshot) => _itemsOf(snapshot, withCosts: withCosts));
-    return withCosts
-        ? watchWithCosts(
-            items, _costsRef(restaurantId).snapshots().map(_costsOf))
-        : items;
+    return watchWithProducts(
+      withCosts
+          ? watchWithCosts(
+              items, _costsRef(restaurantId).snapshots().map(_costsOf))
+          : items,
+      _watchSharedProducts(restaurantId),
+    );
+  }
+
+  static const int _sharedProductsRetries = 3;
+  static const Duration _sharedProductsRetryAfter = Duration(seconds: 3);
+
+  /// Productos de la empresa por id. Vacío si el local no tiene empresa o no se
+  /// pueden leer: cada artículo conserva el nombre que ya tenía guardado.
+  ///
+  /// Reintenta porque, al entrar por primera vez, el permiso puede llegar un
+  /// momento después (ver [syncCompanyAccess]).
+  Stream<Map<String, Product>> _watchSharedProducts(
+      String restaurantId) async* {
+    if (_companyIds[restaurantId] == null) {
+      yield const {};
+      return;
+    }
+    for (var attempt = 0; attempt <= _sharedProductsRetries; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_sharedProductsRetryAfter);
+      try {
+        await for (final snapshot in _productsRef(restaurantId).snapshots()) {
+          yield {
+            for (final doc in snapshot.docs)
+              doc.id: Product.fromMap(doc.data(), doc.id),
+          };
+        }
+        return;
+      } on FirebaseException catch (e) {
+        debugPrint('Non-critical: shared products failed: ${e.code}');
+        yield const {};
+      }
+    }
   }
 
   @override

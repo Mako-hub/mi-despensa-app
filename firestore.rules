@@ -160,6 +160,33 @@ service cloud.firestore {
       );
     }
 
+    // Rol en la empresa según un local donde trabaja. Ese local lo anota cada
+    // persona en su ficha de `staff`, que por sí sola no da permisos: acá se
+    // comprueba que el local sea de la empresa y qué rol tiene en él.
+    function staffRole(companyId) {
+      let venue = venueData(get(/databases/$(database)/documents/companies/$(companyId)/staff/$(request.auth.uid)).data.venueId);
+      return venue.get('companyId', '') == companyId ? roleIn(venue) : '';
+    }
+
+    match /companies/{companyId}/staff/{userId} {
+      allow read, delete: if isVerified() && request.auth.uid == userId;
+      allow create, update: if isVerified() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['venueId'])
+        && request.resource.data.venueId is string;
+    }
+
+    // Catálogo de la empresa: un producto se crea una vez y lo usan todos sus
+    // locales. El stock y la ubicación son de cada local.
+    match /companies/{companyId}/products/{productId} {
+      allow read: if isVerified()
+        && (isCompanyAdmin(companyId) || staffRole(companyId) != '');
+      allow create, update: if isVerified() && (
+        isCompanyAdmin(companyId)
+        || staffRole(companyId) == 'UserRole.restaurantManager'
+      );
+      allow delete: if isVerified() && isCompanyAdmin(companyId);
+    }
+
     // Invitación para un correo: a un local con un rol, o a ser ADMIN. Una por
     // correo y destino: el id es {local o empresa}_{correo}.
     match /invites/{inviteId} {

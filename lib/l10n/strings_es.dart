@@ -326,6 +326,8 @@ const Map<String, String> stringsEs = {
       'Serás su administrador. Si tu empresa ya usa Mi Despensa, no crees otra: pide que te inviten.',
   'company_adopt_hint':
       'Serás su administrador. Entran con todo su stock, precios, historial y equipo: {venues}.',
+  'product_name_taken':
+      '«{name}» ya existe en la empresa. Elígelo en «Existente» para usarlo en este local.',
   'company_name_label': 'Nombre de la empresa',
   'company_name_missing': 'Escribe el nombre de la empresa.',
   'first_venue_msg':

@@ -248,7 +248,7 @@ class _WebProductFormState extends State<WebProductForm> with ProductFormLogic {
 
   void _selectProduct(Product? product) {
     if (product == null) return;
-    final categories = context.read<ProductCatalogProvider>().categories;
+    final catalog = context.read<ProductCatalogProvider>();
     setState(() {
       selectedExistingProduct = product;
       persistentProductId = product.id;
@@ -262,9 +262,7 @@ class _WebProductFormState extends State<WebProductForm> with ProductFormLogic {
       productImage = null;
       productImageBytes = null;
       // Sin categoría propia no hereda la que estaba elegida.
-      selectedCategoryId = categories.any((c) => c.id == product.categoryId)
-          ? product.categoryId
-          : null;
+      selectedCategoryId = catalog.categoryIdFor(product);
     });
   }
 

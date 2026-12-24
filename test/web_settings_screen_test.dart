@@ -876,8 +876,9 @@ void main() {
         ],
         [1, 2, 1],
       );
-      // Tampoco se repiten fichas, ubicaciones ni categorías.
-      expect(firestore.products['r1'], hasLength(4));
+      // Tampoco se repiten fichas, ubicaciones ni categorías: los dos renglones
+      // de Vino son el mismo producto.
+      expect(firestore.products['r1'], hasLength(3));
       expect(firestore.locations['r1'], hasLength(3));
       expect(firestore.categories['r1'], hasLength(3));
     });

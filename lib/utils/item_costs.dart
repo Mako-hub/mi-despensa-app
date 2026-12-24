@@ -1,6 +1,5 @@
-import 'dart:async';
-
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/utils/combine_streams.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 
 /// Datos de precio de un ítem. Se guardan aparte de su ficha, en `itemCosts`,
@@ -49,35 +48,8 @@ List<InventoryItem> mergeCosts(
 Stream<List<InventoryItem>> watchWithCosts(
   Stream<List<InventoryItem>> items,
   Stream<Map<String, Map<String, dynamic>>> costs,
-) {
-  late final StreamController<List<InventoryItem>> controller;
-  final subscriptions = <StreamSubscription<Object?>>[];
-  List<InventoryItem>? lastItems;
-  Map<String, Map<String, dynamic>>? lastCosts;
-
-  void emit() {
-    if ((lastItems, lastCosts) case (final items?, final costs?)) {
-      controller.add(mergeCosts(items, costs));
-    }
-  }
-
-  controller = StreamController(
-    onListen: () => subscriptions.addAll([
-      items.listen((value) {
-        lastItems = value;
-        emit();
-      }, onError: controller.addError),
-      costs.listen((value) {
-        lastCosts = value;
-        emit();
-      }, onError: controller.addError),
-    ]),
-    onCancel: () => Future.wait([
-      for (final subscription in subscriptions) subscription.cancel(),
-    ]),
-  );
-  return controller.stream;
-}
+) =>
+    combineLatest(items, costs, mergeCosts);
 
 /// Costo de una merma: el guardado al registrarla ([recorded], por id de
 /// movimiento) o, si la cargó alguien que no ve precios, al costo actual.

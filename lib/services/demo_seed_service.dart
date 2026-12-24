@@ -305,16 +305,8 @@ class DemoSeedService {
     ];
 
     for (final item in samples) {
-      await firestore.createProduct(
-          Product(
-            id: item.productId,
-            name: item.productName,
-            categoryId: item.categoryId,
-            supplierId: item.supplierId,
-            unit: item.inventoryUnit,
-            isArchived: false,
-          ),
-          restaurantId);
+      // Sin ficha en el catálogo: los ejemplos no se mezclan con los productos
+      // que comparte la empresa.
       await inventory.addInventoryItem(
         item,
         restaurantId,

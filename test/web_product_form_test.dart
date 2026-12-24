@@ -387,6 +387,56 @@ void main() {
     }
   });
 
+  testWidgets('un producto de otro local se usa, no se repite', (tester) async {
+    await pump(tester);
+    // Lo creó otro local de la empresa, con su propia categoría "Secos".
+    firestore.products['r1']!['p2'] = Product(
+      id: 'p2',
+      name: 'Plato hondo',
+      categoryId: 'de-otro-local',
+      categoryName: 'SECOS',
+      unit: 'u',
+      isArchived: false,
+    );
+    await open(tester);
+    await fill(tester, {'name': ' plato HONDO', 'quantity': '4', 'min': '1'});
+    await tap(tester, find.text('Guardar'));
+    expect(form, findsOneWidget);
+    expect(find.textContaining('ya existe en la empresa'), findsOneWidget);
+    expect(firestore.inventory['r1'] ?? {}, isEmpty);
+
+    await tap(tester, find.text('Existente'));
+    await choose(tester, 'existing', 'Plato hondo');
+    await fill(tester, {'quantity': '4', 'min': '1'});
+    await tap(tester, find.text('Guardar'));
+    expect(form, findsNothing);
+    final item = firestore.inventory['r1']!.values.single;
+    expect((item.productId, item.categoryId), ('p2', 'c1'));
+    expect(firestore.products['r1'], hasLength(2));
+  });
+
+  testWidgets('trae la categoría del otro local si acá no existe',
+      (tester) async {
+    firestore.products['r1']!['p2'] = Product(
+      id: 'p2',
+      name: 'Plato hondo',
+      categoryId: 'de-otro-local',
+      categoryName: 'Vajilla',
+      unit: 'u',
+      isArchived: false,
+    );
+    await pump(tester);
+    await open(tester);
+    await tap(tester, find.text('Existente'));
+    await choose(tester, 'existing', 'Plato hondo');
+    await fill(tester, {'quantity': '4', 'min': '1'});
+    await tap(tester, find.text('Guardar'));
+    expect(form, findsNothing);
+    final created = firestore.categories['r1']!.values
+        .singleWhere((category) => category.name == 'Vajilla');
+    expect(firestore.inventory['r1']!.values.single.categoryId, created.id);
+  });
+
   testWidgets('otro código no se queda con los datos del anterior',
       (tester) async {
     await pump(tester);

@@ -32,6 +32,10 @@ abstract class FirestoreService {
   /// Mantiene al día la ficha de [user] que ve el equipo del local.
   Future<void> syncRestaurantAccess(AppUser user, Restaurant restaurant);
 
+  /// Anota en la empresa de [venue] que [userId] trabaja ahí: con eso las
+  /// reglas le abren el catálogo compartido.
+  Future<void> syncCompanyAccess(String userId, Restaurant venue);
+
   // Empresas e invitaciones
   /// Crea la empresa con [admin] como primer ADMIN y pone adentro sus [venues],
   /// todo en la misma operación.
@@ -56,7 +60,8 @@ abstract class FirestoreService {
   /// Da el acceso a [user] y gasta la invitación en la misma operación.
   Future<void> acceptInvite(AppUser user, Invite invite);
 
-  // Operaciones CRUD para productos
+  // Operaciones CRUD para productos. El catálogo es de la empresa del local,
+  // así que lo comparten todos sus locales.
   Future<void> createProduct(Product product, String restaurantId);
   Future<Product?> getProduct(String productId, String restaurantId);
   Future<List<Product>> getAllProducts(String restaurantId);

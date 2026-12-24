@@ -327,6 +327,8 @@ const Map<String, String> stringsFr = {
       'Vous en serez l’administrateur. Si votre entreprise utilise déjà Mi Despensa, n’en créez pas une autre : demandez une invitation.',
   'company_adopt_hint':
       'Vous en serez l’administrateur. Ces établissements y entrent avec stock, prix, historique et équipe : {venues}.',
+  'product_name_taken':
+      '« {name} » existe déjà dans l’entreprise. Choisissez-le dans « Existant » pour l’utiliser ici.',
   'company_name_label': 'Nom de l’entreprise',
   'company_name_missing': 'Saisissez le nom de l’entreprise.',
   'first_venue_msg':
