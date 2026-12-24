@@ -8,6 +8,8 @@ import 'package:mi_despensa_app/services/firestore_service.dart';
 
 class AppConfigProvider with ChangeNotifier {
   static const String _stationKey = 'preferred_station';
+  static const int _joinCodeLength = 8;
+  static final RegExp _joinCodePattern = RegExp(r'^[A-Z0-9]{6,}$');
 
   AppUser? _currentUser;
   Restaurant? _selectedRestaurant;
@@ -67,20 +69,7 @@ class AppConfigProvider with ChangeNotifier {
       notifyListeners();
 
       try {
-        _currentUser = user;
-        _isEmailVerified =
-            user == null ? false : _authService.isCurrentUserEmailVerified;
-        if (_currentUser != null &&
-            _currentUser!.assignedRestaurants.isNotEmpty) {
-          if (_selectedRestaurant == null ||
-              !_currentUser!.assignedRestaurants
-                  .contains(_selectedRestaurant!.id)) {
-            _selectedRestaurant = await _loadFirstAvailableRestaurant(
-                _currentUser!.assignedRestaurants);
-          }
-        } else {
-          _selectedRestaurant = null;
-        }
+        await _applySession(user);
         _error = null;
       } catch (e) {
         debugPrint("CRITICAL ERROR in auth listener: $e");
@@ -97,16 +86,57 @@ class AppConfigProvider with ChangeNotifier {
     });
   }
 
-  Future<Restaurant?> _loadFirstAvailableRestaurant(
-      List<String> restaurantIds) async {
-    for (final id in restaurantIds) {
-      try {
-        return await _firestoreService.getRestaurant(id);
-      } catch (_) {
-        // Si un restaurante fue borrado, intentamos con el siguiente.
-      }
+  /// Carga los locales reales del usuario. La pertenencia la define el
+  /// restaurante (`assignedUsers`); la lista del perfil solo aporta el orden,
+  /// porque el dueño no puede editar el perfil de quien revoca.
+  Future<void> _applySession(AppUser? user) async {
+    _isEmailVerified = user != null && _authService.isCurrentUserEmailVerified;
+    if (user == null || !_isEmailVerified) {
+      _currentUser = user;
+      _selectedRestaurant = null;
+      return;
     }
-    return null;
+
+    final List<Restaurant> venues;
+    try {
+      venues = await _firestoreService.getRestaurantsByUser(user.uid);
+    } catch (_) {
+      _currentUser = user;
+      rethrow;
+    }
+
+    final byId = {for (final venue in venues) venue.id: venue};
+    final orderedIds = [
+      ...user.assignedRestaurants.where(byId.containsKey),
+      ...byId.keys.where((id) => !user.assignedRestaurants.contains(id)),
+    ];
+    final previousId = _selectedRestaurant?.id;
+    _currentUser = _withRestaurants(user, orderedIds);
+    _selectedRestaurant = byId[previousId] ??
+        (orderedIds.isEmpty ? null : byId[orderedIds.first]);
+    _syncAccess(venues);
+  }
+
+  AppUser _withRestaurants(AppUser user, List<String> ids) => AppUser(
+        uid: user.uid,
+        email: user.email,
+        name: user.name,
+        role: user.role,
+        assignedRestaurants: ids,
+      );
+
+  /// Tarea de fondo: no debe bloquear el ingreso ni fallar sin conexión.
+  void _syncAccess(Iterable<Restaurant> restaurants) {
+    final user = _currentUser;
+    if (user == null) return;
+    for (final restaurant in restaurants) {
+      unawaited(_firestoreService
+          .syncRestaurantAccess(user, restaurant,
+              canManageStaff:
+                  restaurant.roleForUser(user.uid) == UserRole.owner)
+          .catchError((Object e) =>
+              debugPrint('Non-critical: access sync failed: $e')));
+    }
   }
 
   @override
@@ -116,14 +146,7 @@ class AppConfigProvider with ChangeNotifier {
   }
 
   Future<void> syncAfterAuth(AppUser user) async {
-    _currentUser = user;
-    _isEmailVerified = _authService.isCurrentUserEmailVerified;
-    if (user.assignedRestaurants.isNotEmpty) {
-      _selectedRestaurant =
-          await _loadFirstAvailableRestaurant(user.assignedRestaurants);
-    } else {
-      _selectedRestaurant = null;
-    }
+    await _applySession(user);
     _error = null;
     _isLoading = false;
     notifyListeners();
@@ -132,6 +155,7 @@ class AppConfigProvider with ChangeNotifier {
   Future<bool> checkEmailVerified() async {
     final verified = await _authService.reloadAndCheckEmailVerified();
     _isEmailVerified = verified;
+    if (verified) await _applySession(_currentUser);
     notifyListeners();
     return verified;
   }
@@ -143,6 +167,7 @@ class AppConfigProvider with ChangeNotifier {
   Future<void> setSelectedRestaurant(Restaurant? restaurant) async {
     _selectedRestaurant = restaurant;
     notifyListeners();
+    if (restaurant != null) _syncAccess([restaurant]);
   }
 
   Future<void> updateUserProfile(AppUser updatedUser) async {
@@ -330,7 +355,7 @@ class AppConfigProvider with ChangeNotifier {
     if (!canManageStaff(updated.id)) {
       throw Exception('No tienes permisos para editar el establecimiento');
     }
-    await _firestoreService.updateRestaurant(updated);
+    await _firestoreService.updateRestaurantDetails(updated);
     if (_selectedRestaurant?.id == updated.id) {
       _selectedRestaurant = updated;
       notifyListeners();
@@ -346,7 +371,7 @@ class AppConfigProvider with ChangeNotifier {
         : await _firestoreService.getRestaurant(restaurantId);
     final newCode = await generateGlobalUniqueToken();
     final updated = current.copyWith(joinCode: newCode);
-    await _firestoreService.updateRestaurant(updated);
+    await _firestoreService.replaceJoinCode(current, newCode);
     if (_selectedRestaurant?.id == restaurantId) {
       _selectedRestaurant = updated;
       notifyListeners();
@@ -362,69 +387,38 @@ class AppConfigProvider with ChangeNotifier {
       throw Exception('No tienes permisos para eliminar el establecimiento');
     }
 
-    await _firestoreService.deleteRestaurant(restaurant.id);
+    await _firestoreService.deleteRestaurant(restaurant);
 
     final remainingIds =
         user.assignedRestaurants.where((id) => id != restaurant.id).toList();
-    _currentUser = AppUser(
-      uid: user.uid,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      assignedRestaurants: remainingIds,
-    );
-    _selectedRestaurant = remainingIds.isNotEmpty
-        ? await _loadFirstAvailableRestaurant(remainingIds)
-        : null;
+    await _firestoreService.updateUser(_withRestaurants(user, remainingIds));
+    _selectedRestaurant = null;
+    await _applySession(_withRestaurants(user, remainingIds));
     notifyListeners();
   }
 
   Future<void> joinRestaurantByCode(String code) async {
-    if (_currentUser == null) return;
+    final user = _currentUser;
+    if (user == null) return;
     _setLoading(true);
     try {
       final normalized = code.trim().toUpperCase();
-      final restaurant =
-          await _firestoreService.getRestaurantByJoinCode(normalized);
-      if (restaurant == null) {
+      // El código es el id de un documento: una barra cambiaría la ruta.
+      final restaurantId = _joinCodePattern.hasMatch(normalized)
+          ? await _firestoreService.getRestaurantIdByJoinCode(normalized)
+          : null;
+      if (restaurantId == null) {
         throw Exception('Código inválido o establecimiento no encontrado.');
       }
-
-      if (_currentUser!.assignedRestaurants.contains(restaurant.id)) {
+      if (user.assignedRestaurants.contains(restaurantId)) {
         throw Exception('Ya eres miembro de este establecimiento.');
       }
 
-      final updatedRestaurants =
-          List<String>.from(_currentUser!.assignedRestaurants)
-            ..add(restaurant.id);
-      final updatedUser = AppUser(
-        uid: _currentUser!.uid,
-        email: _currentUser!.email,
-        name: _currentUser!.name,
-        role: _currentUser!.role,
-        assignedRestaurants: updatedRestaurants,
-      );
-      await _firestoreService.updateUser(updatedUser);
-      _currentUser = updatedUser;
-
-      final updatedUsers = List<String>.from(restaurant.assignedUsers);
-      if (!updatedUsers.contains(_currentUser!.uid)) {
-        updatedUsers.add(_currentUser!.uid);
-      }
-      final updatedRoles = Map<String, String>.from(restaurant.userRoles);
-      // Al unirse por código, ingresa como observador hasta que el dueño asigne rol.
-      updatedRoles[_currentUser!.uid] = (_currentUser!.role == UserRole.admin
-              ? UserRole.admin
-              : UserRole.viewer)
-          .toString();
-
-      final updatedRestaurant = restaurant.copyWith(
-        assignedUsers: updatedUsers,
-        userRoles: updatedRoles,
-      );
-      await _firestoreService.updateRestaurant(updatedRestaurant);
-
-      _selectedRestaurant = updatedRestaurant;
+      // Ingresa como observador hasta que el dueño le asigne un rol.
+      await _firestoreService.joinRestaurant(user, restaurantId, normalized);
+      _currentUser =
+          _withRestaurants(user, [...user.assignedRestaurants, restaurantId]);
+      _selectedRestaurant = await _firestoreService.getRestaurant(restaurantId);
       notifyListeners();
     } finally {
       _setLoading(false);
@@ -433,14 +427,13 @@ class AppConfigProvider with ChangeNotifier {
 
   Future<String> generateGlobalUniqueToken() async {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final rnd = Random();
+    final rnd = Random.secure();
     String code;
     bool exists = true;
     do {
       code = String.fromCharCodes(Iterable.generate(
-          6, (_) => chars.codeUnitAt(rnd.nextInt(chars.length))));
-      final existing = await _firestoreService.getRestaurantByJoinCode(code);
-      exists = existing != null;
+          _joinCodeLength, (_) => chars.codeUnitAt(rnd.nextInt(chars.length))));
+      exists = await _firestoreService.getRestaurantIdByJoinCode(code) != null;
     } while (exists);
     return code;
   }

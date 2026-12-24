@@ -1,16 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
-import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
-import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/purchase_actions.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class ShoppingListScreen extends StatefulWidget {
@@ -24,270 +21,31 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
   bool _isProcessing = false;
   bool _groupBySupplier = true;
 
-  void _updateQuantityToBuy(InventoryItem item, double newQuantity) {
-    if (newQuantity >= 0) {
-      final inventoryProvider =
-          Provider.of<InventoryManagementProvider>(context, listen: false);
-      final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-      final restaurantId = appConfig.selectedRestaurant?.id;
-
-      if (restaurantId != null && appConfig.canAdjustStock(restaurantId)) {
-        final updatedItem = item.copyWith(quantityToBuy: newQuantity);
-        inventoryProvider.updateInventoryItem(
-          updatedItem,
-          restaurantId,
-          userEmail: appConfig.currentUser?.email,
-          userId: appConfig.currentUser?.uid,
-          logActivity: false,
-        );
-      }
-    }
+  PurchaseActions? get _actions {
+    final config = Provider.of<AppConfigProvider>(context, listen: false);
+    final id = config.selectedRestaurant?.id;
+    return id != null && config.canAdjustStock(id) ? PurchaseActions(id) : null;
   }
 
-  Future<void> _shareAsTextOrder(
-    String groupTitle,
-    List<InventoryItem> items,
-  ) async {
-    final lang = context.langCodeRead;
-    final restaurantName =
-        Provider.of<AppConfigProvider>(context, listen: false)
-                .selectedRestaurant
-                ?.name ??
-            AppStrings.translate(lang, 'app_name');
-    final buffer = StringBuffer()
-      ..writeln(AppStrings.translate(
-          lang, 'purchase_order_share_header', {'restaurant': restaurantName}))
-      ..writeln(
-          AppStrings.translate(lang, 'supplier_line', {'name': groupTitle}))
-      ..writeln(AppStrings.translate(lang, 'date_line',
-          {'date': DateFormat.yMd(lang).format(DateTime.now())}))
-      ..writeln('---');
-    for (final item in items) {
-      final qty = item.quantityToBuy ?? 0;
-      buffer.writeln('• ${item.productName}: $qty ${item.inventoryUnit}');
-    }
-    await SharePlus.instance.share(ShareParams(text: buffer.toString()));
-  }
+  void _updateQuantityToBuy(InventoryItem item, double newQuantity) =>
+      _actions?.setQuantity(context, item, newQuantity);
 
-  Future<void> _receiveSingleItem(InventoryItem item) async {
-    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-    final resId = appConfig.selectedRestaurant?.id;
-    if (resId == null || !appConfig.canAdjustStock(resId)) return;
-
-    final qtyCtrl = TextEditingController(
-      text:
-          ((item.quantityToBuy ?? 0) > 0 ? item.quantityToBuy! : 1).toString(),
-    );
-    final priceCtrl = TextEditingController(
-      text: item.lastPurchasePrice?.toString() ?? '',
-    );
-    DateTime? newExpiry;
-    bool clearList = true;
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setLocal) => AlertDialog(
-          title: Text(ctx.tr('receive_item_title', {'name': item.productName})),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (item.conversionFactorToProductUnit != null &&
-                    item.conversionFactorToProductUnit! > 1)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Text(
-                      ctx.tr('conversion_hint', {
-                        'factor': item.conversionFactorToProductUnit,
-                        'unit': item.inventoryUnit,
-                      }),
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                TextField(
-                  controller: qtyCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: ctx
-                        .tr('received_qty_label', {'unit': item.inventoryUnit}),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: priceCtrl,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(
-                    labelText: ctx.tr('unit_purchase_price_optional'),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(ctx.tr('new_expiry_optional'),
-                      style: const TextStyle(fontSize: 13.5)),
-                  subtitle: Text(newExpiry == null
-                      ? ctx.tr('keep_current')
-                      : DateFormat.yMd(ctx.langCode).format(newExpiry!)),
-                  trailing: const Icon(Icons.calendar_today, size: 19),
-                  onTap: () async {
-                    final d = await showDatePicker(
-                      context: ctx,
-                      initialDate: DateTime.now().add(const Duration(days: 30)),
-                      firstDate: DateTime.now(),
-                      lastDate: DateTime(2100),
-                    );
-                    if (d != null) setLocal(() => newExpiry = d);
-                  },
-                ),
-                CheckboxListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(ctx.tr('remove_from_list_full'),
-                      style: const TextStyle(fontSize: 13)),
-                  value: clearList,
-                  onChanged: (v) => setLocal(() => clearList = v ?? true),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: Text(ctx.tr('cancel'))),
-            ElevatedButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: Text(ctx.tr('stock_in_btn'))),
-          ],
-        ),
-      ),
-    );
-
-    if (ok == true && mounted) {
-      final qty = FormValidators.parseLocalizedDouble(qtyCtrl.text) ?? 0;
-      final price = FormValidators.parseLocalizedDouble(priceCtrl.text);
-      if (qty > 0) {
-        final inv =
-            Provider.of<InventoryManagementProvider>(context, listen: false);
-        final user = appConfig.currentUser;
-        await inv.receivePurchaseItem(
-          item: item,
-          restaurantId: resId,
-          receivedOrderQty: qty,
-          unitPurchasePrice: price,
-          newExpiryDate: newExpiry,
-          clearFromShoppingList: clearList,
-          userEmail: user?.email ?? context.trRead('unknown'),
-          userId: user?.uid,
-        );
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(context
-                  .trRead('stock_in_recorded', {'name': item.productName})),
-            ),
-          );
-        }
-      }
-    }
-    qtyCtrl.dispose();
-    priceCtrl.dispose();
-  }
+  // Enviar el pedido no modifica nada: también lo puede hacer un observador.
+  void _shareAsTextOrder(String groupTitle, List<InventoryItem> items) =>
+      const PurchaseActions('').shareOrder(context, groupTitle, items);
 
   Future<void> _executePurchase(List<InventoryItem> items) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(ctx.tr('confirm_full_purchase_title')),
-        content: Text(
-          ctx.tr('confirm_full_purchase_msg', {'count': items.length}),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: Text(ctx.tr('cancel'))),
-          ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(ctx.tr('confirm'))),
-        ],
-      ),
-    );
-
-    if (confirm != true) return;
-    if (!mounted) return;
-
     setState(() => _isProcessing = true);
-    try {
-      final inventoryProvider =
-          Provider.of<InventoryManagementProvider>(context, listen: false);
-      final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-      final restaurantId = appConfig.selectedRestaurant?.id;
-      final user = appConfig.currentUser;
-      final userEmail = user?.email ?? context.trRead('unknown');
-
-      if (restaurantId == null || !appConfig.canAdjustStock(restaurantId)) {
-        return;
-      }
-
-      for (var item in items) {
-        final buyQty = item.quantityToBuy ?? 0;
-        if (buyQty > 0) {
-          await inventoryProvider.receivePurchaseItem(
-            item: item,
-            restaurantId: restaurantId,
-            receivedOrderQty: buyQty,
-            clearFromShoppingList: true,
-            userEmail: userEmail,
-            userId: user?.uid,
-          );
-        }
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.trRead('purchase_registered_ok'))),
-        );
-        if (Navigator.of(context).canPop()) {
-          Navigator.pop(context);
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(context.trRead('error_with_detail', {'error': e}))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
-    }
+    final registered = await _actions?.receiveAll(context, items) ?? false;
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+    if (registered && Navigator.of(context).canPop()) Navigator.pop(context);
   }
 
   Future<void> _generatePdf(List<InventoryItem> items) async {
     setState(() => _isProcessing = true);
-    try {
-      final lang = context.langCodeRead;
-      final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-      final restaurantName = appConfig.selectedRestaurant?.name ??
-          AppStrings.translate(lang, 'app_name');
-      final pdfBytes = await PdfService.generatePurchaseOrderPdf(
-        items,
-        AppStrings.translate(lang, 'purchase_order_pdf_title'),
-        restaurantName,
-        lang: lang,
-      );
-      await Printing.sharePdf(bytes: pdfBytes, filename: 'orden_compra.pdf');
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.trRead('pdf_error', {'error': e}))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isProcessing = false);
-    }
+    await const PurchaseActions('').sharePdf(context, items);
+    if (mounted) setState(() => _isProcessing = false);
   }
 
   @override
@@ -491,25 +249,23 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                 ],
               ),
             ),
-            if (embedded)
-              ...[
-                for (int i = 0; i < entry.value.length; i += 2)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(child: _buildShoppingItem(entry.value[i])),
-                        const SizedBox(width: 6),
-                        if (i + 1 < entry.value.length)
-                          Expanded(child: _buildShoppingItem(entry.value[i + 1]))
-                        else
-                          const Expanded(child: SizedBox()),
-                      ],
-                    ),
+            if (embedded) ...[
+              for (int i = 0; i < entry.value.length; i += 2)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: _buildShoppingItem(entry.value[i])),
+                      const SizedBox(width: 6),
+                      if (i + 1 < entry.value.length)
+                        Expanded(child: _buildShoppingItem(entry.value[i + 1]))
+                      else
+                        const Expanded(child: SizedBox()),
+                    ],
                   ),
-              ]
-            else
+                ),
+            ] else
               ...entry.value.map(_buildShoppingItem),
           ],
         );
@@ -600,14 +356,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                       context.tr('receive'),
                       style: const TextStyle(fontSize: 12),
                     ),
-                    onPressed: () => _receiveSingleItem(item),
+                    onPressed: () => _actions?.receive(context, item),
                   ),
                 if (canAdjust)
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 19),
                     tooltip: context.tr('remove_from_list_tooltip'),
                     color: muted,
-                    onPressed: () => _toggleShoppingList(item, false),
+                    onPressed: () => _actions?.remove(context, item),
                   ),
               ],
             ),
@@ -760,22 +516,5 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
         ),
       ),
     );
-  }
-
-  void _toggleShoppingList(InventoryItem item, bool value) {
-    final inventoryProvider =
-        Provider.of<InventoryManagementProvider>(context, listen: false);
-    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-    final restaurantId = appConfig.selectedRestaurant?.id;
-    if (restaurantId != null && appConfig.canAdjustStock(restaurantId)) {
-      final updatedItem = item.copyWith(onShoppingList: value);
-      inventoryProvider.updateInventoryItem(
-        updatedItem,
-        restaurantId,
-        userEmail: appConfig.currentUser?.email,
-        userId: appConfig.currentUser?.uid,
-        logActivity: false,
-      );
-    }
   }
 }

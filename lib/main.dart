@@ -12,6 +12,8 @@ import 'package:mi_despensa_app/services/sharing_service.dart';
 import 'package:mi_despensa_app/services/firebase_auth_service.dart';
 import 'package:mi_despensa_app/services/firebase_firestore_service.dart';
 import 'package:mi_despensa_app/services/firebase_reporting_service.dart';
+import 'package:mi_despensa_app/services/firebase_menu_service.dart';
+import 'package:mi_despensa_app/services/menu_service.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/locale_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
@@ -65,6 +67,7 @@ void main() async {
         providers: [
           Provider<AuthService>(create: (_) => authService),
           Provider<FirestoreService>(create: (_) => firestoreService),
+          Provider<MenuService>(create: (_) => FirebaseMenuService()),
           Provider<ReportingService>(create: (_) => reportingService),
           Provider<SharingService>(create: (_) => sharingService),
           ChangeNotifierProvider<ThemeProvider>(create: (_) => ThemeProvider()),

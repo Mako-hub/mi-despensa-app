@@ -203,7 +203,7 @@ class _CsvImportScreenState extends State<CsvImportScreen> {
           unit: row.unit,
           isArchived: false,
         );
-        await firestore.createProduct(product);
+        await firestore.createProduct(product, resId);
 
         final item = InventoryItem(
           id: const Uuid().v4(),

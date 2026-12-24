@@ -1,0 +1,247 @@
+import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/screens/web/web_sheet.dart';
+import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/theme/web_theme.dart';
+
+/// Columna de [WebDataTable]. Con [sortKey] se puede ordenar tocando el título.
+class WebColumn<T> {
+  final String label;
+  final int flex;
+  final double? width;
+  final bool alignEnd;
+
+  /// Ancho de tabla desde el que se muestra; 0 = siempre.
+  final double minTableWidth;
+  final Comparable<Object>? Function(T row)? sortKey;
+  final Widget Function(BuildContext context, T row) cell;
+
+  const WebColumn({
+    required this.label,
+    required this.cell,
+    this.sortKey,
+    this.flex = 1,
+    this.width,
+    this.alignEnd = false,
+    this.minTableWidth = 0,
+  });
+
+  Widget wrap(Widget child) {
+    final cell = WebSheetCell.text(alignEnd: alignEnd, child: child);
+    return width == null
+        ? Expanded(flex: flex, child: cell)
+        : SizedBox(width: width, child: cell);
+  }
+}
+
+/// Planilla de la consola web: encabezado fijo, columnas ordenables y, si se
+/// pasa [onSelectionChanged], selección múltiple.
+class WebDataTable<T> extends StatefulWidget {
+  final List<T> rows;
+  final List<WebColumn<T>> columns;
+  final String Function(T row) idOf;
+
+  /// Orden inicial; null respeta el orden de [rows].
+  final int? initialSort;
+  final bool initialAscending;
+  final Set<String> selectedIds;
+  final ValueChanged<Set<String>>? onSelectionChanged;
+
+  /// Ocupa solo el alto de sus filas en vez de todo el disponible.
+  final bool shrinkWrap;
+
+  const WebDataTable({
+    super.key,
+    required this.rows,
+    required this.columns,
+    required this.idOf,
+    this.initialSort,
+    this.initialAscending = true,
+    this.selectedIds = const {},
+    this.onSelectionChanged,
+    this.shrinkWrap = false,
+  });
+
+  @override
+  State<WebDataTable<T>> createState() => _WebDataTableState<T>();
+}
+
+class _WebDataTableState<T> extends State<WebDataTable<T>> {
+  late int? _sort = widget.initialSort;
+  late bool _ascending = widget.initialAscending;
+
+  void _sortBy(int index) => setState(() {
+        _ascending = index != _sort || !_ascending;
+        _sort = index;
+      });
+
+  List<T> _sorted() {
+    final sort = _sort;
+    final key = sort == null ? null : widget.columns[sort].sortKey;
+    if (key == null) return widget.rows;
+    final entries = [
+      for (final (index, row) in widget.rows.indexed)
+        (index: index, key: key(row), row: row),
+    ];
+    entries.sort((a, b) {
+      final (keyA, keyB) = (a.key, b.key);
+      // Lo que no tiene dato va al final en los dos sentidos.
+      if (keyA == null || keyB == null) {
+        if (keyA != null) return -1;
+        if (keyB != null) return 1;
+        return a.index.compareTo(b.index);
+      }
+      final result = keyA.compareTo(keyB);
+      if (result == 0) return a.index.compareTo(b.index);
+      return _ascending ? result : -result;
+    });
+    return [for (final entry in entries) entry.row];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = _sorted();
+    return Material(
+      color: WebPalette.surface(context),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final columns = [
+            for (final (index, column) in widget.columns.indexed)
+              if (constraints.maxWidth >= column.minTableWidth) (index, column),
+          ];
+          final list = ListView.builder(
+            shrinkWrap: widget.shrinkWrap,
+            itemExtent: WebSheet.rowHeight,
+            itemCount: rows.length,
+            itemBuilder: (context, index) =>
+                _buildRow(context, columns, rows[index], index),
+          );
+          return Column(
+            mainAxisSize:
+                widget.shrinkWrap ? MainAxisSize.min : MainAxisSize.max,
+            children: [
+              _buildHeader(columns),
+              widget.shrinkWrap
+                  ? Flexible(child: list)
+                  : Expanded(child: WebSheetRules(child: list)),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildHeader(List<(int, WebColumn<T>)> columns) {
+    final onSelectionChanged = widget.onSelectionChanged;
+    final ids = {for (final row in widget.rows) widget.idOf(row)};
+    return WebSheetHeaderRow(
+      children: [
+        if (onSelectionChanged != null)
+          SizedBox(
+            width: WebSheetCheckbox.width,
+            child: WebSheetCell(
+              child: WebSheetSelectAll(
+                selected: ids.intersection(widget.selectedIds).length,
+                total: ids.length,
+                onChanged: (select) => onSelectionChanged(select
+                    ? widget.selectedIds.union(ids)
+                    : widget.selectedIds.difference(ids)),
+              ),
+            ),
+          ),
+        for (final (index, column) in columns)
+          column.wrap(WebSheetHeaderLabel(
+            column.label,
+            active: index == _sort,
+            ascending: _ascending,
+            onTap: column.sortKey == null ? null : () => _sortBy(index),
+          )),
+      ],
+    );
+  }
+
+  Widget _buildRow(
+    BuildContext context,
+    List<(int, WebColumn<T>)> columns,
+    T row,
+    int index,
+  ) {
+    final id = widget.idOf(row);
+    final selected = widget.selectedIds.contains(id);
+    final onSelectionChanged = widget.onSelectionChanged;
+    return Material(
+      key: ValueKey(id),
+      color: WebSheet.rowColor(context, index, highlighted: selected),
+      shape: Border(bottom: BorderSide(color: WebSheet.rowLine(context))),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (onSelectionChanged != null)
+            SizedBox(
+              width: WebSheetCheckbox.width,
+              child: WebSheetCell(
+                child: WebSheetCheckbox(
+                  value: selected,
+                  onChanged: () => onSelectionChanged(selected
+                      ? widget.selectedIds.difference({id})
+                      : widget.selectedIds.union({id})),
+                ),
+              ),
+            ),
+          for (final (_, column) in columns)
+            column.wrap(column.cell(context, row)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Texto de una celda; null o vacío se muestra como "—".
+class WebCellText extends StatelessWidget {
+  final String? text;
+  final Color? color;
+  final bool strong;
+
+  /// Letra de consola, para números y fechas.
+  final bool mono;
+
+  /// Muestra el texto completo al pasar el mouse, para lo que se corta.
+  final bool tooltip;
+
+  const WebCellText(
+    this.text, {
+    super.key,
+    this.color,
+    this.strong = false,
+    this.mono = false,
+    this.tooltip = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final value = text?.trim() ?? '';
+    final textColor = value.isEmpty
+        ? WebPalette.muted(context)
+        : color ??
+            (strong ? WebPalette.title(context) : WebPalette.ink2(context));
+    final weight = strong ? FontWeight.w600 : FontWeight.w400;
+    final label = Text(
+      value.isEmpty ? '—' : value,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: mono
+          ? webMono(context, fontSize: 11, fontWeight: weight, color: textColor)
+          : webSans(
+              context,
+              fontSize: strong ? 12.5 : 11.5,
+              fontWeight: weight,
+              color: textColor,
+            ),
+    );
+    if (!tooltip || value.isEmpty) return label;
+    return Tooltip(
+      message: value,
+      waitDuration: const Duration(milliseconds: 600),
+      child: label,
+    );
+  }
+}

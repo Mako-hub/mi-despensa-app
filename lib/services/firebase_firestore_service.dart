@@ -8,6 +8,35 @@ import 'package:mi_despensa_app/utils/default_locations.dart';
 class FirebaseFirestoreService implements FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  DocumentReference<Map<String, dynamic>> _restaurantRef(String id) =>
+      _firestore.collection('restaurants').doc(id);
+
+  DocumentReference<Map<String, dynamic>> _joinCodeRef(String code) =>
+      _firestore.collection('joinCodes').doc(code.toUpperCase());
+
+  CollectionReference<Map<String, dynamic>> _productsRef(String restaurantId) =>
+      _restaurantRef(restaurantId).collection('products');
+
+  /// Un código puede no estar registrado (locales antiguos) o apuntar a otro
+  /// local; en ambos casos borrarlo haría fallar el batch completo.
+  Future<bool> _ownsJoinCode(Restaurant restaurant) async =>
+      restaurant.joinCode.isNotEmpty &&
+      await getRestaurantIdByJoinCode(restaurant.joinCode) == restaurant.id;
+
+  DocumentReference<Map<String, dynamic>> _itemRef(
+          String restaurantId, String itemId) =>
+      _restaurantRef(restaurantId).collection('inventoryItems').doc(itemId);
+
+  Future<void> _commitWithLog(WriteBatch batch, ActivityLogEntry? log) {
+    if (log != null) {
+      batch.set(_firestore.collection('activityLog').doc(log.id), log.toMap());
+    }
+    return batch.commit();
+  }
+
+  Map<String, dynamic> _memberCard(AppUser user) =>
+      {'uid': user.uid, 'name': user.name, 'email': user.email};
+
   @override
   Future<void> createUser(AppUser user) async {
     await _firestore.collection('users').doc(user.uid).set(user.toMap());
@@ -33,61 +62,43 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<AppUser>> getUsersByRestaurant(String restaurantId) async {
-    final QuerySnapshot query = await _firestore
-        .collection('users')
-        .where('assignedRestaurants', arrayContains: restaurantId)
-        .get();
-    return query.docs
-        .map((doc) =>
-            AppUser.fromMap(doc.data() as Map<String, dynamic>, doc.id))
-        .toList();
+  Future<List<AppUser>> getRestaurantMembers(Restaurant restaurant) async {
+    final snapshot =
+        await _restaurantRef(restaurant.id).collection('members').get();
+    final cards = {for (final doc in snapshot.docs) doc.id: doc.data()};
+
+    // Quien todavía no abrió la app desde que existen las fichas aparece sin
+    // nombre, pero el dueño igual puede cambiarle el rol o revocarlo.
+    return [
+      for (final uid in restaurant.assignedUsers)
+        AppUser(
+          uid: uid,
+          name: cards[uid]?['name'] as String?,
+          email: cards[uid]?['email'] as String?,
+          role: restaurant.roleForUser(uid) ?? UserRole.viewer,
+          assignedRestaurants: [restaurant.id],
+        ),
+    ];
   }
 
   @override
   Future<void> removeUserFromRestaurant(
       String userId, String restaurantId) async {
-    final batch = _firestore.batch();
-    final userRef = _firestore.collection('users').doc(userId);
-    final restaurantRef =
-        _firestore.collection('restaurants').doc(restaurantId);
-
-    batch.update(userRef, {
-      'assignedRestaurants': FieldValue.arrayRemove([restaurantId]),
-    });
-    batch.update(restaurantRef, {
-      'assignedUsers': FieldValue.arrayRemove([userId]),
-      'userRoles.$userId': FieldValue.delete(),
-    });
-
+    final restaurantRef = _restaurantRef(restaurantId);
+    final batch = _firestore.batch()
+      ..update(restaurantRef, {
+        'assignedUsers': FieldValue.arrayRemove([userId]),
+        'userRoles.$userId': FieldValue.delete(),
+      })
+      ..delete(restaurantRef.collection('members').doc(userId));
     await batch.commit();
   }
 
   @override
   Future<void> updateUserRoleInRestaurant(
       String userId, String restaurantId, UserRole newRole) async {
-    final batch = _firestore.batch();
-    final restaurantRef =
-        _firestore.collection('restaurants').doc(restaurantId);
-    final userRef = _firestore.collection('users').doc(userId);
-
-    batch.update(restaurantRef, {
-      'userRoles.$userId': newRole.toString(),
-    });
-
-    final userDoc = await userRef.get();
-    if (userDoc.exists) {
-      final data = userDoc.data() as Map<String, dynamic>;
-      final currentRole = AppUser.parseUserRole(data['role']?.toString());
-      final assigned = List<String>.from(data['assignedRestaurants'] ?? []);
-      if (assigned.length <= 1 &&
-          currentRole != UserRole.admin &&
-          currentRole != UserRole.owner) {
-        batch.update(userRef, {'role': newRole.toString()});
-      }
-    }
-
-    await batch.commit();
+    await _restaurantRef(restaurantId)
+        .update({'userRoles.$userId': newRole.toString()});
   }
 
   @override
@@ -107,10 +118,13 @@ class FirebaseFirestoreService implements FirestoreService {
 
     // 1. Primero creamos el documento del establecimiento para que exista
     //    antes de poblar sus subcolecciones.
-    await restaurantRef.set({
-      ...restaurant.toMap(),
-      'locationsInitialized': true,
-    });
+    final venueBatch = _firestore.batch()
+      ..set(restaurantRef, {
+        ...restaurant.toMap(),
+        'locationsInitialized': true,
+      })
+      ..set(_joinCodeRef(restaurant.joinCode), {'restaurantId': restaurant.id});
+    await venueBatch.commit();
 
     // 2. Luego sembramos las ubicaciones iniciales en un batch.
     final batch = _firestore.batch();
@@ -157,30 +171,73 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<Restaurant?> getRestaurantByJoinCode(String joinCode) async {
-    final QuerySnapshot query = await _firestore
-        .collection('restaurants')
-        .where('joinCode', isEqualTo: joinCode.toUpperCase())
-        .limit(1)
-        .get();
-
-    if (query.docs.isEmpty) return null;
-    return Restaurant.fromMap(
-        query.docs.first.data() as Map<String, dynamic>, query.docs.first.id);
+  Future<String?> getRestaurantIdByJoinCode(String joinCode) async {
+    final doc = await _joinCodeRef(joinCode).get();
+    return doc.data()?['restaurantId'] as String?;
   }
 
   @override
-  Future<void> updateRestaurant(Restaurant restaurant) async {
-    await _firestore
-        .collection('restaurants')
-        .doc(restaurant.id)
-        .set(restaurant.toMap(), SetOptions(merge: true));
+  Future<void> joinRestaurant(
+      AppUser user, String restaurantId, String joinCode) async {
+    final restaurantRef = _restaurantRef(restaurantId);
+    final batch = _firestore.batch()
+      // Las reglas comparan lastJoinCode con el código real del local.
+      ..update(_firestore.collection('users').doc(user.uid), {
+        'assignedRestaurants': FieldValue.arrayUnion([restaurantId]),
+        'lastJoinCode': joinCode,
+      })
+      ..update(restaurantRef, {
+        'assignedUsers': FieldValue.arrayUnion([user.uid]),
+        'userRoles.${user.uid}': UserRole.viewer.toString(),
+      })
+      ..set(
+          restaurantRef.collection('members').doc(user.uid), _memberCard(user));
+    await batch.commit();
   }
 
   @override
-  Future<void> deleteRestaurant(String restaurantId) async {
-    final restaurantRef =
-        _firestore.collection('restaurants').doc(restaurantId);
+  Future<void> replaceJoinCode(Restaurant restaurant, String newCode) async {
+    final ownsOldCode = await _ownsJoinCode(restaurant);
+    final batch = _firestore.batch()
+      ..update(_restaurantRef(restaurant.id), {'joinCode': newCode})
+      ..set(_joinCodeRef(newCode), {'restaurantId': restaurant.id});
+    if (ownsOldCode) batch.delete(_joinCodeRef(restaurant.joinCode));
+    await batch.commit();
+  }
+
+  @override
+  Future<void> syncRestaurantAccess(
+    AppUser user,
+    Restaurant restaurant, {
+    required bool canManageStaff,
+  }) async {
+    if (restaurant.assignedUsers.contains(user.uid)) {
+      await _restaurantRef(restaurant.id)
+          .collection('members')
+          .doc(user.uid)
+          .set(_memberCard(user));
+    }
+    if (!canManageStaff || restaurant.joinCode.isEmpty) return;
+    final codeRef = _joinCodeRef(restaurant.joinCode);
+    if (!(await codeRef.get()).exists) {
+      await codeRef.set({'restaurantId': restaurant.id});
+    }
+  }
+
+  @override
+  Future<void> updateRestaurantDetails(Restaurant restaurant) async {
+    await _restaurantRef(restaurant.id).update({
+      'name': restaurant.name,
+      'address': restaurant.address,
+      'phoneNumber': restaurant.phoneNumber,
+      'managerNotes': restaurant.managerNotes,
+    });
+  }
+
+  @override
+  Future<void> deleteRestaurant(Restaurant restaurant) async {
+    final restaurantRef = _restaurantRef(restaurant.id);
+    final ownsCode = await _ownsJoinCode(restaurant);
 
     for (final sub in const [
       'inventoryItems',
@@ -189,31 +246,19 @@ class FirebaseFirestoreService implements FirestoreService {
       'suppliers',
       'temperatureLogs',
       'cleaningTasks',
+      'products',
+      'members',
+      'recipes',
+      'weeklyMenus',
     ]) {
       final snapshot = await restaurantRef.collection(sub).get();
       await _deleteDocsInBatches(
           snapshot.docs.map((d) => d.reference).toList());
     }
 
-    final usersSnapshot = await _firestore
-        .collection('users')
-        .where('assignedRestaurants', arrayContains: restaurantId)
-        .get();
-
-    if (usersSnapshot.docs.isNotEmpty) {
-      for (var i = 0; i < usersSnapshot.docs.length; i += 400) {
-        final chunk = usersSnapshot.docs.skip(i).take(400);
-        final batch = _firestore.batch();
-        for (final doc in chunk) {
-          batch.update(doc.reference, {
-            'assignedRestaurants': FieldValue.arrayRemove([restaurantId]),
-          });
-        }
-        await batch.commit();
-      }
-    }
-
-    await restaurantRef.delete();
+    final batch = _firestore.batch()..delete(restaurantRef);
+    if (ownsCode) batch.delete(_joinCodeRef(restaurant.joinCode));
+    await batch.commit();
   }
 
   Future<void> _deleteDocsInBatches(List<DocumentReference> refs) async {
@@ -228,60 +273,45 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> createProduct(Product product) async {
-    await _firestore
-        .collection('products')
-        .doc(product.id)
-        .set(product.toMap());
+  Future<void> createProduct(Product product, String restaurantId) async {
+    await _productsRef(restaurantId).doc(product.id).set(product.toMap());
   }
 
   @override
-  Future<Product> getProduct(String productId) async {
-    final DocumentSnapshot doc =
-        await _firestore.collection('products').doc(productId).get();
+  Future<Product?> getProduct(String productId, String restaurantId) async {
+    var doc = await _productsRef(restaurantId).doc(productId).get();
     if (!doc.exists) {
-      throw Exception('Product not found');
+      // Catálogo global anterior: se migra al guardar el producto.
+      doc = await _firestore.collection('products').doc(productId).get();
     }
-    return Product.fromMap(doc.data() as Map<String, dynamic>, doc.id);
+    final data = doc.data();
+    return data == null ? null : Product.fromMap(data, doc.id);
   }
 
   @override
-  Future<List<Product>> getAllProducts() async {
-    final QuerySnapshot query = await _firestore
-        .collection('products')
+  Future<List<Product>> getAllProducts(String restaurantId) async {
+    final query = await _productsRef(restaurantId)
         .where('isArchived', isEqualTo: false)
         .get();
-
-    return query.docs
-        .map((doc) =>
-            Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
-        .toList();
+    return query.docs.map((d) => Product.fromMap(d.data(), d.id)).toList();
   }
 
   @override
   Future<List<Product>> getProductsByCategory(
       String categoryId, String restaurantId) async {
-    final QuerySnapshot query = await _firestore
-        .collection('products')
+    final query = await _productsRef(restaurantId)
         .where('categoryId', isEqualTo: categoryId)
         .where('isArchived', isEqualTo: false)
         .get();
-
-    return query.docs
-        .map((doc) =>
-            Product.fromMap(doc.data() as Map<String, dynamic>, doc.id))
-        .toList();
+    return query.docs.map((d) => Product.fromMap(d.data(), d.id)).toList();
   }
 
   @override
-  Future<void> createInventoryItem(
-      InventoryItem item, String restaurantId) async {
-    await _firestore
-        .collection('restaurants')
-        .doc(restaurantId)
-        .collection('inventoryItems')
-        .doc(item.id)
-        .set(item.toMap());
+  Future<void> createInventoryItem(InventoryItem item, String restaurantId,
+      {ActivityLogEntry? log}) {
+    final batch = _firestore.batch()
+      ..set(_itemRef(restaurantId, item.id), item.toMap());
+    return _commitWithLog(batch, log);
   }
 
   @override
@@ -328,24 +358,44 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> updateInventoryItem(
-      InventoryItem item, String restaurantId) async {
-    await _firestore
-        .collection('restaurants')
-        .doc(restaurantId)
-        .collection('inventoryItems')
-        .doc(item.id)
-        .set(item.toMap(), SetOptions(merge: true));
+  Future<void> patchInventoryItem(
+    String itemId,
+    String restaurantId,
+    Map<String, dynamic> changes, {
+    double quantityDelta = 0,
+    ActivityLogEntry? log,
+  }) {
+    final batch = _firestore.batch()
+      ..update(_itemRef(restaurantId, itemId), {
+        ...changes,
+        if (quantityDelta != 0) 'quantity': FieldValue.increment(quantityDelta),
+      });
+    return _commitWithLog(batch, log);
   }
 
   @override
-  Future<void> deleteInventoryItem(String itemId, String restaurantId) async {
-    await _firestore
-        .collection('restaurants')
-        .doc(restaurantId)
-        .collection('inventoryItems')
-        .doc(itemId)
-        .delete();
+  Future<void> deleteInventoryItem(String itemId, String restaurantId,
+      {ActivityLogEntry? log}) {
+    final batch = _firestore.batch()..delete(_itemRef(restaurantId, itemId));
+    return _commitWithLog(batch, log);
+  }
+
+  @override
+  Future<void> setShoppingQuantities(
+      String restaurantId, Map<String, double> quantityByItemId) async {
+    final itemsRef = _restaurantRef(restaurantId).collection('inventoryItems');
+    final entries = quantityByItemId.entries.toList();
+    for (var i = 0; i < entries.length; i += 400) {
+      final batch = _firestore.batch();
+      for (final entry in entries.skip(i).take(400)) {
+        batch.update(itemsRef.doc(entry.key), {
+          'onShoppingList': true,
+          'quantityToBuy': entry.value,
+          'lastUpdated': Timestamp.now(),
+        });
+      }
+      await batch.commit();
+    }
   }
 
   @override
@@ -379,7 +429,12 @@ class FirebaseFirestoreService implements FirestoreService {
         .doc(location.restaurantId)
         .collection('locations')
         .doc(location.id)
-        .set(location.toMap(), SetOptions(merge: true));
+        .set(
+          location.toMap()
+            ..remove('lastTempCelsius')
+            ..remove('lastTempAt'),
+          SetOptions(merge: true),
+        );
   }
 
   @override
@@ -431,7 +486,8 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> updateCategory(ProductCategory category, String restaurantId) async {
+  Future<void> updateCategory(
+      ProductCategory category, String restaurantId) async {
     await _firestore
         .collection('restaurants')
         .doc(restaurantId)
@@ -487,13 +543,29 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<void> addTemperatureLog(TemperatureLog log) async {
-    await _firestore
-        .collection('restaurants')
-        .doc(log.restaurantId)
+  Future<List<TemperatureLog>> getTemperatureLogsBetween(
+      String restaurantId, DateTime start, DateTime end) async {
+    final query = await _restaurantRef(restaurantId)
         .collection('temperatureLogs')
-        .doc(log.id)
-        .set(log.toMap());
+        .where('timestamp', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
+        .where('timestamp', isLessThanOrEqualTo: Timestamp.fromDate(end))
+        .orderBy('timestamp', descending: true)
+        .get();
+    return query.docs
+        .map((d) => TemperatureLog.fromMap(d.data(), d.id))
+        .toList();
+  }
+
+  @override
+  Future<void> recordTemperature(TemperatureLog log) {
+    final restaurant = _restaurantRef(log.restaurantId);
+    final batch = _firestore.batch()
+      ..set(restaurant.collection('temperatureLogs').doc(log.id), log.toMap())
+      ..update(restaurant.collection('locations').doc(log.locationId), {
+        'lastTempCelsius': log.temperatureCelsius,
+        'lastTempAt': log.timestamp,
+      });
+    return batch.commit();
   }
 
   @override
@@ -515,6 +587,17 @@ class FirebaseFirestoreService implements FirestoreService {
         .doc(task.id)
         .set(task.toMap(), SetOptions(merge: true));
   }
+
+  @override
+  Future<void> completeCleaningTask(String taskId, String restaurantId,
+          {required Timestamp completedAt, required String completedBy}) =>
+      _restaurantRef(restaurantId)
+          .collection('cleaningTasks')
+          .doc(taskId)
+          .update({
+        'lastCompletedAt': completedAt,
+        'lastCompletedBy': completedBy,
+      });
 
   @override
   Future<void> deleteCleaningTask(String taskId, String restaurantId) async {

@@ -126,6 +126,9 @@ List<BoxShadow> webRestShadow(BuildContext context) {
 /// Usa siempre [WebPalette.title] (`#FFFFFF` en modo oscuro — idéntico a
 /// "Mi Despensa" en el sidebar — y `#181713` en modo claro).
 class WebPageHeader extends StatelessWidget {
+  static const double _minTitleWidth = 220;
+  static const double _titleActionsGap = 12;
+
   final String title;
   final Color? titleColor;
   final String? subtitle;
@@ -218,12 +221,21 @@ class WebPageHeader extends StatelessWidget {
             children: [
               Expanded(child: titleBlock),
               if (actions.isNotEmpty) ...[
-                const SizedBox(width: 12),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: actions,
+                const SizedBox(width: _titleActionsGap),
+                // Con muchas acciones bajan de línea en vez de desbordar.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth -
+                        _minTitleWidth -
+                        _titleActionsGap,
+                  ),
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: actions,
+                  ),
                 ),
               ],
             ],
@@ -338,12 +350,16 @@ class WebButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final bool enabled;
 
+  /// 26px de alto, para las barras de las planillas.
+  final bool dense;
+
   const WebButton({
     super.key,
     required this.label,
     this.icon,
     this.onPressed,
     this.enabled = true,
+    this.dense = false,
   });
 
   @override
@@ -370,15 +386,17 @@ class _WebButtonState extends State<WebButton> {
         onTap: enabled ? widget.onPressed : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: WebColors.controlHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
+          height: widget.dense ? 26 : WebColors.controlHeight,
+          padding: EdgeInsets.symmetric(horizontal: widget.dense ? 8 : 11),
           decoration: BoxDecoration(
             color: enabled
                 ? (hover
                     ? WebPalette.surface3(context)
                     : WebPalette.surface2(context))
                 : Colors.transparent,
-            borderRadius: BorderRadius.circular(WebColors.radiusSm),
+            borderRadius: BorderRadius.circular(
+              widget.dense ? 4 : WebColors.radiusSm,
+            ),
             border: Border.all(
               color: hover
                   ? WebPalette.borderStrong(context)
@@ -389,14 +407,14 @@ class _WebButtonState extends State<WebButton> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: 15, color: color),
+                Icon(widget.icon, size: widget.dense ? 13 : 15, color: color),
                 const SizedBox(width: 6),
               ],
               Text(
                 widget.label,
                 style: webSans(
                   context,
-                  fontSize: 12.5,
+                  fontSize: widget.dense ? 11.5 : 12.5,
                   fontWeight: FontWeight.w600,
                   color: color,
                 ),
@@ -416,12 +434,16 @@ class WebPrimaryButton extends StatefulWidget {
   final VoidCallback? onPressed;
   final bool enabled;
 
+  /// 26px de alto, para las barras de las planillas.
+  final bool dense;
+
   const WebPrimaryButton({
     super.key,
     required this.label,
     this.icon,
     this.onPressed,
     this.enabled = true,
+    this.dense = false,
   });
 
   @override
@@ -448,33 +470,33 @@ class _WebPrimaryButtonState extends State<WebPrimaryButton> {
         onTap: enabled ? widget.onPressed : null,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
-          height: WebColors.controlHeight,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          height: widget.dense ? 26 : WebColors.controlHeight,
+          padding: EdgeInsets.symmetric(horizontal: widget.dense ? 8 : 12),
           decoration: BoxDecoration(
             color: enabled
                 ? (hover
                     ? WebPalette.primaryStrong(context)
                     : WebPalette.primary(context))
                 : WebPalette.surface3(context),
-            borderRadius: BorderRadius.circular(WebColors.radiusSm),
+            borderRadius: BorderRadius.circular(
+              widget.dense ? 4 : WebColors.radiusSm,
+            ),
             border: Border.all(
-              color: enabled
-                  ? Colors.transparent
-                  : WebPalette.border(context),
+              color: enabled ? Colors.transparent : WebPalette.border(context),
             ),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (widget.icon != null) ...[
-                Icon(widget.icon, size: 15, color: fg),
+                Icon(widget.icon, size: widget.dense ? 13 : 15, color: fg),
                 const SizedBox(width: 6),
               ],
               Text(
                 widget.label,
                 style: webSans(
                   context,
-                  fontSize: 12.5,
+                  fontSize: widget.dense ? 11.5 : 12.5,
                   fontWeight: FontWeight.w600,
                   color: fg,
                 ),
@@ -668,17 +690,21 @@ class WebSegmentedControl<T> extends StatelessWidget {
   final T selected;
   final ValueChanged<T> onChanged;
 
+  /// 26px de alto, para las barras de las planillas.
+  final bool dense;
+
   const WebSegmentedControl({
     super.key,
     required this.segments,
     required this.selected,
     required this.onChanged,
+    this.dense = false,
   });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: WebColors.controlHeight,
+      height: dense ? 26 : WebColors.controlHeight,
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
         color: WebPalette.surface(context),

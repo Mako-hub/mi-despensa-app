@@ -1,10 +1,13 @@
 import 'dart:typed_data';
+import 'package:flutter/material.dart' show DateTimeRange;
 import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
-import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/utils/movement.dart';
+import 'package:mi_despensa_app/utils/purchase_order.dart';
 
 class QrLabelSpec {
   final String code;
@@ -19,6 +22,9 @@ class QrLabelSpec {
 }
 
 class PdfService {
+  /// El límite por defecto (20) corta con error los reportes largos.
+  static const _maxPages = 1000;
+
   static String _t(
     String lang,
     String key, [
@@ -41,6 +47,7 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
@@ -70,6 +77,7 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
@@ -95,6 +103,7 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
@@ -120,6 +129,7 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
@@ -142,18 +152,17 @@ class PdfService {
   }) async {
     final l = _lang(lang);
     final pdf = pw.Document();
-    final movementData = Map<String, List<Map<String, dynamic>>>.from(
-      reportData['movementData'] ?? {},
-    );
+    final movements = Movement.fromReport(reportData, l);
     final totalEvents = (reportData['totalEvents'] as int?) ?? 0;
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
           pw.SizedBox(height: 20),
-          _buildMovementTable(l, movementData),
+          _buildMovementTable(l, movements),
           pw.SizedBox(height: 20),
           pw.Text(
             _t(l, 'pdf_movements_total', {'count': totalEvents}),
@@ -177,6 +186,7 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
@@ -202,6 +212,7 @@ class PdfService {
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         margin: const pw.EdgeInsets.all(24),
         build: (pw.Context context) => [
@@ -267,15 +278,20 @@ class PdfService {
     String title,
     String restaurantName, {
     String? lang,
+    DateTimeRange? range,
   }) async {
     final l = _lang(lang);
     final pdf = pw.Document();
+    final day = DateFormat.yMd(l);
 
     pdf.addPage(
       pw.MultiPage(
+        maxPages: _maxPages,
         pageFormat: PdfPageFormat.a4,
         build: (pw.Context context) => [
           _buildHeader(l, title, restaurantName),
+          if (range != null)
+            pw.Text('${day.format(range.start)} - ${day.format(range.end)}'),
           pw.SizedBox(height: 16),
           pw.TableHelper.fromTextArray(
             context: null,
@@ -434,9 +450,7 @@ class PdfService {
             ? DateFormat.yMd(lang).format(exp)
             : _t(lang, 'pdf_no_date');
         String status = _t(lang, 'pdf_no_date');
-        if (exp != null) {
-          final days =
-              exp.difference(DateTime(now.year, now.month, now.day)).inDays;
+        if (daysToExpiry(item, now) case final days?) {
           if (days < 0) {
             status = _t(lang, 'expired_days_ago', {'days': days.abs()});
           } else if (days == 0) {
@@ -479,27 +493,17 @@ class PdfService {
     );
   }
 
-  static pw.Widget _buildMovementTable(
-    String lang,
-    Map<String, List<Map<String, dynamic>>> movementData,
-  ) {
-    final rows = <List<String>>[];
-    movementData.forEach((productName, events) {
-      for (final m in events) {
-        final type = (m['eventType'] ?? '').toString();
-        final details = Map<String, dynamic>.from(m['details'] ?? {});
-        final ts = m['timestamp'];
-        final dateStr = ts != null
-            ? DateFormat.yMd(lang).add_Hm().format((ts as dynamic).toDate())
-            : '-';
-        rows.add([
-          dateStr,
-          productName,
-          _describeMovement(lang, type, details),
-          (m['user'] ?? _t(lang, 'pdf_system_user')).toString(),
-        ]);
-      }
-    });
+  static pw.Widget _buildMovementTable(String lang, List<Movement> movements) {
+    final date = DateFormat.yMd(lang).add_Hm();
+    final rows = [
+      for (final movement in movements)
+        [
+          if (movement.date case final day?) date.format(day) else '-',
+          movement.product,
+          movement.describe(lang),
+          movement.user,
+        ],
+    ];
 
     return pw.TableHelper.fromTextArray(
       context: null,
@@ -514,55 +518,6 @@ class PdfService {
       ],
       data: rows,
     );
-  }
-
-  static String _describeMovement(
-      String lang, String type, Map<String, dynamic> details) {
-    switch (type) {
-      case 'ITEM_CREATED':
-        return _t(lang, 'event_item_created',
-            {'qty': details['initialQuantity'] ?? 0});
-      case 'ITEM_EDITED':
-        return _t(lang, 'event_item_edited');
-      case 'ITEM_DELETED':
-        return _t(lang, 'event_item_deleted');
-      case 'STOCK_CHANGE':
-        final diff = (details['diff'] as num?) ?? 0;
-        final sign = diff > 0 ? '+' : '';
-        return _t(lang, 'event_stock_change', {
-          'diff': '$sign$diff',
-          'finalQty': details['final'] ?? '-',
-        });
-      case 'STOCK_TAKE':
-        final diff = (details['diff'] as num?) ?? 0;
-        final sign = diff > 0 ? '+' : '';
-        return _t(lang, 'event_stock_take', {
-          'diff': '$sign$diff',
-          'finalQty': details['final'] ?? '-',
-        });
-      case 'WASTE_OR_BREAKAGE':
-        final rawReason = (details['reason'] ?? '').toString();
-        final reason = rawReason.isEmpty
-            ? _t(lang, 'no_reason')
-            : HospitalityPresets.wasteReasonLabel(rawReason, lang);
-        return _t(lang, 'event_waste', {
-          'qty': details['quantity'] ?? 0,
-          'reason': reason,
-        });
-      case 'EQUIPMENT_TRANSFER':
-        return _t(lang, 'event_transfer', {
-          'target': details['toLocation'] ??
-              details['toStation'] ??
-              _t(lang, 'other_sector'),
-        });
-      case 'MAINTENANCE_REPORTED':
-        return _t(lang, 'event_maintenance', {
-          'status': details['status'] ?? _t(lang, 'maintenance_default'),
-          'notes': details['notes'] ?? '',
-        });
-      default:
-        return type;
-    }
   }
 
   static pw.Widget _buildSummary(String lang, List<InventoryItem> items) {
@@ -607,7 +562,7 @@ class PdfService {
         return [
           item.productName,
           (item.quantityToBuy ?? 0).toStringAsFixed(2),
-          item.inventoryUnit,
+          purchaseUnit(item),
           '',
         ];
       }).toList(),

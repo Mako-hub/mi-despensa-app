@@ -159,6 +159,8 @@ class HospitalityPresets {
     }
   }
 
+  static const cleaningFrequencies = ['shift', 'daily', 'weekly', 'monthly'];
+
   static String cleaningFrequencyLabel(String frequency, [String? lang]) {
     final l = lang ?? AppStrings.currentLocaleCode;
     switch (frequency) {
@@ -168,6 +170,8 @@ class HospitalityPresets {
         return AppStrings.translate(l, 'freq_daily');
       case 'weekly':
         return AppStrings.translate(l, 'freq_weekly');
+      case 'monthly':
+        return AppStrings.translate(l, 'freq_monthly');
       default:
         return frequency;
     }

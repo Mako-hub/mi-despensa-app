@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/utils/menu_calculator.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 
@@ -19,6 +20,23 @@ class InventoryManagementProvider with ChangeNotifier {
 
   StreamSubscription<List<InventoryItem>>? _inventorySubscription;
   String? _watchingRestaurantId;
+
+  String? _cleaningError;
+
+  /// Conteo web a medio cargar, por id de ítem: sobrevive al cambio de pantalla.
+  final Map<String, String> stockCountDraft = {};
+  String? _stockCountOwner;
+  bool _isSavingStockCount = false;
+
+  bool get isSavingStockCount => _isSavingStockCount;
+  String? get cleaningError => _cleaningError;
+
+  /// El borrador de [owner] (local y usuario); el de otro se descarta.
+  Map<String, String> stockCountDraftOf(String owner) {
+    if (_stockCountOwner != owner) stockCountDraft.clear();
+    _stockCountOwner = owner;
+    return stockCountDraft;
+  }
 
   bool _isLoading = false;
   String? _error;
@@ -48,6 +66,15 @@ class InventoryManagementProvider with ChangeNotifier {
       return;
     }
     _inventorySubscription?.cancel();
+    // No mostrar los artículos de un local como si fueran de otro.
+    if (_watchingRestaurantId != null &&
+        _watchingRestaurantId != restaurantId) {
+      _inventoryItems = [];
+      _locations = [];
+      _suppliers = [];
+      _temperatureLogs = [];
+      _cleaningTasks = [];
+    }
     _watchingRestaurantId = restaurantId;
     _isLoading = true;
     notifyListeners();
@@ -62,11 +89,18 @@ class InventoryManagementProvider with ChangeNotifier {
       },
       onError: (e) {
         _error = 'Error sincronizando inventario: $e';
+        // El stream terminó: sin esto los cambios propios no se verían.
+        _inventorySubscription = null;
         _isLoading = false;
         notifyListeners();
       },
     );
   }
+
+  /// Si una respuesta de [restaurantId] todavía sirve: pudo llegar después de
+  /// cambiar de local.
+  bool _isCurrent(String restaurantId) =>
+      _watchingRestaurantId == null || _watchingRestaurantId == restaurantId;
 
   void stopWatchingInventory() {
     _inventorySubscription?.cancel();
@@ -81,6 +115,7 @@ class InventoryManagementProvider with ChangeNotifier {
     _suppliers = [];
     _temperatureLogs = [];
     _cleaningTasks = [];
+    stockCountDraft.clear();
     _error = null;
     _isLoading = false;
     notifyListeners();
@@ -101,11 +136,13 @@ class InventoryManagementProvider with ChangeNotifier {
 
   Future<void> loadLocationsForRestaurant(String restaurantId) async {
     try {
-      _locations = await _firestoreService.getLocations(restaurantId);
-      _locations.sort((a, b) => a.name.compareTo(b.name));
+      final locations = await _firestoreService.getLocations(restaurantId);
+      if (!_isCurrent(restaurantId)) return;
+      _locations = locations..sort((a, b) => a.name.compareTo(b.name));
       _error = null;
       notifyListeners();
     } catch (e) {
+      if (!_isCurrent(restaurantId)) return;
       _error = 'Failed to load locations: $e';
       notifyListeners();
     }
@@ -113,7 +150,9 @@ class InventoryManagementProvider with ChangeNotifier {
 
   Future<void> loadSuppliers(String restaurantId) async {
     try {
-      _suppliers = await _firestoreService.getSuppliers(restaurantId);
+      final suppliers = await _firestoreService.getSuppliers(restaurantId);
+      if (!_isCurrent(restaurantId)) return;
+      _suppliers = suppliers;
       notifyListeners();
     } catch (e) {
       debugPrint('Failed to load suppliers: $e');
@@ -122,21 +161,32 @@ class InventoryManagementProvider with ChangeNotifier {
 
   Future<void> loadTemperatureLogs(String restaurantId) async {
     try {
-      _temperatureLogs =
-          await _firestoreService.getTemperatureLogs(restaurantId);
+      final logs = await _firestoreService.getTemperatureLogs(restaurantId);
+      if (!_isCurrent(restaurantId)) return;
+      _temperatureLogs = logs;
       notifyListeners();
     } catch (e) {
       debugPrint('Failed to load temperature logs: $e');
     }
   }
 
+  /// Mediciones de un período, sin tocar las que muestra la pantalla.
+  Future<List<TemperatureLog>> temperatureLogsBetween(
+          String restaurantId, DateTime start, DateTime end) =>
+      _firestoreService.getTemperatureLogsBetween(restaurantId, start, end);
+
   Future<void> loadCleaningTasks(String restaurantId) async {
     try {
-      _cleaningTasks = await _firestoreService.getCleaningTasks(restaurantId);
-      notifyListeners();
+      final tasks = await _firestoreService.getCleaningTasks(restaurantId);
+      if (!_isCurrent(restaurantId)) return;
+      _cleaningTasks = tasks;
+      _cleaningError = null;
     } catch (e) {
       debugPrint('Failed to load cleaning tasks: $e');
+      if (!_isCurrent(restaurantId)) return;
+      _cleaningError = '$e';
     }
+    notifyListeners();
   }
 
   Future<InventoryLocation> addLocation(
@@ -171,7 +221,10 @@ class InventoryManagementProvider with ChangeNotifier {
     await _firestoreService.updateLocation(location);
     final idx = _locations.indexWhere((l) => l.id == location.id);
     if (idx != -1) {
-      _locations[idx] = location;
+      _locations[idx] = location.copyWith(
+        lastTempCelsius: _locations[idx].lastTempCelsius,
+        lastTempAt: _locations[idx].lastTempAt,
+      );
       _locations.sort((a, b) => a.name.compareTo(b.name));
       notifyListeners();
     }
@@ -261,16 +314,16 @@ class InventoryManagementProvider with ChangeNotifier {
       restaurantId: location.restaurantId,
     );
 
-    await _firestoreService.addTemperatureLog(log);
-    final updatedLoc = location.copyWith(
-      lastTempCelsius: temperatureCelsius,
-      lastTempAt: now,
-    );
-    await _firestoreService.updateLocation(updatedLoc);
+    await _firestoreService.recordTemperature(log);
 
-    _temperatureLogs.insert(0, log);
-    final idx = _locations.indexWhere((l) => l.id == location.id);
-    if (idx != -1) _locations[idx] = updatedLoc;
+    _temperatureLogs = [log, ..._temperatureLogs];
+    _locations = [
+      for (final current in _locations)
+        current.id == location.id
+            ? current.copyWith(
+                lastTempCelsius: temperatureCelsius, lastTempAt: now)
+            : current,
+    ];
     notifyListeners();
     return log;
   }
@@ -321,11 +374,17 @@ class InventoryManagementProvider with ChangeNotifier {
     CleaningTask task,
     String completedBy,
   ) async {
-    final updated = task.copyWith(
-      lastCompletedAt: Timestamp.now(),
-      lastCompletedBy: completedBy,
-    );
-    await saveCleaningTask(updated);
+    final now = Timestamp.now();
+    await _firestoreService.completeCleaningTask(task.id, task.restaurantId,
+        completedAt: now, completedBy: completedBy);
+    _cleaningTasks = [
+      for (final current in _cleaningTasks)
+        current.id == task.id
+            ? current.copyWith(
+                lastCompletedAt: now, lastCompletedBy: completedBy)
+            : current,
+    ];
+    notifyListeners();
   }
 
   Future<void> deleteCleaningTask(String taskId, String restaurantId) async {
@@ -336,6 +395,68 @@ class InventoryManagementProvider with ChangeNotifier {
 
   // --- Inventario CRUD y Operaciones avanzadas ---
 
+  ActivityLogEntry _logEntry(
+    String eventType,
+    String restaurantId,
+    Map<String, dynamic> details, {
+    String? userEmail,
+    String? userId,
+  }) =>
+      ActivityLogEntry(
+        id: const Uuid().v4(),
+        timestamp: Timestamp.now(),
+        eventType: eventType,
+        details: details,
+        userId: userId,
+        userEmail: userEmail,
+        restaurantId: restaurantId,
+      );
+
+  InventoryItem? _localItem(String itemId) {
+    for (final item in _inventoryItems) {
+      if (item.id == itemId) return item;
+    }
+    return null;
+  }
+
+  /// Guarda solo los campos que difieren entre [before] y [after]. Con
+  /// [relative] el stock se suma o resta en el servidor en vez de fijarse.
+  Future<void> _saveChanges(
+    InventoryItem before,
+    InventoryItem after,
+    String restaurantId, {
+    bool relative = false,
+    ActivityLogEntry? log,
+  }) async {
+    final previous = before.toMap();
+    final changes = {
+      for (final field in after.toMap().entries)
+        if (field.value != previous[field.key]) field.key: field.value,
+    };
+    final delta = relative ? after.quantity - before.quantity : 0.0;
+    if (relative) changes.remove('quantity');
+    if (delta == 0 && changes.keys.every((key) => key == 'lastUpdated')) return;
+
+    await _firestoreService.patchInventoryItem(before.id, restaurantId, changes,
+        quantityDelta: delta, log: log);
+
+    // Con la sincronización activa el stream ya trajo el cambio; repetirlo acá
+    // contaría dos veces la diferencia.
+    if (_inventorySubscription != null) return;
+    final current = _localItem(before.id);
+    if (current == null) return;
+    final updated = InventoryItem.fromMap({
+      ...current.toMap(),
+      ...changes,
+      if (relative) 'quantity': current.quantity + delta,
+    }, current.id);
+    _inventoryItems = [
+      for (final item in _inventoryItems)
+        item.id == updated.id ? updated : item,
+    ];
+    notifyListeners();
+  }
+
   Future<void> addInventoryItem(
     InventoryItem item,
     String restaurantId, {
@@ -343,68 +464,62 @@ class InventoryManagementProvider with ChangeNotifier {
     String? userId,
   }) async {
     try {
-      await _firestoreService.createInventoryItem(item, restaurantId);
-      final idx = _inventoryItems.indexWhere((i) => i.id == item.id);
-      if (idx == -1) {
-        _inventoryItems.add(item);
-      } else {
-        _inventoryItems[idx] = item;
+      await _firestoreService.createInventoryItem(
+        item,
+        restaurantId,
+        log: _logEntry(
+          'ITEM_CREATED',
+          restaurantId,
+          {
+            'productId': item.productId,
+            'productName': item.productName,
+            'initialQuantity': item.quantity,
+            'unit': item.inventoryUnit,
+            'itemType': item.itemType.name,
+          },
+          userEmail: userEmail,
+          userId: userId,
+        ),
+      );
+      if (_localItem(item.id) == null) {
+        _inventoryItems = [..._inventoryItems, item];
       }
-
-      await _safeLog(ActivityLogEntry(
-        id: const Uuid().v4(),
-        timestamp: Timestamp.now(),
-        eventType: 'ITEM_CREATED',
-        details: {
-          'productId': item.productId,
-          'productName': item.productName,
-          'initialQuantity': item.quantity,
-          'unit': item.inventoryUnit,
-          'itemType': item.itemType.name,
-        },
-        userId: userId,
-        userEmail: userEmail,
-        restaurantId: restaurantId,
-      ));
-
       notifyListeners();
     } catch (e) {
       throw Exception('Failed to add inventory item: $e');
     }
   }
 
+  /// [original] es la versión que vio el usuario al empezar a editar: lo que
+  /// otra persona haya cambiado mientras tanto se conserva.
   Future<void> updateInventoryItem(
     InventoryItem item,
     String restaurantId, {
+    required InventoryItem original,
     String? userEmail,
     String? userId,
     bool logActivity = true,
   }) async {
     try {
-      await _firestoreService.updateInventoryItem(item, restaurantId);
-
-      if (logActivity) {
-        await _safeLog(ActivityLogEntry(
-          id: const Uuid().v4(),
-          timestamp: Timestamp.now(),
-          eventType: 'ITEM_EDITED',
-          details: {
-            'productId': item.productId,
-            'productName': item.productName,
-            'changes': AppStrings.translate(
-                AppStrings.currentLocaleCode, 'event_item_edited'),
-          },
-          userId: userId,
-          userEmail: userEmail,
-          restaurantId: restaurantId,
-        ));
-      }
-
-      final index = _inventoryItems.indexWhere((i) => i.id == item.id);
-      if (index != -1) {
-        _inventoryItems[index] = item;
-        notifyListeners();
-      }
+      await _saveChanges(
+        original,
+        item,
+        restaurantId,
+        log: logActivity
+            ? _logEntry(
+                'ITEM_EDITED',
+                restaurantId,
+                {
+                  'productId': item.productId,
+                  'productName': item.productName,
+                  'changes': AppStrings.translate(
+                      AppStrings.currentLocaleCode, 'event_item_edited'),
+                },
+                userEmail: userEmail,
+                userId: userId,
+              )
+            : null,
+      );
     } catch (e) {
       throw Exception('Failed to update inventory item: $e');
     }
@@ -417,37 +532,34 @@ class InventoryManagementProvider with ChangeNotifier {
     String? userId,
   }) async {
     try {
-      final index = _inventoryItems.indexWhere((i) => i.id == itemId);
-      final removedItem = index != -1 ? _inventoryItems[index] : null;
-
-      await _firestoreService.deleteInventoryItem(itemId, restaurantId);
-
-      if (index != -1) {
-        _inventoryItems.removeAt(index);
-      }
-
-      await _safeLog(ActivityLogEntry(
-        id: const Uuid().v4(),
-        timestamp: Timestamp.now(),
-        eventType: 'ITEM_DELETED',
-        details: {
-          'productId': removedItem?.productId,
-          'productName': removedItem?.productName ??
-              AppStrings.translate(
-                  AppStrings.currentLocaleCode, 'unknown_product_fallback'),
-          'lastQuantity': removedItem?.quantity,
-        },
-        userId: userId,
-        userEmail: userEmail,
-        restaurantId: restaurantId,
-      ));
-
+      final removedItem = _localItem(itemId);
+      await _firestoreService.deleteInventoryItem(
+        itemId,
+        restaurantId,
+        log: _logEntry(
+          'ITEM_DELETED',
+          restaurantId,
+          {
+            'productId': removedItem?.productId,
+            'productName': removedItem?.productName ??
+                AppStrings.translate(
+                    AppStrings.currentLocaleCode, 'unknown_product_fallback'),
+            'lastQuantity': removedItem?.quantity,
+          },
+          userEmail: userEmail,
+          userId: userId,
+        ),
+      );
+      _inventoryItems =
+          _inventoryItems.where((item) => item.id != itemId).toList();
       notifyListeners();
     } catch (e) {
       throw Exception('Failed to delete inventory item: $e');
     }
   }
 
+  /// Fija el stock en un valor exacto, contado por el usuario. Para sumar o
+  /// restar usar [adjustInventoryQuantity].
   Future<void> updateInventoryQuantity(
     String itemId,
     String restaurantId,
@@ -458,45 +570,69 @@ class InventoryManagementProvider with ChangeNotifier {
     try {
       final item =
           await _firestoreService.getInventoryItem(itemId, restaurantId);
-      final double oldQuantity = item.quantity;
-      final clampedQty = newQuantity < 0 ? 0.0 : newQuantity;
-
-      final updatedItem = item.copyWith(
-        quantity: clampedQty,
-        isOutOfService86: clampedQty <= 0 ? true : item.isOutOfService86,
-        lastUpdated: Timestamp.now(),
-      );
-
-      await _firestoreService.updateInventoryItem(updatedItem, restaurantId);
-
-      await _safeLog(ActivityLogEntry(
-        id: const Uuid().v4(),
-        timestamp: Timestamp.now(),
-        eventType: 'STOCK_CHANGE',
-        details: {
-          'productId': item.productId,
-          'productName': item.productName,
-          'diff': clampedQty - oldQuantity,
-          'final': clampedQty,
-        },
-        userId: userId,
-        userEmail: userEmail,
-        restaurantId: restaurantId,
-      ));
-
-      final index = _inventoryItems.indexWhere((i) => i.id == itemId);
-      if (index != -1) {
-        _inventoryItems[index] = updatedItem;
-        notifyListeners();
-      }
+      await _changeStock(
+          item, restaurantId, newQuantity < 0 ? 0.0 : newQuantity, userEmail,
+          userId: userId, relative: false);
     } catch (e) {
       throw Exception('Failed to update inventory quantity: $e');
     }
   }
 
-  /// Registra una merma, desperdicio o rotura de vajilla/equipo con impacto
-  /// monetario estimado y motivo trazable.
-  Future<void> recordWasteOrBreakage({
+  /// Suma o resta [delta] al stock, sin bajar de cero.
+  Future<void> adjustInventoryQuantity(
+    InventoryItem item,
+    String restaurantId,
+    double delta,
+    String userEmail, {
+    String? userId,
+  }) async {
+    try {
+      final current = _localItem(item.id) ?? item;
+      final target = current.quantity + delta;
+      await _changeStock(
+          current, restaurantId, target < 0 ? 0.0 : target, userEmail,
+          userId: userId, relative: true);
+    } catch (e) {
+      throw Exception('Failed to update inventory quantity: $e');
+    }
+  }
+
+  Future<void> _changeStock(
+    InventoryItem item,
+    String restaurantId,
+    double quantity,
+    String userEmail, {
+    required String? userId,
+    required bool relative,
+  }) async {
+    if (quantity == item.quantity) return;
+    await _saveChanges(
+      item,
+      item.copyWith(
+        quantity: quantity,
+        isOutOfService86: quantity <= 0 ? true : item.isOutOfService86,
+        lastUpdated: Timestamp.now(),
+      ),
+      restaurantId,
+      relative: relative,
+      log: _logEntry(
+        'STOCK_CHANGE',
+        restaurantId,
+        {
+          'productId': item.productId,
+          'productName': item.productName,
+          'diff': quantity - item.quantity,
+          'final': quantity,
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
+    );
+  }
+
+  /// Registra una merma, desperdicio o rotura con su costo estimado. No se
+  /// puede perder más de lo que hay: devuelve la cantidad realmente registrada.
+  Future<double> recordWasteOrBreakage({
     required InventoryItem item,
     required String restaurantId,
     required double lostQuantity,
@@ -505,44 +641,44 @@ class InventoryManagementProvider with ChangeNotifier {
     String? userId,
     String? notes,
   }) async {
-    if (lostQuantity <= 0) return;
-    final newQty = (item.quantity - lostQuantity).clamp(0.0, double.infinity);
-    final unitCost = item.averageCostPrice ?? item.lastPurchasePrice ?? 0.0;
-    final estimatedLoss = unitCost * lostQuantity;
+    final current = _localItem(item.id) ?? item;
+    final lost =
+        lostQuantity < current.quantity ? lostQuantity : current.quantity;
+    if (lost <= 0) return 0;
+    final newQty = current.quantity - lost;
+    final unitCost =
+        current.averageCostPrice ?? current.lastPurchasePrice ?? 0.0;
 
-    final updated = item.copyWith(
-      quantity: newQty,
-      lastUpdated: Timestamp.now(),
+    await _saveChanges(
+      current,
+      current.copyWith(
+        quantity: newQty,
+        isOutOfService86: newQty <= 0 ? true : current.isOutOfService86,
+        lastUpdated: Timestamp.now(),
+      ),
+      restaurantId,
+      relative: true,
+      log: _logEntry(
+        'WASTE_OR_BREAKAGE',
+        restaurantId,
+        {
+          'productId': current.productId,
+          'productName': current.productName,
+          'itemType': current.itemType.name,
+          'quantity': lost,
+          'unit': current.inventoryUnit,
+          'reason': reason,
+          'unitCost': unitCost,
+          'estimatedLoss': unitCost * lost,
+          'diff': -lost,
+          'final': newQty,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
     );
-    await _firestoreService.updateInventoryItem(updated, restaurantId);
-
-    await _safeLog(ActivityLogEntry(
-      id: const Uuid().v4(),
-      timestamp: Timestamp.now(),
-      eventType: 'WASTE_OR_BREAKAGE',
-      details: {
-        'productId': item.productId,
-        'productName': item.productName,
-        'itemType': item.itemType.name,
-        'quantity': lostQuantity,
-        'unit': item.inventoryUnit,
-        'reason': reason,
-        'unitCost': unitCost,
-        'estimatedLoss': estimatedLoss,
-        'diff': -lostQuantity,
-        'final': newQty,
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-      },
-      userId: userId,
-      userEmail: userEmail,
-      restaurantId: restaurantId,
-    ));
-
-    final idx = _inventoryItems.indexWhere((i) => i.id == item.id);
-    if (idx != -1) {
-      _inventoryItems[idx] = updated;
-      notifyListeners();
-    }
+    return lost;
   }
 
   /// Traslada o presta un utensilio/equipo/insumo a otra ubicación o estación
@@ -566,31 +702,26 @@ class InventoryManagementProvider with ChangeNotifier {
       equipmentStatus: newStatus ?? item.equipmentStatus,
       lastUpdated: Timestamp.now(),
     );
-    await _firestoreService.updateInventoryItem(updated, restaurantId);
-
-    await _safeLog(ActivityLogEntry(
-      id: const Uuid().v4(),
-      timestamp: Timestamp.now(),
-      eventType: 'EQUIPMENT_TRANSFER',
-      details: {
-        'productId': item.productId,
-        'productName': item.productName,
-        'fromStation': item.station,
-        'toStation': toStation ?? item.station,
-        'toLocation': toLocationName,
-        'toSubLocation': toSubLocation,
-        if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
-      },
-      userId: userId,
-      userEmail: userEmail,
-      restaurantId: restaurantId,
-    ));
-
-    final idx = _inventoryItems.indexWhere((i) => i.id == item.id);
-    if (idx != -1) {
-      _inventoryItems[idx] = updated;
-      notifyListeners();
-    }
+    await _saveChanges(
+      item,
+      updated,
+      restaurantId,
+      log: _logEntry(
+        'EQUIPMENT_TRANSFER',
+        restaurantId,
+        {
+          'productId': item.productId,
+          'productName': item.productName,
+          'fromStation': item.station,
+          'toStation': toStation ?? item.station,
+          'toLocation': toLocationName,
+          'toSubLocation': toSubLocation,
+          if (notes != null && notes.trim().isNotEmpty) 'notes': notes.trim(),
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
+    );
   }
 
   /// Cambia el estado operativo de un equipo/utensilio (ej. reportar falla).
@@ -610,28 +741,23 @@ class InventoryManagementProvider with ChangeNotifier {
       technicalNotes: updatedNotes,
       lastUpdated: Timestamp.now(),
     );
-    await _firestoreService.updateInventoryItem(updated, restaurantId);
-
-    await _safeLog(ActivityLogEntry(
-      id: const Uuid().v4(),
-      timestamp: Timestamp.now(),
-      eventType: 'MAINTENANCE_REPORTED',
-      details: {
-        'productId': item.productId,
-        'productName': item.productName,
-        'status': HospitalityPresets.equipmentStatusLabel(status),
-        'notes': issueNotes?.trim() ?? '',
-      },
-      userId: userId,
-      userEmail: userEmail,
-      restaurantId: restaurantId,
-    ));
-
-    final idx = _inventoryItems.indexWhere((i) => i.id == item.id);
-    if (idx != -1) {
-      _inventoryItems[idx] = updated;
-      notifyListeners();
-    }
+    await _saveChanges(
+      item,
+      updated,
+      restaurantId,
+      log: _logEntry(
+        'MAINTENANCE_REPORTED',
+        restaurantId,
+        {
+          'productId': item.productId,
+          'productName': item.productName,
+          'status': HospitalityPresets.equipmentStatusLabel(status),
+          'notes': issueNotes?.trim() ?? '',
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
+    );
   }
 
   Future<void> toggleOutOfService86({
@@ -643,12 +769,51 @@ class InventoryManagementProvider with ChangeNotifier {
       isOutOfService86: is86,
       lastUpdated: Timestamp.now(),
     );
-    await _firestoreService.updateInventoryItem(updated, restaurantId);
-    final idx = _inventoryItems.indexWhere((i) => i.id == item.id);
-    if (idx != -1) {
-      _inventoryItems[idx] = updated;
-      notifyListeners();
-    }
+    await _saveChanges(item, updated, restaurantId);
+  }
+
+  /// Lleva a Compras los faltantes del menú y devuelve cuántos ítems quedaron
+  /// en la lista. Conserva la cantidad pedida si ya era mayor, así repetir el
+  /// envío no duplica el pedido.
+  Future<int> addShortagesToShoppingList(
+      String restaurantId, List<IngredientShortage> shortages) async {
+    return _orderItems(restaurantId, {
+      for (final shortage in shortages)
+        if (shortage.item case final item?) item: shortage.quantity,
+    });
+  }
+
+  /// Agrega los ítems a Compras con lo que falta para llegar al stock máximo
+  /// (o al mínimo, si no hay máximo). Como poco, una unidad de compra.
+  Future<int> addItemsToShoppingList(
+          String restaurantId, List<InventoryItem> items) =>
+      _orderItems(restaurantId, {
+        for (final item in items)
+          item: (item.maximumStockLevel ?? item.minimumStockLevel) -
+              item.quantity,
+      });
+
+  Future<int> _orderItems(
+      String restaurantId, Map<InventoryItem, double> missingByItem) async {
+    final quantities = <String, double>{};
+    missingByItem.forEach((item, missing) {
+      final needed =
+          missing > 0 ? MenuCalculator.purchaseQuantity(item, missing) : 1.0;
+      final ordered = item.onShoppingList ? (item.quantityToBuy ?? 0.0) : 0.0;
+      quantities[item.id] = needed > ordered ? needed : ordered;
+    });
+    if (quantities.isEmpty) return 0;
+
+    await _firestoreService.setShoppingQuantities(restaurantId, quantities);
+    _inventoryItems = [
+      for (final item in _inventoryItems)
+        quantities.containsKey(item.id)
+            ? item.copyWith(
+                onShoppingList: true, quantityToBuy: quantities[item.id])
+            : item,
+    ];
+    notifyListeners();
+    return quantities.length;
   }
 
   /// Recepción profesional de compra: soporta entrega parcial, factor de
@@ -707,48 +872,71 @@ class InventoryManagementProvider with ChangeNotifier {
       lastUpdated: Timestamp.now(),
     );
 
-    await _firestoreService.updateInventoryItem(updated, restaurantId);
+    await _saveChanges(
+      item,
+      updated,
+      restaurantId,
+      relative: true,
+      log: _logEntry(
+        'STOCK_CHANGE',
+        restaurantId,
+        {
+          'productId': item.productId,
+          'productName': item.productName,
+          'diff': addedStock,
+          'final': newQuantity,
+          'source': 'PURCHASE_RECEIPT',
+          if (unitPurchasePrice != null) 'purchasePrice': unitPurchasePrice,
+        },
+        userEmail: userEmail,
+        userId: userId,
+      ),
+    );
+  }
 
-    await _safeLog(ActivityLogEntry(
-      id: const Uuid().v4(),
-      timestamp: Timestamp.now(),
-      eventType: 'STOCK_CHANGE',
-      details: {
-        'productId': item.productId,
-        'productName': item.productName,
-        'diff': addedStock,
-        'final': newQuantity,
-        'source': 'PURCHASE_RECEIPT',
-        if (unitPurchasePrice != null) 'purchasePrice': unitPurchasePrice,
-      },
-      userId: userId,
-      userEmail: userEmail,
-      restaurantId: restaurantId,
-    ));
-
-    final idx = _inventoryItems.indexWhere((i) => i.id == item.id);
-    if (idx != -1) {
-      _inventoryItems[idx] = updated;
+  /// Aplica un conteo físico (stock-take) sobre un mapa `{itemId: realQty}`,
+  /// actualizando `lastStockTakeDate` y registrando diferencias reales. Una
+  /// cantidad null confirma el stock vigente sin modificarlo.
+  Future<int> applyStockTake({
+    required String restaurantId,
+    required Map<String, double?> countedQuantities,
+    required String userEmail,
+    String? userId,
+  }) async {
+    final sent = {
+      for (final id in countedQuantities.keys) id: stockCountDraft[id],
+    };
+    _isSavingStockCount = true;
+    notifyListeners();
+    try {
+      final count = await _applyStockTake(
+        restaurantId: restaurantId,
+        countedQuantities: countedQuantities,
+        userEmail: userEmail,
+        userId: userId,
+      );
+      stockCountDraft.removeWhere((id, text) => sent[id] == text);
+      return count;
+    } finally {
+      _isSavingStockCount = false;
       notifyListeners();
     }
   }
 
-  /// Aplica un conteo físico (stock-take) sobre un mapa `{itemId: realQty}`,
-  /// actualizando `lastStockTakeDate` y registrando diferencias reales.
-  Future<int> applyStockTake({
+  Future<int> _applyStockTake({
     required String restaurantId,
-    required Map<String, double> countedQuantities,
+    required Map<String, double?> countedQuantities,
     required String userEmail,
-    String? userId,
+    required String? userId,
   }) async {
     int updatedCount = 0;
     final now = Timestamp.now();
 
     for (final entry in countedQuantities.entries) {
-      final idx = _inventoryItems.indexWhere((i) => i.id == entry.key);
-      if (idx == -1) continue;
-      final item = _inventoryItems[idx];
-      final realQty = entry.value < 0 ? 0.0 : entry.value;
+      final item = _localItem(entry.key);
+      if (item == null) continue;
+      final counted = entry.value ?? item.quantity;
+      final realQty = counted < 0 ? 0.0 : counted;
       final diff = realQty - item.quantity;
 
       final updated = item.copyWith(
@@ -756,38 +944,29 @@ class InventoryManagementProvider with ChangeNotifier {
         lastStockTakeDate: now,
         lastUpdated: now,
       );
-      await _firestoreService.updateInventoryItem(updated, restaurantId);
-      _inventoryItems[idx] = updated;
+      await _saveChanges(
+        item,
+        updated,
+        restaurantId,
+        log: diff == 0
+            ? null
+            : _logEntry(
+                'STOCK_TAKE',
+                restaurantId,
+                {
+                  'productId': item.productId,
+                  'productName': item.productName,
+                  'diff': diff,
+                  'final': realQty,
+                },
+                userEmail: userEmail,
+                userId: userId,
+              ),
+      );
       updatedCount++;
-
-      if (diff != 0) {
-        await _safeLog(ActivityLogEntry(
-          id: const Uuid().v4(),
-          timestamp: now,
-          eventType: 'STOCK_TAKE',
-          details: {
-            'productId': item.productId,
-            'productName': item.productName,
-            'diff': diff,
-            'final': realQty,
-          },
-          userId: userId,
-          userEmail: userEmail,
-          restaurantId: restaurantId,
-        ));
-      }
     }
 
-    notifyListeners();
     return updatedCount;
-  }
-
-  Future<void> _safeLog(ActivityLogEntry entry) async {
-    try {
-      await _firestoreService.logActivity(entry);
-    } catch (logError) {
-      debugPrint('Non-critical: Failed to log activity: $logError');
-    }
   }
 
   void _setLoading(bool loading) {

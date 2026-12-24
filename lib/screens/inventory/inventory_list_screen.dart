@@ -559,8 +559,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                         return ListView.builder(
                                           padding: const EdgeInsets.fromLTRB(
                                               16, 4, 16, 20),
-                                          itemCount: (items.length / cols)
-                                              .ceil(),
+                                          itemCount:
+                                              (items.length / cols).ceil(),
                                           itemBuilder: (context, rowIndex) {
                                             final start = rowIndex * cols;
                                             return Padding(
@@ -584,15 +584,15 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                                               restaurantId:
                                                                   restaurant.id,
                                                               locationName:
-                                                                  locationNames[
-                                                                      items[start +
+                                                                  locationNames[items[
+                                                                          start +
                                                                               c]
-                                                                          .locationId],
+                                                                      .locationId],
                                                               categoryName:
-                                                                  categoryNames[
-                                                                      items[start +
+                                                                  categoryNames[items[
+                                                                          start +
                                                                               c]
-                                                                          .categoryId],
+                                                                      .categoryId],
                                                               onUpdate: () {},
                                                             )
                                                           : const SizedBox
@@ -1465,9 +1465,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                           uid: currentUser.uid,
                           email: currentUser.email,
                           name: currentUser.name,
-                          role: currentUser.role == UserRole.admin
-                              ? UserRole.admin
-                              : UserRole.owner,
+                          role: currentUser.role,
                           assignedRestaurants: [
                             ...currentUser.assignedRestaurants,
                             newRes.id

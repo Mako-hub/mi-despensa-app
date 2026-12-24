@@ -41,7 +41,7 @@ class DemoSeedService {
       uid: user.uid,
       email: user.email,
       name: user.name,
-      role: user.role == UserRole.admin ? UserRole.admin : UserRole.owner,
+      role: user.role,
       assignedRestaurants: [...user.assignedRestaurants, demoRes.id],
     );
     await appConfig.updateUserProfile(updatedUser);
@@ -322,14 +322,16 @@ class DemoSeedService {
     ];
 
     for (final item in samples) {
-      await firestore.createProduct(Product(
-        id: item.productId,
-        name: item.productName,
-        categoryId: item.categoryId,
-        supplierId: item.supplierId,
-        unit: item.inventoryUnit,
-        isArchived: false,
-      ));
+      await firestore.createProduct(
+          Product(
+            id: item.productId,
+            name: item.productName,
+            categoryId: item.categoryId,
+            supplierId: item.supplierId,
+            unit: item.inventoryUnit,
+            isArchived: false,
+          ),
+          restaurantId);
       await inventory.addInventoryItem(
         item,
         restaurantId,

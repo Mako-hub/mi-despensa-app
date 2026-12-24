@@ -31,10 +31,10 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     try {
       final firestore = Provider.of<FirestoreService>(context, listen: false);
       final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-      final resId = appConfig.selectedRestaurant?.id;
+      final restaurant = appConfig.selectedRestaurant;
 
-      if (resId != null) {
-        final users = await firestore.getUsersByRestaurant(resId);
+      if (restaurant != null) {
+        final users = await firestore.getRestaurantMembers(restaurant);
         if (!mounted) return;
         setState(() {
           _restaurantUsers = users;
@@ -450,8 +450,8 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                             const SizedBox(height: 5),
                             StatusPill(
                               label: isMe
-                                  ? context.tr(
-                                      'role_you_badge', {'role': roleText})
+                                  ? context
+                                      .tr('role_you_badge', {'role': roleText})
                                   : roleText,
                               color: Theme.of(context).colorScheme.primary,
                             ),

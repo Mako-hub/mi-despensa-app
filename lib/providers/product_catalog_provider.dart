@@ -19,10 +19,10 @@ class ProductCatalogProvider with ChangeNotifier {
 
   ProductCatalogProvider(this._firestoreService);
 
-  Future<void> loadProducts() async {
+  Future<void> loadProducts(String restaurantId) async {
     _setLoading(true);
     try {
-      _products = await _firestoreService.getAllProducts();
+      _products = await _firestoreService.getAllProducts(restaurantId);
       _error = null;
     } catch (e) {
       _error = 'Failed to load products: $e';
@@ -140,9 +140,9 @@ class ProductCatalogProvider with ChangeNotifier {
     }
   }
 
-  Future<void> addProduct(Product product) async {
+  Future<void> addProduct(Product product, String restaurantId) async {
     try {
-      await _firestoreService.createProduct(product);
+      await _firestoreService.createProduct(product, restaurantId);
       _products.add(product);
       notifyListeners();
     } catch (e) {
@@ -150,13 +150,13 @@ class ProductCatalogProvider with ChangeNotifier {
     }
   }
 
-  Future<void> archiveProduct(String productId) async {
+  Future<void> archiveProduct(String productId, String restaurantId) async {
     try {
       final productIndex = _products.indexWhere((p) => p.id == productId);
       if (productIndex != -1) {
         final updatedProduct =
             _products[productIndex].copyWith(isArchived: true);
-        await _firestoreService.createProduct(updatedProduct);
+        await _firestoreService.createProduct(updatedProduct, restaurantId);
         _products[productIndex] = updatedProduct;
         notifyListeners();
       }
@@ -172,6 +172,7 @@ class ProductCatalogProvider with ChangeNotifier {
   }
 
   void clear() {
+    _products = [];
     _categories.clear();
     _error = null;
     _isLoading = false;

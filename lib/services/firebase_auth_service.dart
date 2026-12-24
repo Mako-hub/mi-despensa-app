@@ -8,6 +8,19 @@ class FirebaseAuthService implements AuthService {
   final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
+  /// Las reglas leen `email_verified` del token, que puede seguir en false
+  /// hasta una hora después de verificar el correo.
+  Future<void> _ensureVerifiedToken(User user) async {
+    if (!user.emailVerified) return;
+    try {
+      final token = await user.getIdTokenResult();
+      if (token.claims?['email_verified'] != true) await user.getIdToken(true);
+    } on FirebaseAuthException catch (e) {
+      // Sin conexión se sigue con la caché local.
+      debugPrint('Could not refresh ID token: $e');
+    }
+  }
+
   Future<AppUser?> _loadOrRecoverUserDoc(User user,
       {bool retryIfMissing = false}) async {
     final userRef = _firestore.collection('users').doc(user.uid);
@@ -61,6 +74,7 @@ class FirebaseAuthService implements AuthService {
       );
       await result.user!.reload();
       final refreshed = _firebaseAuth.currentUser ?? result.user!;
+      await _ensureVerifiedToken(refreshed);
       final appUser = await _loadOrRecoverUserDoc(refreshed);
       if (appUser == null) {
         throw Exception('No se pudo cargar el perfil de usuario.');
@@ -90,7 +104,7 @@ class FirebaseAuthService implements AuthService {
 
       final AppUser newUser = AppUser(
         uid: firebaseUser.uid,
-        email: email,
+        email: firebaseUser.email ?? email,
         name: name.trim(),
         role: role,
         assignedRestaurants: assignedRestaurants,
@@ -133,7 +147,10 @@ class FirebaseAuthService implements AuthService {
     final user = _firebaseAuth.currentUser;
     if (user == null) return false;
     await user.reload();
-    return _firebaseAuth.currentUser?.emailVerified ?? false;
+    final refreshed = _firebaseAuth.currentUser;
+    if (refreshed == null) return false;
+    await _ensureVerifiedToken(refreshed);
+    return refreshed.emailVerified;
   }
 
   @override
@@ -154,6 +171,7 @@ class FirebaseAuthService implements AuthService {
   Stream<AppUser?> get onAuthStateChanged {
     return _firebaseAuth.authStateChanges().asyncMap((User? user) async {
       if (user == null) return null;
+      await _ensureVerifiedToken(user);
       return _loadOrRecoverUserDoc(user, retryIfMissing: true);
     });
   }
