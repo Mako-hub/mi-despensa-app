@@ -5,9 +5,11 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/operations_actions.dart';
@@ -23,6 +25,8 @@ class WebOperationsEquipment extends StatefulWidget {
 }
 
 class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
+  final _table = WebTableController<InventoryItem>();
+
   /// null = todos.
   EquipmentStatus? _status;
 
@@ -98,12 +102,31 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
         tile(EquipmentStatus.available, WebPalette.success(context)),
         tile(EquipmentStatus.retired, WebPalette.muted(context)),
       ],
+      toolbar: [
+        WebStat(
+          label: context.tr('web_showing'),
+          value: '${visible.length}',
+        ),
+        WebPrintButton(
+          enabled: visible.isNotEmpty,
+          sheet: () => PrintSheet(
+            title: context.trRead('tab_equipment'),
+            note: switch (_status) {
+              final status? =>
+                HospitalityPresets.equipmentStatusLabel(status, lang),
+              null => null,
+            },
+            sections: [_table.printSection()],
+          ),
+        ),
+      ],
       child: visible.isEmpty
           ? WebTableEmpty(
               icon: Icons.search_off_rounded,
               title: context.tr('no_results_title'),
             )
           : WebDataTable<InventoryItem>(
+              controller: _table,
               rows: visible,
               idOf: (item) => item.id,
               initialSort: 1,
@@ -112,12 +135,15 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
                   label: context.tr('web_col_equipment'),
                   flex: 4,
                   sortKey: (item) => InventoryQuery.fold(item.productName),
+                  text: (item) => item.productName,
                   cell: (context, item) => _buildName(item),
                 ),
                 WebColumn(
                   label: context.tr('web_col_status'),
                   width: 140,
                   sortKey: _urgency,
+                  text: (item) => HospitalityPresets.equipmentStatusLabel(
+                      _statusOf(item), lang),
                   cell: (context, item) => WebToneText(
                     HospitalityPresets.equipmentStatusLabel(
                         _statusOf(item), lang),
@@ -128,6 +154,7 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
                   label: context.tr('filter_location'),
                   flex: 3,
                   sortKey: names.location,
+                  text: names.location,
                   cell: (context, item) =>
                       WebCellText(names.location(item), tooltip: true),
                 ),
@@ -135,12 +162,14 @@ class _WebOperationsEquipmentState extends State<WebOperationsEquipment> {
                   label: context.tr('web_inv_col_station'),
                   flex: 2,
                   sortKey: stationOf,
+                  text: stationOf,
                   cell: (context, item) => WebCellText(stationOf(item)),
                 ),
                 WebColumn(
                   label: context.tr('web_col_notes'),
                   flex: 3,
                   minTableWidth: 1000,
+                  text: (item) => item.technicalNotes,
                   cell: (context, item) =>
                       WebCellText(item.technicalNotes, tooltip: true),
                 ),

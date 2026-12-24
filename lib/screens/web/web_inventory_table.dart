@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
@@ -9,13 +10,14 @@ import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 
-String _statusLabel(BuildContext context, StockStatus status) =>
-    switch (status) {
-      StockStatus.maintenance => context.tr('status_in_maintenance'),
-      StockStatus.outOfStock => context.tr('status_out_of_stock'),
+String stockStatusLabel(String lang, StockStatus status) => switch (status) {
       StockStatus.outOfService86 => '86',
-      StockStatus.low => context.tr('status_low_stock'),
-      StockStatus.ok => context.tr('web_inv_status_ok'),
+      StockStatus.maintenance =>
+        AppStrings.translate(lang, 'status_in_maintenance'),
+      StockStatus.outOfStock =>
+        AppStrings.translate(lang, 'status_out_of_stock'),
+      StockStatus.low => AppStrings.translate(lang, 'status_low_stock'),
+      StockStatus.ok => AppStrings.translate(lang, 'web_inv_status_ok'),
     };
 
 Color _statusColor(BuildContext context, StockStatus status) =>
@@ -30,7 +32,7 @@ Widget? webStockBadge(BuildContext context, InventoryItem item) {
   final status = StockStatus.of(item);
   if (status == StockStatus.ok) return null;
   return WebBadge(
-    text: _statusLabel(context, status),
+    text: stockStatusLabel(context.langCode, status),
     dot: false,
     fill: status == StockStatus.low
         ? WebPalette.warningSoft(context)
@@ -43,7 +45,7 @@ Widget? webStockBadge(BuildContext context, InventoryItem item) {
 Widget webStockStatus(BuildContext context, InventoryItem item) {
   final status = StockStatus.of(item);
   return WebSheetStatus(
-    _statusLabel(context, status),
+    stockStatusLabel(context.langCode, status),
     color: _statusColor(context, status),
   );
 }
@@ -57,8 +59,11 @@ Color webExpiryColor(BuildContext context, InventoryItem item, DateTime now) {
   return days < 0 ? WebPalette.danger(context) : WebPalette.warning(context);
 }
 
+String moneyText(String lang, double value) =>
+    '\$${NumberFormat('#,##0', lang).format(value)}';
+
 String webMoney(BuildContext context, double value) =>
-    '\$${NumberFormat('#,##0', context.langCode).format(value)}';
+    moneyText(context.langCode, value);
 
 /// Con signo adelante del símbolo: −$120, +$80.
 String webSignedMoney(BuildContext context, double value) {
@@ -376,7 +381,7 @@ class _RowMenu extends StatelessWidget {
           entry(item.isOutOfService86 ? 'action_unmark_86' : 'action_mark_86',
               actions.toggle86),
         ],
-        entry('action_print_qr', actions.printQr),
+        entry('action_print_qr', (c) => printQrLabels(c, [actions])),
         if (canManage) ...[
           entry('action_edit_item', actions.edit),
           entry('action_delete_item', actions.delete,

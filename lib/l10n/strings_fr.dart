@@ -643,6 +643,10 @@ const Map<String, String> stringsFr = {
   'share_pdf': 'Partager le PDF',
   'share_csv': 'Partager le CSV',
   'print': 'Imprimer',
+  'print_labels_title': 'Étiquettes QR',
+  'print_done': 'Fait',
+  'print_signature': 'Signature',
+  'print_page': 'Page {page} sur {total}',
   'reports_select_restaurant_msg':
       'Choisissez un établissement pour consulter ses rapports.',
   'reports_of_venue': 'Rapports de {name}',

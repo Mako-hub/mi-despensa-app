@@ -8,9 +8,11 @@ import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/stock_count.dart';
@@ -29,6 +31,7 @@ class WebOperationsCount extends StatefulWidget {
 }
 
 class _WebOperationsCountState extends State<WebOperationsCount> {
+  final _table = WebTableController<InventoryItem>();
   InventoryQuery _query = const InventoryQuery();
 
   Future<void> _save(StockCount count) => OperationsActions(widget.restaurantId)
@@ -65,6 +68,24 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
                 onSelected: (id) => setState(
                     () => _query = _query.copyWith(locationId: () => id)),
               ),
+              WebPrintButton(
+                enabled: rows.isNotEmpty,
+                sheet: () => PrintSheet(
+                  title: context.trRead('tab_count'),
+                  note: printNote([
+                    names.locations[_query.locationId],
+                    printSearch(_query.search),
+                  ]),
+                  sections: [
+                    _table.printSection(blanks: [
+                      PrintColumn.blank(
+                        context.trRead('web_col_counted'),
+                        flex: 2.5,
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
               if (canAdjust)
                 Text(
                   context.tr('web_count_help'),
@@ -93,6 +114,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
     bool enabled,
   ) =>
       WebDataTable<InventoryItem>(
+        controller: _table,
         rows: rows,
         idOf: (item) => item.id,
         initialSort: 0,
@@ -101,6 +123,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
             label: context.tr('web_inv_col_product'),
             flex: 4,
             sortKey: (item) => InventoryQuery.fold(item.productName),
+            text: (item) => item.productName,
             cell: (context, item) =>
                 WebCellText(item.productName, strong: true, tooltip: true),
           ),
@@ -108,6 +131,7 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
             label: context.tr('filter_location'),
             flex: 3,
             sortKey: names.location,
+            text: names.location,
             cell: (context, item) =>
                 WebCellText(names.location(item), tooltip: true),
           ),
@@ -115,6 +139,8 @@ class _WebOperationsCountState extends State<WebOperationsCount> {
             label: context.tr('web_col_system'),
             width: 110,
             alignEnd: true,
+            text: (item) =>
+                '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
             cell: (context, item) => WebCellText(
               '${formatQuantity(item.quantity)} ${item.inventoryUnit}',
               mono: true,

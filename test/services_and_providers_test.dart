@@ -1246,6 +1246,7 @@ void main() {
         'pdf_col_event',
         'pdf_col_unit_cost',
         'pdf_haccp_btn',
+        'print_signature',
         'reason_label',
         'status_operational',
         'system_stock_line',

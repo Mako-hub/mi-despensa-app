@@ -640,6 +640,10 @@ const Map<String, String> stringsDe = {
   'share_pdf': 'PDF teilen',
   'share_csv': 'CSV teilen',
   'print': 'Drucken',
+  'print_labels_title': 'QR-Etiketten',
+  'print_done': 'Erledigt',
+  'print_signature': 'Unterschrift',
+  'print_page': 'Seite {page} von {total}',
   'reports_select_restaurant_msg':
       'Wähle zuerst einen Betrieb aus, um Berichte anzusehen.',
   'reports_of_venue': 'Berichte für {name}',

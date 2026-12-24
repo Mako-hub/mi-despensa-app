@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_purchase_group_card.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
@@ -23,6 +24,9 @@ class WebPurchasesScreen extends StatefulWidget {
 
 class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
   static const _inventoryPageIndex = 1;
+
+  /// Por debajo, imprimir muestra solo el ícono.
+  static const double _labelsMinWidth = 960;
 
   bool _grouped = true;
   bool _busy = false;
@@ -58,38 +62,51 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          WebSheetHeader(
-            title: context.tr('nav_purchases'),
-            count: items.isEmpty ? null : _summaryOf(all),
-            actions: [
-              if (items.isNotEmpty) ...[
-                WebSegmentedControl<bool>(
-                  segments: [
-                    WebSegment(
-                        value: true, label: context.tr('web_buy_by_supplier')),
-                    WebSegment(
-                        value: false, label: context.tr('web_buy_one_list')),
-                  ],
-                  selected: _grouped,
-                  onChanged: (grouped) => setState(() => _grouped = grouped),
-                ),
-                WebButton(
-                  icon: Icons.picture_as_pdf_outlined,
-                  label: 'PDF',
-                  enabled: !_busy,
-                  onPressed: () =>
-                      _run(() => _actions.sharePdf(context, all.items)),
-                ),
-                if (canAdjust)
-                  WebPrimaryButton(
-                    icon: Icons.inventory_rounded,
-                    label: context.tr('web_buy_receive_all'),
-                    enabled: !_busy && all.receivable.isNotEmpty,
-                    onPressed: () =>
-                        _run(() => _actions.receiveAll(context, all.items)),
+          LayoutBuilder(
+            builder: (_, constraints) => WebSheetHeader(
+              title: context.tr('nav_purchases'),
+              count: items.isEmpty ? null : _summaryOf(all),
+              actions: [
+                if (items.isNotEmpty) ...[
+                  WebSegmentedControl<bool>(
+                    segments: [
+                      WebSegment(
+                          value: true,
+                          label: context.tr('web_buy_by_supplier')),
+                      WebSegment(
+                          value: false, label: context.tr('web_buy_one_list')),
+                    ],
+                    selected: _grouped,
+                    onChanged: (grouped) => setState(() => _grouped = grouped),
                   ),
+                  WebButton(
+                    icon: Icons.picture_as_pdf_outlined,
+                    label: 'PDF',
+                    enabled: !_busy,
+                    onPressed: () =>
+                        _run(() => _actions.sharePdf(context, all.items)),
+                  ),
+                  WebPrintButton(
+                    iconOnly: constraints.maxWidth < _labelsMinWidth,
+                    dense: false,
+                    enabled: all.receivable.isNotEmpty,
+                    sheet: () => purchasePrintSheet(
+                      groups: groups,
+                      lang: context.langCodeRead,
+                      titleOf: _grouped ? _titleOf : null,
+                    ),
+                  ),
+                  if (canAdjust)
+                    WebPrimaryButton(
+                      icon: Icons.inventory_rounded,
+                      label: context.tr('web_buy_receive_all'),
+                      enabled: !_busy && all.receivable.isNotEmpty,
+                      onPressed: () =>
+                          _run(() => _actions.receiveAll(context, all.items)),
+                    ),
+                ],
               ],
-            ],
+            ),
           ),
           if (items.isEmpty)
             Padding(
@@ -129,7 +146,7 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
 
   String _titleOf(PurchaseGroup group) {
     if (!_grouped) return context.tr('general');
-    return group.supplier?.name ?? context.tr('unassigned_supplier');
+    return group.supplier?.name ?? context.trRead('unassigned_supplier');
   }
 
   String _summaryOf(PurchaseGroup all) => [

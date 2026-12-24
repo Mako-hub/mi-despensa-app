@@ -7,9 +7,11 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_data_table.dart';
 import 'package:mi_despensa_app/screens/web/web_filters.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/operations_actions.dart';
@@ -30,6 +32,8 @@ class WebOperationsCleaning extends StatefulWidget {
 }
 
 class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
+  final _table = WebTableController<CleaningTask>();
+
   /// null = todas.
   bool? _done;
   String? _zone;
@@ -70,6 +74,14 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
     String zoneOf(CleaningTask task) =>
         HospitalityPresets.stationLabel(task.zone, lang);
 
+    String? lastDoneOf(CleaningTask task) => switch (task.lastCompletedAt) {
+          final at? => [
+              DateFormat.yMd(lang).add_Hm().format(at.toDate()),
+              if (task.lastCompletedBy case final by? when by.isNotEmpty) by,
+            ].join(' · '),
+          null => null,
+        };
+
     // Cada número es lo que se ve al tocarlo, con los demás filtros puestos.
     WebSheetTile tile(bool? done, String label, Color? color) => WebSheetTile(
           label: context.tr(label),
@@ -108,6 +120,32 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
             selected: _frequency,
             onSelected: (frequency) => setState(() => _frequency = frequency),
           ),
+          WebPrintButton(
+            enabled: rows.isNotEmpty,
+            sheet: () => PrintSheet(
+              title: context.trRead('tab_cleaning'),
+              note: printNote([
+                switch (_done) {
+                  null => null,
+                  true => context.trRead('web_clean_done'),
+                  false => context.trRead('web_clean_pending'),
+                },
+                if (_zone case final zone?)
+                  HospitalityPresets.stationLabel(zone, lang),
+                if (_frequency case final frequency?)
+                  HospitalityPresets.cleaningFrequencyLabel(frequency, lang),
+              ]),
+              sections: [
+                _table.printSection(blanks: [
+                  PrintColumn.blank(context.trRead('print_done'), flex: 1.4),
+                  PrintColumn.blank(
+                    context.trRead('print_signature'),
+                    flex: 3,
+                  ),
+                ]),
+              ],
+            ),
+          ),
         ],
         if (canManage) ...[
           WebButton(
@@ -140,6 +178,7 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                   : null,
             )
           : WebDataTable<CleaningTask>(
+              controller: _table,
               rows: rows,
               idOf: (task) => task.id,
               initialSort: 3,
@@ -148,12 +187,20 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                   label: context.tr('web_col_task'),
                   flex: 5,
                   sortKey: (task) => InventoryQuery.fold(task.title),
+                  text: (task) => [
+                    task.title,
+                    if (task.chemicalNotes?.trim() case final notes?
+                        when notes.isNotEmpty)
+                      AppStrings.translate(
+                          lang, 'chemical_notes_line', {'notes': notes}),
+                  ].join('\n'),
                   cell: (context, task) => _buildTitle(task),
                 ),
                 WebColumn(
                   label: context.tr('zone_label'),
                   flex: 3,
                   sortKey: (task) => InventoryQuery.fold(zoneOf(task)),
+                  text: zoneOf,
                   cell: (context, task) =>
                       WebCellText(zoneOf(task), tooltip: true),
                 ),
@@ -162,6 +209,8 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                   width: 120,
                   sortKey: (task) => HospitalityPresets.cleaningFrequencies
                       .indexOf(task.frequency),
+                  text: (task) => HospitalityPresets.cleaningFrequencyLabel(
+                      task.frequency, lang),
                   cell: (context, task) => WebCellText(
                       HospitalityPresets.cleaningFrequencyLabel(
                           task.frequency, lang)),
@@ -181,19 +230,9 @@ class _WebOperationsCleaningState extends State<WebOperationsCleaning> {
                   flex: 4,
                   sortKey: (task) =>
                       task.lastCompletedAt?.millisecondsSinceEpoch,
-                  cell: (context, task) => WebCellText(
-                    switch (task.lastCompletedAt) {
-                      final at? => [
-                          DateFormat.yMd(lang).add_Hm().format(at.toDate()),
-                          if (task.lastCompletedBy case final by?
-                              when by.isNotEmpty)
-                            by,
-                        ].join(' · '),
-                      null => null,
-                    },
-                    tooltip: true,
-                    mono: true,
-                  ),
+                  text: lastDoneOf,
+                  cell: (context, task) =>
+                      WebCellText(lastDoneOf(task), tooltip: true, mono: true),
                 ),
                 if (canAdjust)
                   WebColumn(

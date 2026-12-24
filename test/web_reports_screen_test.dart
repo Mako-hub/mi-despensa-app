@@ -34,7 +34,7 @@ typedef Sent = ({
   Map<String, dynamic>? movements,
 });
 
-class FakeSharingService implements SharingService {
+class FakeSharingService extends Fake implements SharingService {
   final sent = <Sent>[];
   Object? error;
 

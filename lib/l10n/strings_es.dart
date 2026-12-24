@@ -639,6 +639,10 @@ const Map<String, String> stringsEs = {
   'share_pdf': 'Compartir PDF',
   'share_csv': 'Compartir CSV',
   'print': 'Imprimir',
+  'print_labels_title': 'Etiquetas QR',
+  'print_done': 'Hecho',
+  'print_signature': 'Firma',
+  'print_page': 'Página {page} de {total}',
   'reports_select_restaurant_msg':
       'Necesitas elegir un restaurante para consultar sus reportes.',
   'reports_of_venue': 'Informes de {name}',

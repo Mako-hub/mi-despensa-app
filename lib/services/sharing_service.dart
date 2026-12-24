@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/movement.dart';
 
@@ -44,6 +45,21 @@ abstract class SharingService {
     List<InventoryItem>? inventoryItems,
     Map<String, dynamic>? valuationData,
     Map<String, dynamic>? movementData,
+  });
+
+  /// Abre la ventana de impresión con [sheet].
+  Future<void> printSheet(
+    PrintSheet sheet, {
+    required String restaurantName,
+    required String lang,
+  });
+
+  /// Abre la ventana de impresión con las etiquetas en una misma hoja.
+  Future<void> printLabels(
+    List<QrLabelSpec> labels, {
+    required String title,
+    required String restaurantName,
+    required String lang,
   });
 }
 
@@ -221,6 +237,43 @@ class SharingServiceImpl implements SharingService {
     } catch (e) {
       throw Exception('Error printing document: $e');
     }
+  }
+
+  @override
+  Future<void> printSheet(
+    PrintSheet sheet, {
+    required String restaurantName,
+    required String lang,
+  }) async {
+    final bytes = await buildSheetPdf(
+      sheet,
+      restaurantName: restaurantName,
+      lang: lang,
+    );
+    await Printing.layoutPdf(onLayout: (_) => bytes, name: sheet.title);
+  }
+
+  @override
+  Future<void> printLabels(
+    List<QrLabelSpec> labels, {
+    required String title,
+    required String restaurantName,
+    required String lang,
+  }) async {
+    final bytes = await PdfService.generateQrLabelsPdf(
+      [
+        for (final label in labels)
+          QrLabelSpec(
+            code: label.code,
+            title: printableText(label.title),
+            subtitle: printableText(label.subtitle ?? ''),
+          ),
+      ],
+      printableText(title),
+      printableText(restaurantName),
+      lang: lang,
+    );
+    await Printing.layoutPdf(onLayout: (_) => bytes, name: title);
   }
 
   Future<Uint8List> _generateCsv({

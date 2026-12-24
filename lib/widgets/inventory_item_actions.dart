@@ -111,9 +111,7 @@ class InventoryItemActions {
     }
   }
 
-  Future<void> printQr(BuildContext context) async {
-    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
-    final lang = context.langCodeRead;
+  QrLabelSpec qrLabel(String lang) {
     final subtitle = [
       if (locationName != null && locationName!.isNotEmpty) locationName!,
       if (item.subLocation != null && item.subLocation!.isNotEmpty)
@@ -121,15 +119,18 @@ class InventoryItemActions {
       if (item.station != null && item.station!.isNotEmpty)
         HospitalityPresets.stationLabel(item.station!, lang),
     ].join(' · ');
+    return QrLabelSpec(
+      code: 'ITEM:${item.id}',
+      title: item.productName,
+      subtitle: subtitle,
+    );
+  }
 
+  Future<void> printQr(BuildContext context) async {
+    final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
+    final lang = context.langCodeRead;
     final pdfBytes = await PdfService.generateQrLabelsPdf(
-      [
-        QrLabelSpec(
-          code: 'ITEM:${item.id}',
-          title: item.productName,
-          subtitle: subtitle,
-        ),
-      ],
+      [qrLabel(lang)],
       AppStrings.translate(lang, 'qr_label_title', {'name': item.productName}),
       appConfig.selectedRestaurant?.name ??
           AppStrings.translate(lang, 'app_name'),

@@ -353,6 +353,9 @@ class WebButton extends StatefulWidget {
   /// 26px de alto, para las barras de las planillas.
   final bool dense;
 
+  /// Muestra solo el ícono, con [label] como ayuda al pasar el mouse.
+  final bool iconOnly;
+
   const WebButton({
     super.key,
     required this.label,
@@ -360,6 +363,7 @@ class WebButton extends StatefulWidget {
     this.onPressed,
     this.enabled = true,
     this.dense = false,
+    this.iconOnly = false,
   });
 
   @override
@@ -377,7 +381,7 @@ class _WebButtonState extends State<WebButton> {
         ? (hover ? WebPalette.title(context) : WebPalette.ink(context))
         : WebPalette.muted(context).withValues(alpha: 0.55);
 
-    return MouseRegion(
+    final button = MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: enabled ? (_) => setState(() => _hover = true) : null,
       onExit: enabled ? (_) => setState(() => _hover = false) : null,
@@ -408,22 +412,26 @@ class _WebButtonState extends State<WebButton> {
             children: [
               if (widget.icon != null) ...[
                 Icon(widget.icon, size: widget.dense ? 13 : 15, color: color),
-                const SizedBox(width: 6),
+                if (!widget.iconOnly) const SizedBox(width: 6),
               ],
-              Text(
-                widget.label,
-                style: webSans(
-                  context,
-                  fontSize: widget.dense ? 11.5 : 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: color,
+              if (!widget.iconOnly)
+                Text(
+                  widget.label,
+                  style: webSans(
+                    context,
+                    fontSize: widget.dense ? 11.5 : 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: color,
+                  ),
                 ),
-              ),
             ],
           ),
         ),
       ),
     );
+    return widget.iconOnly
+        ? Tooltip(message: widget.label, child: button)
+        : button;
   }
 }
 

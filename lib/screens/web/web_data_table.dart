@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
+import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 
 /// Columna de [WebDataTable]. Con [sortKey] se puede ordenar tocando el título.
@@ -15,9 +16,13 @@ class WebColumn<T> {
   final Comparable<Object>? Function(T row)? sortKey;
   final Widget Function(BuildContext context, T row) cell;
 
+  /// Lo que se imprime de la celda; sin esto, la columna no va al papel.
+  final String? Function(T row)? text;
+
   const WebColumn({
     required this.label,
     required this.cell,
+    this.text,
     this.sortKey,
     this.flex = 1,
     this.width,
@@ -30,6 +35,47 @@ class WebColumn<T> {
     return width == null
         ? Expanded(flex: flex, child: cell)
         : SizedBox(width: width, child: cell);
+  }
+
+  /// Un punto de [flex] equivale, en el papel, a este ancho de pantalla.
+  static const double _pixelsPerFlex = 50;
+
+  PrintColumn get printed {
+    final width = this.width;
+    return PrintColumn(
+      label,
+      flex: width == null ? flex.toDouble() : width / _pixelsPerFlex,
+      alignEnd: alignEnd,
+    );
+  }
+}
+
+/// Da acceso a las filas de una [WebDataTable] en el orden en que se ven.
+class WebTableController<T> {
+  _WebDataTableState<T>? _table;
+
+  /// La planilla para imprimir, con [blanks] al final para escribir a mano.
+  PrintSection printSection({
+    String? title,
+    String? note,
+    List<PrintColumn> blanks = const [],
+  }) {
+    final table = _table;
+    final columns = [
+      if (table != null)
+        for (final column in table.widget.columns)
+          if (column.text case final text?) (column.printed, text),
+    ];
+    return PrintSection(
+      title: title,
+      note: note,
+      columns: [for (final (column, _) in columns) column, ...blanks],
+      rows: [
+        if (table != null)
+          for (final row in table._sorted())
+            [for (final (_, text) in columns) text(row)],
+      ],
+    );
   }
 }
 
@@ -48,6 +94,7 @@ class WebDataTable<T> extends StatefulWidget {
 
   /// Ocupa solo el alto de sus filas en vez de todo el disponible.
   final bool shrinkWrap;
+  final WebTableController<T>? controller;
 
   const WebDataTable({
     super.key,
@@ -59,6 +106,7 @@ class WebDataTable<T> extends StatefulWidget {
     this.selectedIds = const {},
     this.onSelectionChanged,
     this.shrinkWrap = false,
+    this.controller,
   });
 
   @override
@@ -68,6 +116,30 @@ class WebDataTable<T> extends StatefulWidget {
 class _WebDataTableState<T> extends State<WebDataTable<T>> {
   late int? _sort = widget.initialSort;
   late bool _ascending = widget.initialAscending;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?._table = this;
+  }
+
+  @override
+  void didUpdateWidget(WebDataTable<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    _detach(oldWidget.controller);
+    widget.controller?._table = this;
+  }
+
+  @override
+  void dispose() {
+    _detach(widget.controller);
+    super.dispose();
+  }
+
+  void _detach(WebTableController<T>? controller) {
+    if (controller?._table == this) controller?._table = null;
+  }
 
   void _sortBy(int index) => setState(() {
         _ascending = index != _sort || !_ascending;

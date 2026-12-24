@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
+import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
@@ -257,7 +258,7 @@ class WebInventoryPanel extends StatelessWidget {
           WebButton(
             icon: Icons.qr_code_2_rounded,
             label: 'QR',
-            onPressed: () => actions.printQr(context),
+            onPressed: () => printQrLabels(context, [actions]),
           ),
         ],
       );
