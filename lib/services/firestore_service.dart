@@ -47,12 +47,16 @@ abstract class FirestoreService {
 
   // Operaciones CRUD para items de inventario
   /// [log] se guarda en la misma operación que el cambio: o quedan los dos o
-  /// ninguno, también al sincronizar después de estar sin conexión.
+  /// ninguno, también al sincronizar después de estar sin conexión. [product]
+  /// es su ficha de catálogo, si hay que crearla junto con el artículo.
   Future<void> createInventoryItem(InventoryItem item, String restaurantId,
-      {ActivityLogEntry? log});
+      {ActivityLogEntry? log, Product? product});
   Future<InventoryItem> getInventoryItem(String itemId, String restaurantId);
-  Future<List<InventoryItem>> getInventoryItemsByRestaurant(
-      String restaurantId);
+
+  /// Con [fromServer] falla si no hay conexión, en vez de devolver lo que haya
+  /// quedado guardado en el equipo.
+  Future<List<InventoryItem>> getInventoryItemsByRestaurant(String restaurantId,
+      {bool fromServer = false});
   Stream<List<InventoryItem>> watchInventoryItems(String restaurantId);
 
   /// Escribe solo [changes]. [quantityDelta] suma o resta sobre el stock que
@@ -81,7 +85,8 @@ abstract class FirestoreService {
       String restaurantId, ItemGroup group, String from, String to);
 
   // Operaciones para ubicaciones
-  Future<List<InventoryLocation>> getLocations(String restaurantId);
+  Future<List<InventoryLocation>> getLocations(String restaurantId,
+      {bool fromServer = false});
   Future<void> createLocation(InventoryLocation location);
 
   /// Guarda la ficha sin tocar la última temperatura medida.
@@ -89,7 +94,8 @@ abstract class FirestoreService {
   Future<void> deleteLocation(String locationId, String restaurantId);
 
   // Operaciones para categorías
-  Future<List<ProductCategory>> getAllCategories(String restaurantId);
+  Future<List<ProductCategory>> getAllCategories(String restaurantId,
+      {bool fromServer = false});
   Future<void> createCategory(ProductCategory category);
   Future<void> deleteCategory(String categoryId, String restaurantId);
   Future<void> updateCategory(ProductCategory category, String restaurantId);

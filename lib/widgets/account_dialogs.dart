@@ -58,7 +58,7 @@ Future<void> confirmPasswordReset(BuildContext context) async {
   String message;
   try {
     await auth.sendPasswordResetEmail(email);
-    message = AppStrings.translate(lang, 'reset_email_sent');
+    message = AppStrings.translate(lang, 'reset_email_sent', {'email': email});
   } catch (e) {
     message = AppStrings.translate(lang, 'error_with_detail', {'error': e});
   }

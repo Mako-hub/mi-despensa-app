@@ -61,7 +61,8 @@ const Map<String, String> stringsEn = {
   'create_account': 'Create new account',
   'secure_footer': 'Your data is stored securely',
   'email_first': 'Enter your email address first.',
-  'reset_email_sent': 'We sent you an email to reset your password.',
+  'reset_email_sent':
+      'If an account exists for {email}, you will get an email to change your password. Check your spam folder too.',
   'reset_email_error': 'Could not send email: {error}',
   'unexpected_error': 'An unexpected error occurred: {error}',
   'auth_user_not_found': 'No account exists with this email.',
@@ -523,6 +524,11 @@ const Map<String, String> stringsEn = {
   'csv_import_btn': 'Import {count} items',
   'csv_import_success': 'Successfully imported {count} items!',
   'csv_import_error': 'Error during import: {error}',
+  'csv_import_busy': 'An import is already running. Wait for it to finish.',
+  'csv_import_partial':
+      'The import was interrupted: {done} of {total} are already in the inventory. Import again to load the rest. Reason: {error}',
+  'csv_import_existing': 'Already in the inventory, unchanged: {count}.',
+  'csv_row_existing': 'Already there',
 
   // Scanner
   'scanner_title': 'Scan code',

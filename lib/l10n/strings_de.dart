@@ -61,7 +61,8 @@ const Map<String, String> stringsDe = {
   'create_account': 'Neues Konto erstellen',
   'secure_footer': 'Deine Daten werden sicher gespeichert',
   'email_first': 'Gib zuerst deine E-Mail-Adresse ein.',
-  'reset_email_sent': 'Wir haben dir eine E-Mail zum Zurücksetzen gesendet.',
+  'reset_email_sent':
+      'Falls ein Konto mit {email} existiert, erhältst du eine E-Mail zum Ändern des Passworts. Sieh auch im Spam-Ordner nach.',
   'reset_email_error': 'E-Mail konnte nicht gesendet werden: {error}',
   'unexpected_error': 'Ein unerwarteter Fehler ist aufgetreten: {error}',
   'auth_user_not_found': 'Mit dieser E-Mail existiert kein Konto.',
@@ -533,6 +534,11 @@ const Map<String, String> stringsDe = {
   'csv_import_btn': '{count} Artikel importieren',
   'csv_import_success': '{count} Artikel erfolgreich importiert!',
   'csv_import_error': 'Fehler beim Import: {error}',
+  'csv_import_busy': 'Es läuft bereits ein Import. Warte, bis er fertig ist.',
+  'csv_import_partial':
+      'Der Import wurde unterbrochen: {done} von {total} sind bereits im Inventar. Starte den Import erneut, um den Rest zu laden. Grund: {error}',
+  'csv_import_existing': 'Bereits im Inventar, unverändert: {count}.',
+  'csv_row_existing': 'Vorhanden',
 
   // Scanner
   'scanner_title': 'Code scannen',

@@ -15,6 +15,7 @@ import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_purchases_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_settings_form.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
@@ -34,6 +35,9 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
 
   int _selectedIndex = 0;
   InventoryQuery _inventoryQuery = const InventoryQuery();
+
+  /// La ficha abierta en Ajustes, para no perder cambios al irse.
+  final _settingsForm = WebFormController();
   String? _watchedRestaurantId;
 
   void _ensureLiveSync(String restaurantId) {
@@ -52,11 +56,19 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
   }
 
   /// Abre una sección; [query] es el filtro con el que se abre Inventario.
-  void _go(int index, [InventoryQuery query = const InventoryQuery()]) =>
-      setState(() {
-        _inventoryQuery = query;
-        _selectedIndex = index;
-      });
+  Future<void> _go(
+    int index, [
+    InventoryQuery query = const InventoryQuery(),
+  ]) async {
+    if (index != _selectedIndex &&
+        (!await _settingsForm.canLeave(context) || !mounted)) {
+      return;
+    }
+    setState(() {
+      _inventoryQuery = query;
+      _selectedIndex = index;
+    });
+  }
 
   void _openQuickSearch(BuildContext context) {
     showDialog<void>(
@@ -172,11 +184,14 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                   key: ValueKey('reports_$restaurantId'),
                   restaurantId: restaurantId,
                 ),
-                WebSettingsScreen(key: ValueKey('settings_$restaurantId')),
+                WebSettingsScreen(
+                  key: ValueKey('settings_$restaurantId'),
+                  form: _settingsForm,
+                ),
               ]
-            : const <Widget>[
-                InventoryListScreen(),
-                WebSettingsScreen(),
+            : <Widget>[
+                const InventoryListScreen(),
+                WebSettingsScreen(form: _settingsForm),
               ];
 
         return CallbackShortcuts(
