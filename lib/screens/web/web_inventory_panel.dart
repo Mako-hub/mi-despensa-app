@@ -14,6 +14,7 @@ import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:provider/provider.dart';
 
 /// Ficha completa de un ítem, al costado de la tabla.
@@ -143,8 +144,11 @@ class WebInventoryPanel extends StatelessWidget {
     final expiry = item.expiryDate?.toDate();
     final station = item.station ?? '';
     final status = item.equipmentStatus;
+    final arriving =
+        context.watch<InventoryManagementProvider>().onTheWay(item.id);
 
     final rows = <(String, String?)>[
+      if (arriving > 0) ('orders_tab_open', quantity(arriving)),
       ('min_stock', quantity(item.minimumStockLevel)),
       if (item.maximumStockLevel case final max?) ('max_stock', quantity(max)),
       ('where_stored', names.location(item)),

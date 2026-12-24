@@ -11,6 +11,7 @@ import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
+import 'package:mi_despensa_app/models/supplier_order.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
@@ -407,6 +408,94 @@ class FakeFirestoreService implements FirestoreService {
   Future<void> syncCompanyVenues(
           String companyId, List<CompanyVenue> venues) async =>
       companyVenues[companyId] = venues;
+
+  /// Pedidos por local, tal como se guardan: los precios van aparte.
+  final orders = <String, Map<String, Map<String, dynamic>>>{};
+  final orderCosts = <String, Map<String, dynamic>>{};
+  final _ordersChanged = StreamController<void>.broadcast();
+
+  List<SupplierOrder> ordersOf(String restaurantId, {bool withCosts = true}) =>
+      [
+        for (final MapEntry(key: id, value: data)
+            in (orders[restaurantId] ?? {}).entries)
+          SupplierOrder.fromMap(data, id,
+              costs: withCosts ? orderCosts[id] : null),
+      ]..sort((a, b) => b.number.compareTo(a.number));
+
+  @override
+  Stream<List<SupplierOrder>> watchOrders(String restaurantId,
+      {bool withCosts = true}) async* {
+    yield ordersOf(restaurantId, withCosts: withCosts);
+    yield* _ordersChanged.stream
+        .map((_) => ordersOf(restaurantId, withCosts: withCosts));
+  }
+
+  @override
+  Future<void> createOrder(String restaurantId, SupplierOrder order) async {
+    orders.putIfAbsent(restaurantId, () => {})[order.id] = order.toMap();
+    orderCosts[order.id] = order.costs;
+    for (final line in order.lines) {
+      await patchInventoryItem(line.itemId, restaurantId,
+          {'onShoppingList': false, 'quantityToBuy': 0});
+    }
+    _ordersChanged.add(null);
+  }
+
+  @override
+  Future<void> receiveOrder(
+    String restaurantId,
+    String orderId,
+    List<OrderReceipt> receipts, {
+    Map<String, dynamic> orderChanges = const {},
+  }) async {
+    final order = orders[restaurantId]![orderId]!;
+    final lines = {...order['lines'] as Map<String, dynamic>};
+    final costs = {...?orderCosts[orderId]?['lines'] as Map?};
+    for (final (:receipt, :stock) in receipts) {
+      final id = receipt.line.itemId;
+      final line = lines[id] as Map<String, dynamic>;
+      lines[id] = {
+        ...line,
+        'received': (line['received'] as num) + receipt.quantity,
+        if (receipt.closeRest) 'closed': true,
+      };
+      if (receipt.price case final price? when receipt.quantity > 0) {
+        final cost = {...?costs[id] as Map?};
+        costs[id] = <String, dynamic>{
+          ...cost,
+          'price': price,
+          'paid': (cost['paid'] ?? 0) + price * receipt.quantity,
+          'pricedQuantity': (cost['pricedQuantity'] ?? 0) + receipt.quantity,
+        };
+      }
+      if (stock != null) {
+        await patchInventoryItem(id, restaurantId, stock.changes,
+            quantityDelta: stock.added, log: stock.log);
+      }
+    }
+    orders[restaurantId]![orderId] = {
+      ...order,
+      ...orderChanges,
+      'lines': lines,
+    };
+    orderCosts[orderId] = {'lines': costs};
+    _ordersChanged.add(null);
+  }
+
+  @override
+  Future<void> cancelOrder(
+    String restaurantId,
+    SupplierOrder order,
+    Map<String, dynamic> closing, {
+    Map<String, double> toList = const {},
+  }) async {
+    orders[restaurantId]![order.id] = {
+      ...orders[restaurantId]![order.id]!,
+      ...closing,
+    };
+    await setShoppingQuantities(restaurantId, toList);
+    _ordersChanged.add(null);
+  }
 
   final areas = <String, List<Area>>{};
   final _areasChanged = StreamController<void>.broadcast();
@@ -1703,6 +1792,8 @@ void main() {
       const allowedShared = {
         'app_name',
         'area_bar',
+        'order_complete',
+        'order_note_line',
         'version_footer',
         'pdf_col_temp',
         'pdf_not_available',

@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
+import 'package:mi_despensa_app/models/supplier_order.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -28,6 +29,9 @@ class InventoryManagementProvider with ChangeNotifier {
   List<StockRequest> _requests = const [];
   List<CompanyVenue> _companyVenues = const [];
   List<Area> _areas = const [];
+  List<SupplierOrder> _orders = const [];
+  Map<String, double> _onTheWay = const {};
+  String? _ordersError;
   String? _transfersError;
 
   StreamSubscription<List<InventoryItem>>? _inventorySubscription;
@@ -35,6 +39,7 @@ class InventoryManagementProvider with ChangeNotifier {
   StreamSubscription<List<StockRequest>>? _requestsSubscription;
   StreamSubscription<List<CompanyVenue>>? _venuesSubscription;
   StreamSubscription<List<Area>>? _areasSubscription;
+  StreamSubscription<List<SupplierOrder>>? _ordersSubscription;
   String? _watchingRestaurantId;
   bool _watchingCosts = false;
 
@@ -105,12 +110,20 @@ class InventoryManagementProvider with ChangeNotifier {
   /// Áreas del local activo, por nombre. Sin áreas no se ofrece retirar.
   List<Area> get areas => _areas;
 
+  /// Pedidos a proveedores del local activo, del más nuevo al más viejo.
+  List<SupplierOrder> get orders => _orders;
+  String? get ordersError => _ordersError;
+
+  /// Lo pedido de un artículo que todavía no llegó, en su unidad de inventario.
+  double onTheWay(String itemId) => _onTheWay[itemId] ?? 0;
+
   InventoryManagementProvider(this._firestoreService);
 
   @override
   void dispose() {
     _inventorySubscription?.cancel();
     _cancelTransfers();
+    _cancelOrders();
     super.dispose();
   }
 
@@ -136,6 +149,7 @@ class InventoryManagementProvider with ChangeNotifier {
       _cleaningTasks = [];
     }
     if (_watchingRestaurantId != restaurantId) _watchTransfers(restaurantId);
+    _watchOrders(restaurantId, withCosts);
     _watchingRestaurantId = restaurantId;
     _watchingCosts = withCosts;
     _isLoading = true;
@@ -158,6 +172,33 @@ class InventoryManagementProvider with ChangeNotifier {
         notifyListeners();
       },
     );
+  }
+
+  void _watchOrders(String restaurantId, bool withCosts) {
+    _cancelOrders();
+    _ordersSubscription = _firestoreService
+        .watchOrders(restaurantId, withCosts: withCosts)
+        .listen(
+      (orders) {
+        _orders = orders;
+        _onTheWay = pendingByItem(orders);
+        _ordersError = null;
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('Failed to watch orders: $e');
+        _ordersError = '$e';
+        notifyListeners();
+      },
+    );
+  }
+
+  void _cancelOrders() {
+    _ordersSubscription?.cancel();
+    _ordersSubscription = null;
+    _orders = const [];
+    _onTheWay = const {};
+    _ordersError = null;
   }
 
   void _watchTransfers(String restaurantId) {
@@ -228,6 +269,7 @@ class InventoryManagementProvider with ChangeNotifier {
     _inventorySubscription?.cancel();
     _inventorySubscription = null;
     _cancelTransfers();
+    _cancelOrders();
     _watchingRestaurantId = null;
   }
 
@@ -609,6 +651,19 @@ class InventoryManagementProvider with ChangeNotifier {
     return null;
   }
 
+  Map<String, dynamic> _changesBetween(
+      InventoryItem before, InventoryItem after) {
+    final previous = before.toMap();
+    final changes = {
+      for (final field in after.toMap().entries)
+        if (field.value != previous[field.key]) field.key: field.value,
+    };
+    // Los precios se guardan juntos: uno solo borraría el otro.
+    return changes.keys.any(itemCostFields.contains)
+        ? {...changes, ...splitCosts(after.toMap(), itemCostFields).costs}
+        : changes;
+  }
+
   /// Guarda solo los campos que difieren entre [before] y [after]. Con
   /// [relative] el stock se suma o resta en el servidor en vez de fijarse.
   Future<void> _saveChanges(
@@ -618,15 +673,7 @@ class InventoryManagementProvider with ChangeNotifier {
     bool relative = false,
     ActivityLogEntry? log,
   }) async {
-    final previous = before.toMap();
-    final changes = {
-      for (final field in after.toMap().entries)
-        if (field.value != previous[field.key]) field.key: field.value,
-    };
-    // Los precios se guardan juntos: uno solo borraría el otro.
-    if (changes.keys.any(itemCostFields.contains)) {
-      changes.addAll(splitCosts(after.toMap(), itemCostFields).costs);
-    }
+    final changes = _changesBetween(before, after);
     final delta = relative ? after.quantity - before.quantity : 0.0;
     if (relative) changes.remove('quantity');
     if (delta == 0 && changes.keys.every((key) => key == 'lastUpdated')) return;
@@ -1316,13 +1363,15 @@ class InventoryManagementProvider with ChangeNotifier {
   }
 
   /// Agrega los ítems a Compras con lo que falta para llegar al stock máximo
-  /// (o al mínimo, si no hay máximo). Como poco, una unidad de compra.
+  /// (o al mínimo, si no hay máximo), sin contar lo que ya está en camino. Como
+  /// poco, una unidad de compra.
   Future<int> addItemsToShoppingList(
           String restaurantId, List<InventoryItem> items) =>
       _orderItems(restaurantId, {
         for (final item in items)
           item: (item.maximumStockLevel ?? item.minimumStockLevel) -
-              item.quantity,
+              item.quantity -
+              onTheWay(item.id),
       });
 
   Future<int> _orderItems(
@@ -1363,43 +1412,23 @@ class InventoryManagementProvider with ChangeNotifier {
   }) async {
     if (receivedOrderQty <= 0) return;
 
-    final factor = (item.conversionFactorToProductUnit != null &&
-            item.conversionFactorToProductUnit! > 0)
-        ? item.conversionFactorToProductUnit!
-        : 1.0;
+    final factor = purchaseFactor(item);
     final addedStock = receivedOrderQty * factor;
-    final newQuantity = item.quantity + addedStock;
-
-    double? newAvgCost = item.averageCostPrice;
-    double? newLastPrice = item.lastPurchasePrice;
-    if (unitPurchasePrice != null && unitPurchasePrice > 0) {
-      // Costo por unidad de inventario
-      final unitInventoryCost = unitPurchasePrice / factor;
-      newLastPrice = unitInventoryCost;
-      final prevCost = item.averageCostPrice ?? item.lastPurchasePrice;
-      if (prevCost != null && item.quantity > 0) {
-        newAvgCost =
-            ((item.quantity * prevCost) + (addedStock * unitInventoryCost)) /
-                newQuantity;
-      } else {
-        newAvgCost = unitInventoryCost;
-      }
-    }
+    final received = itemAfterReceipt(
+      item,
+      added: addedStock,
+      unitCost: unitPurchasePrice == null ? null : unitPurchasePrice / factor,
+      expiry: newExpiryDate,
+    );
 
     final remainingToBuy = clearFromShoppingList
         ? 0.0
         : ((item.quantityToBuy ?? 0) - receivedOrderQty)
             .clamp(0.0, double.infinity);
 
-    final updated = item.copyWith(
-      quantity: newQuantity,
-      lastPurchasePrice: newLastPrice,
-      averageCostPrice: newAvgCost,
-      expiryDate: expiryAfterReceipt(item, newExpiryDate),
+    final updated = received.copyWith(
       onShoppingList: clearFromShoppingList ? false : remainingToBuy > 0,
       quantityToBuy: remainingToBuy,
-      isOutOfService86: newQuantity > 0 ? false : item.isOutOfService86,
-      lastUpdated: Timestamp.now(),
     );
 
     await _saveChanges(
@@ -1414,7 +1443,7 @@ class InventoryManagementProvider with ChangeNotifier {
           'productId': item.productId,
           'productName': item.productName,
           'diff': addedStock,
-          'final': newQuantity,
+          'final': updated.quantity,
           'source': 'PURCHASE_RECEIPT',
           if (unitPurchasePrice != null) 'purchasePrice': unitPurchasePrice,
         },
@@ -1423,6 +1452,145 @@ class InventoryManagementProvider with ChangeNotifier {
       ),
     );
   }
+
+  /// Anota el pedido de [items] a un proveedor. No toca el stock: eso pasa al
+  /// recibirlo. Devuelve enseguida el pedido; [saved] termina al guardarse.
+  ({SupplierOrder order, Future<void> saved}) placeOrder({
+    required String restaurantId,
+    required Supplier? supplier,
+    required List<InventoryItem> items,
+    required AppUser user,
+    required String userName,
+    DateTime? expectedAt,
+    String? note,
+  }) {
+    final last = _orders.fold(
+        0, (max, order) => order.number > max ? order.number : max);
+    final order = SupplierOrder(
+      id: const Uuid().v4(),
+      number: last + 1,
+      supplierId: supplier?.id,
+      supplierName: supplier?.name ?? '',
+      lines: [
+        for (final item in PurchaseGroup(supplier, items).receivable)
+          OrderLine(
+            itemId: item.id,
+            productId: item.productId,
+            productName: item.productName,
+            unit: item.inventoryUnit,
+            factor: purchaseFactor(item),
+            ordered: item.quantityToBuy!,
+            expectedPrice: purchaseUnitPrice(item),
+          ),
+      ],
+      createdAt: Timestamp.now(),
+      createdBy: user.uid,
+      createdByName: userName,
+      expectedAt: expectedAt == null ? null : Timestamp.fromDate(expectedAt),
+      note: note,
+    );
+    return (
+      order: order,
+      saved: _firestoreService.createOrder(restaurantId, order),
+    );
+  }
+
+  /// Ingresa al stock lo que llegó de [order]. Con todo resuelto lo cierra.
+  Future<void> receiveOrder({
+    required SupplierOrder order,
+    required String restaurantId,
+    required List<LineReceipt> receipts,
+    required AppUser user,
+    required String userName,
+  }) {
+    final byItem = {
+      for (final receipt in receipts)
+        if (receipt.hasEffect) receipt.line.itemId: receipt,
+    };
+    if (byItem.isEmpty) return Future.value();
+    final done = order.lines
+        .every((line) => byItem[line.itemId]?.settles ?? line.isSettled);
+    return _firestoreService.receiveOrder(
+      restaurantId,
+      order.id,
+      [
+        for (final receipt in byItem.values)
+          (
+            receipt: receipt,
+            stock: receipt.quantity <= 0
+                ? null
+                : _stockReceipt(order, receipt, restaurantId, user),
+          ),
+      ],
+      orderChanges: done ? _closing(OrderStatus.received, user, userName) : {},
+    );
+  }
+
+  ({Map<String, dynamic> changes, double added, ActivityLogEntry log})?
+      _stockReceipt(SupplierOrder order, LineReceipt receipt,
+          String restaurantId, AppUser user) {
+    final line = receipt.line;
+    final item = _localItem(line.itemId);
+    if (item == null) return null;
+    final added = receipt.quantity * line.factor;
+    final price = receipt.price;
+    final updated = itemAfterReceipt(
+      item,
+      added: added,
+      unitCost: price == null ? null : price / line.factor,
+      expiry: receipt.expiry,
+    );
+    return (
+      changes: {..._changesBetween(item, updated)}..remove('quantity'),
+      added: added,
+      log: _logEntry(
+        'STOCK_CHANGE',
+        restaurantId,
+        {
+          'productId': item.productId,
+          'productName': item.productName,
+          'diff': added,
+          'final': updated.quantity,
+          'source': 'PURCHASE_RECEIPT',
+          'orderNumber': order.number,
+          if (price != null) 'purchasePrice': price,
+        },
+        userEmail: user.email,
+        userId: user.uid,
+      ),
+    );
+  }
+
+  /// Cancela [order] entero. Con [backToList], sus productos vuelven a la lista
+  /// de compras; lo que ya se había vuelto a anotar no se pisa.
+  Future<void> cancelOrder({
+    required SupplierOrder order,
+    required String restaurantId,
+    required bool backToList,
+    required AppUser user,
+    required String userName,
+  }) =>
+      _firestoreService.cancelOrder(
+        restaurantId,
+        order,
+        _closing(OrderStatus.cancelled, user, userName),
+        toList: {
+          if (backToList)
+            for (final line in order.lines)
+              if (_localItem(line.itemId) case final item?
+                  when !item.onShoppingList)
+                line.itemId: line.ordered,
+        },
+      );
+
+  Map<String, dynamic> _closing(
+          OrderStatus status, AppUser user, String userName) =>
+      {
+        'status': status.name,
+        'closedAt': Timestamp.now(),
+        'closedBy': user.uid,
+        'closedByName': userName,
+      };
 
   /// Aplica un conteo físico (stock-take) sobre un mapa `{itemId: realQty}`,
   /// actualizando `lastStockTakeDate` y registrando diferencias reales.

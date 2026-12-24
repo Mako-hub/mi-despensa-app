@@ -16,9 +16,6 @@ import 'package:mi_despensa_app/widgets/simple_scanner_screen.dart';
 
 /// Áreas y retiros de stock, en Android y en la web.
 class AreaActions extends OperationsActions {
-  /// Cuánto se espera al servidor antes de avisar que no hay conexión.
-  static const _slowAfter = Duration(seconds: 3);
-
   const AreaActions(super.restaurantId);
 
   /// Si se ofrece "Retirar": hace falta que el local tenga áreas.
@@ -95,39 +92,27 @@ class AreaActions extends OperationsActions {
     if (order == null || !context.mounted) return;
     final inventory = context.read<InventoryManagementProvider>();
     final config = context.read<AppConfigProvider>();
-    final messenger = ScaffoldMessenger.of(context);
     final lang = context.langCodeRead;
     final user = config.currentUser;
     unawaited(config.setLastArea(order.area.id));
-    // Sin conexión el retiro queda en cola: hay que decirlo, o lo repetirían.
-    final slow = Timer(
-      _slowAfter,
-      () => messenger.showSnackBar(SnackBar(
-        content: Text(AppStrings.translate(lang, 'withdraw_pending_msg')),
-      )),
-    );
     await run(context, () async {
-      try {
-        final taken = await inventory.withdrawStock(
-          item: order.item,
-          restaurantId: restaurantId,
-          quantity: order.quantity,
-          area: order.area,
-          userEmail: user?.email ?? AppStrings.translate(lang, 'unknown'),
-          userId: user?.uid,
-        );
-        final name = order.item.productName;
-        return taken <= 0
-            ? AppStrings.translate(lang, 'withdraw_no_stock', {'name': name})
-            : AppStrings.translate(lang, 'withdraw_done_msg', {
-                'qty': '${formatQuantity(taken)} ${order.item.inventoryUnit}',
-                'name': name,
-                'area': order.area.name,
-              });
-      } finally {
-        slow.cancel();
-      }
-    });
+      final taken = await inventory.withdrawStock(
+        item: order.item,
+        restaurantId: restaurantId,
+        quantity: order.quantity,
+        area: order.area,
+        userEmail: user?.email ?? AppStrings.translate(lang, 'unknown'),
+        userId: user?.uid,
+      );
+      final name = order.item.productName;
+      return taken <= 0
+          ? AppStrings.translate(lang, 'withdraw_no_stock', {'name': name})
+          : AppStrings.translate(lang, 'withdraw_done_msg', {
+              'qty': '${formatQuantity(taken)} ${order.item.inventoryUnit}',
+              'name': name,
+              'area': order.area.name,
+            });
+    }, pendingKey: 'withdraw_pending_msg');
   }
 }
 

@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
+import 'package:mi_despensa_app/models/supplier_order.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/combine_streams.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
@@ -49,19 +50,18 @@ class FirebaseFirestoreService implements FirestoreService {
       _restaurantRef(restaurantId).collection('inventoryItems').doc(itemId);
 
   Future<void> _commitWithLog(WriteBatch batch, ActivityLogEntry? log) {
-    if (log != null) {
-      final (:open, :costs) = splitCosts(log.details, logCostFields);
-      batch.set(_firestore.collection('activityLog').doc(log.id),
-          {...log.toMap(), 'details': open});
-      if (costs.isNotEmpty) {
-        batch.set(
-            _restaurantRef(log.restaurantId!)
-                .collection('logCosts')
-                .doc(log.id),
-            {...costs, 'timestamp': log.timestamp});
-      }
-    }
+    if (log != null) _addLog(batch, log);
     return batch.commit();
+  }
+
+  void _addLog(WriteBatch batch, ActivityLogEntry log) {
+    final (:open, :costs) = splitCosts(log.details, logCostFields);
+    batch.set(_firestore.collection('activityLog').doc(log.id),
+        {...log.toMap(), 'details': open});
+    if (costs.isEmpty) return;
+    batch.set(
+        _restaurantRef(log.restaurantId!).collection('logCosts').doc(log.id),
+        {...costs, 'timestamp': log.timestamp});
   }
 
   GetOptions _source(bool fromServer) =>
@@ -337,6 +337,8 @@ class FirebaseFirestoreService implements FirestoreService {
       'categories',
       'suppliers',
       'areas',
+      'purchaseOrders',
+      'orderCosts',
       'temperatureLogs',
       'cleaningTasks',
       'products',
@@ -761,16 +763,158 @@ class FirebaseFirestoreService implements FirestoreService {
     double quantityDelta = 0,
     ActivityLogEntry? log,
   }) {
+    final batch = _firestore.batch();
+    _addItemPatch(batch, restaurantId, itemId, changes, quantityDelta);
+    return _commitWithLog(batch, log);
+  }
+
+  void _addItemPatch(
+    WriteBatch batch,
+    String restaurantId,
+    String itemId,
+    Map<String, dynamic> changes,
+    double quantityDelta,
+  ) {
     final (:open, :costs) = splitCosts(changes, itemCostFields);
-    final batch = _firestore.batch()
-      ..update(_itemRef(restaurantId, itemId), {
-        ...open,
-        if (quantityDelta != 0) 'quantity': FieldValue.increment(quantityDelta),
-      });
+    batch.update(_itemRef(restaurantId, itemId), {
+      ...open,
+      if (quantityDelta != 0) 'quantity': FieldValue.increment(quantityDelta),
+    });
     if (costs.isNotEmpty) {
       batch.set(_costsRef(restaurantId).doc(itemId), costs);
     }
-    return _commitWithLog(batch, log);
+  }
+
+  /// Cuántos pedidos viejos se muestran, además de los que están en camino.
+  static const int _recentOrders = 100;
+
+  /// Cada línea recibida son hasta cuatro escrituras y Firestore admite 500
+  /// juntas.
+  static const int _linesPerBatch = 100;
+
+  CollectionReference<Map<String, dynamic>> _ordersRef(String restaurantId) =>
+      _restaurantRef(restaurantId).collection('purchaseOrders');
+
+  CollectionReference<Map<String, dynamic>> _orderCostsRef(
+          String restaurantId) =>
+      _restaurantRef(restaurantId).collection('orderCosts');
+
+  @override
+  Stream<List<SupplierOrder>> watchOrders(String restaurantId,
+      {bool withCosts = true}) {
+    Stream<Map<String, Map<String, dynamic>>> watch(
+            Query<Map<String, dynamic>> query) =>
+        query.snapshots().map((snapshot) => {
+              for (final doc in snapshot.docs) doc.id: doc.data(),
+            });
+    Query<Map<String, dynamic>> newest(
+            CollectionReference<Map<String, dynamic>> ref, int limit) =>
+        ref.orderBy('createdAt', descending: true).limit(limit);
+
+    final orders = _ordersRef(restaurantId);
+    final all = combineLatest(
+      watch(orders.where('status', isEqualTo: OrderStatus.sent.name)),
+      watch(newest(orders, _recentOrders)),
+      (open, recent) => {...open, ...recent},
+    );
+    List<SupplierOrder> build(Map<String, Map<String, dynamic>> found,
+            Map<String, Map<String, dynamic>> costs) =>
+        [
+          for (final MapEntry(key: id, value: data) in found.entries)
+            SupplierOrder.fromMap(data, id, costs: costs[id]),
+        ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return withCosts
+        ? combineLatest(
+            all,
+            watch(newest(_orderCostsRef(restaurantId), _recentOrders * 2)),
+            build)
+        : all.map((found) => build(found, const {}));
+  }
+
+  @override
+  Future<void> createOrder(String restaurantId, SupplierOrder order) {
+    final batch = _firestore.batch()
+      ..set(_ordersRef(restaurantId).doc(order.id), order.toMap())
+      ..set(_orderCostsRef(restaurantId).doc(order.id), order.costs);
+    for (final line in order.lines) {
+      batch.update(_itemRef(restaurantId, line.itemId), {
+        'onShoppingList': false,
+        'quantityToBuy': 0,
+        'lastUpdated': order.createdAt,
+      });
+    }
+    return batch.commit();
+  }
+
+  @override
+  Future<void> receiveOrder(
+    String restaurantId,
+    String orderId,
+    List<OrderReceipt> receipts, {
+    Map<String, dynamic> orderChanges = const {},
+  }) {
+    final order = _ordersRef(restaurantId).doc(orderId);
+    final orderCosts = _orderCostsRef(restaurantId).doc(orderId);
+    final merge = SetOptions(merge: true);
+    final commits = <Future<void>>[];
+    for (var i = 0; i < receipts.length; i += _linesPerBatch) {
+      final chunk = receipts.skip(i).take(_linesPerBatch).toList();
+      final isLast = i + _linesPerBatch >= receipts.length;
+      final paid = {
+        for (final (:receipt, stock: _) in chunk)
+          if (receipt.price case final price? when receipt.quantity > 0)
+            receipt.line.itemId: {
+              'price': price,
+              'paid': FieldValue.increment(price * receipt.quantity),
+              'pricedQuantity': FieldValue.increment(receipt.quantity),
+            },
+      };
+      final batch = _firestore.batch()
+        ..set(
+            order,
+            {
+              // Cerrado, el pedido ya no admite cambios.
+              if (isLast) ...orderChanges,
+              'lines': {
+                for (final (:receipt, stock: _) in chunk)
+                  receipt.line.itemId: {
+                    if (receipt.quantity > 0)
+                      'received': FieldValue.increment(receipt.quantity),
+                    if (receipt.closeRest) 'closed': true,
+                  },
+              },
+            },
+            merge);
+      if (paid.isNotEmpty) batch.set(orderCosts, {'lines': paid}, merge);
+      for (final (:receipt, :stock) in chunk) {
+        if (stock == null) continue;
+        _addItemPatch(batch, restaurantId, receipt.line.itemId, stock.changes,
+            stock.added);
+        _addLog(batch, stock.log);
+      }
+      // Sin esperar entre uno y otro: sin conexión quedan todos en cola.
+      commits.add(batch.commit());
+    }
+    return Future.wait(commits);
+  }
+
+  @override
+  Future<void> cancelOrder(
+    String restaurantId,
+    SupplierOrder order,
+    Map<String, dynamic> closing, {
+    Map<String, double> toList = const {},
+  }) {
+    final batch = _firestore.batch()
+      ..update(_ordersRef(restaurantId).doc(order.id), closing);
+    for (final MapEntry(key: itemId, value: quantity) in toList.entries) {
+      batch.update(_itemRef(restaurantId, itemId), {
+        'onShoppingList': true,
+        'quantityToBuy': quantity,
+        'lastUpdated': Timestamp.now(),
+      });
+    }
+    return batch.commit();
   }
 
   @override

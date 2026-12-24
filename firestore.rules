@@ -550,6 +550,57 @@ service cloud.firestore {
         allow delete: if canManageRestaurant(restaurantId);
       }
 
+      // Pedido a un proveedor. Lo hace y lo cancela quien administra; recibirlo
+      // puede todo el que mueve stock.
+      match /purchaseOrders/{orderId} {
+        function isValidNewOrder() {
+          let data = request.resource.data;
+          return data.keys().hasOnly(['number', 'supplierId', 'supplierName',
+                'status', 'lines', 'createdAt', 'createdBy', 'createdByName',
+                'expectedAt', 'note'])
+            && data.status == 'sent'
+            && data.number is int
+            && data.createdBy == request.auth.uid
+            && data.lines is map && data.lines.size() > 0;
+        }
+
+        function changesOnly(fields) {
+          return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(fields);
+        }
+
+        function closesOrder() {
+          return request.resource.data.closedBy == request.auth.uid
+            && changesOnly(['status', 'lines', 'closedAt', 'closedBy', 'closedByName']);
+        }
+
+        function isReceivingOrder() {
+          let data = request.resource.data;
+          return data.lines.keys().toSet() == resource.data.lines.keys().toSet()
+            && (changesOnly(['lines'])
+              || (data.status == 'received' && closesOrder()));
+        }
+
+        function isCancellingOrder() {
+          return request.resource.data.status == 'cancelled'
+            && request.resource.data.lines == resource.data.lines
+            && closesOrder();
+        }
+
+        allow read: if isRestaurantMember(restaurantId);
+        allow create: if canManageRestaurant(restaurantId) && isValidNewOrder();
+        allow update: if resource.data.status == 'sent' && (
+          (isReceivingOrder() && canAdjustStock(restaurantId))
+          || (isCancellingOrder() && canManageRestaurant(restaurantId))
+        );
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      match /orderCosts/{orderId} {
+        allow read, create, update: if canManageRestaurant(restaurantId);
+        allow delete: if canManageStaff(restaurantId);
+      }
+
       match /suppliers/{supplierId} {
         allow read: if isRestaurantMember(restaurantId);
         allow create, update, delete: if canManageRestaurant(restaurantId);

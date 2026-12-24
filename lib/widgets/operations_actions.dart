@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
@@ -20,17 +22,26 @@ class OperationsActions {
 
   const OperationsActions(this.restaurantId);
 
-  /// Ejecuta [task] y avisa lo que devuelva, o el error.
+  /// Cuánto se espera al servidor antes de avisar que no hay conexión.
+  static const _slowAfter = Duration(seconds: 3);
+
+  /// Ejecuta [task] y avisa lo que devuelva, o el error. Sin conexión lo
+  /// guardado queda en cola: con [pendingKey] se avisa, o lo repetirían.
   Future<bool> run(
     BuildContext context,
     Future<String?> Function() task, {
     String errorKey = 'error_with_detail',
+    String? pendingKey,
   }) async {
     // Se toman antes: el aviso debe salir aunque se haya cambiado de pestaña.
     final messenger = ScaffoldMessenger.of(context);
     final lang = context.langCodeRead;
     void notify(String message) =>
         messenger.showSnackBar(SnackBar(content: Text(message)));
+    final slow = pendingKey == null
+        ? null
+        : Timer(
+            _slowAfter, () => notify(AppStrings.translate(lang, pendingKey)));
     try {
       final message = await task();
       if (message != null) notify(message);
@@ -38,6 +49,8 @@ class OperationsActions {
     } catch (e) {
       notify(AppStrings.translate(lang, errorKey, {'error': e}));
       return false;
+    } finally {
+      slow?.cancel();
     }
   }
 

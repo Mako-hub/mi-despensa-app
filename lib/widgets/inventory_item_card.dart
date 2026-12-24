@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -577,6 +578,8 @@ class InventoryItemCard extends StatelessWidget {
     final isDark = theme.brightness == Brightness.dark;
     final embedded = WebShellScope.isEmbedded(context);
     final expiryPill = _buildExpiryPill(context, isDark);
+    final arriving = context.select<InventoryManagementProvider, double>(
+        (inventory) => inventory.onTheWay(item.id));
     final lang = context.langCode;
 
     final locatorParts = <String>[
@@ -637,6 +640,19 @@ class InventoryItemCard extends StatelessWidget {
                                 color: isDark ? Colors.white60 : Colors.black54,
                               ),
                             ),
+                            if (arriving > 0)
+                              Text(
+                                context.tr('item_on_the_way', {
+                                  'quantity':
+                                      '${InventoryItemActions.formatQuantity(arriving)} '
+                                          '${item.inventoryUnit}',
+                                }),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
                           ],
                         ),
                         if (!embedded && locatorParts.isNotEmpty) ...[

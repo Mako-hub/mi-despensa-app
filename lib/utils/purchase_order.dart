@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/supplier_order.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
 
 /// Unidades de inventario que trae cada unidad de compra (caja, bulto…).
@@ -9,13 +10,12 @@ double purchaseFactor(InventoryItem item) {
 }
 
 /// Unidad en que se pide: "kg", o "× 12 botella" si se compra por bulto.
-String purchaseUnit(InventoryItem item) {
-  final factor = purchaseFactor(item);
-  return factor == 1
-      ? item.inventoryUnit
-      : '× ${InventoryItemActions.formatQuantity(factor)} '
-          '${item.inventoryUnit}';
-}
+String purchaseUnit(InventoryItem item) =>
+    bulkUnit(purchaseFactor(item), item.inventoryUnit);
+
+String bulkUnit(double factor, String unit) => factor == 1
+    ? unit
+    : '× ${InventoryItemActions.formatQuantity(factor)} $unit';
 
 /// Precio de una unidad de compra según la última compra (o el promedio).
 double? purchaseUnitPrice(InventoryItem item) {
@@ -87,4 +87,43 @@ Timestamp? expiryAfterReceipt(InventoryItem item, DateTime? arriving) {
   return current != null && item.quantity > 0 && current.compareTo(next) < 0
       ? current
       : next;
+}
+
+/// [item] con [added] unidades de inventario más. [unitCost] es lo que costó
+/// cada una; sin ese dato conserva los precios que tenía.
+InventoryItem itemAfterReceipt(
+  InventoryItem item, {
+  required double added,
+  double? unitCost,
+  DateTime? expiry,
+}) {
+  final quantity = item.quantity + added;
+  final priced = unitCost != null && unitCost > 0;
+  final previous = item.averageCostPrice ?? item.lastPurchasePrice;
+  final average = !priced
+      ? item.averageCostPrice
+      : previous != null && item.quantity > 0
+          ? (item.quantity * previous + added * unitCost) / quantity
+          : unitCost;
+  return item.copyWith(
+    quantity: quantity,
+    lastPurchasePrice: priced ? unitCost : item.lastPurchasePrice,
+    averageCostPrice: average,
+    expiryDate: expiryAfterReceipt(item, expiry),
+    isOutOfService86: quantity > 0 ? false : item.isOutOfService86,
+    lastUpdated: Timestamp.now(),
+  );
+}
+
+/// Lo que falta llegar de cada artículo, en su unidad de inventario.
+Map<String, double> pendingByItem(List<SupplierOrder> orders) {
+  final pending = <String, double>{};
+  for (final order in orders) {
+    if (!order.isOpen) continue;
+    for (final line in order.pendingLines) {
+      pending[line.itemId] =
+          (pending[line.itemId] ?? 0) + line.remaining * line.factor;
+    }
+  }
+  return pending;
 }

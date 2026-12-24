@@ -4,9 +4,12 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/inventory/purchase_orders_tab.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/utils/purchase_order.dart';
+import 'package:mi_despensa_app/widgets/order_actions.dart';
 import 'package:mi_despensa_app/widgets/purchase_actions.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
@@ -17,9 +20,26 @@ class ShoppingListScreen extends StatefulWidget {
   State<ShoppingListScreen> createState() => _ShoppingListScreenState();
 }
 
-class _ShoppingListScreenState extends State<ShoppingListScreen> {
+class _ShoppingListScreenState extends State<ShoppingListScreen>
+    with SingleTickerProviderStateMixin {
+  // Los botones de arriba son solo de la primera pestaña.
+  late final _tabs = TabController(length: 3, vsync: this)
+    ..addListener(() => setState(() {}));
+
   bool _isProcessing = false;
   bool _groupBySupplier = true;
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _placeOrder(PurchaseGroup group) async {
+    final id = context.read<AppConfigProvider>().selectedRestaurant?.id;
+    if (_isProcessing || id == null) return;
+    await OrderActions(id).place(context, group);
+  }
 
   PurchaseActions? get _actions {
     final config = Provider.of<AppConfigProvider>(context, listen: false);
@@ -55,10 +75,6 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
         final shoppingListItems = inventoryProvider.inventoryItems
             .where((item) => item.onShoppingList)
             .toList();
-        final supplierNames = {
-          for (final s in inventoryProvider.suppliers) s.id: s.name
-        };
-
         final embedded = WebShellScope.isEmbedded(context);
 
         final hasActions = shoppingListItems.isNotEmpty;
@@ -105,8 +121,9 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           bodyContent = Column(
             children: [
               Expanded(
-                child: _groupBySupplier && supplierNames.isNotEmpty
-                    ? _buildGroupedList(shoppingListItems, supplierNames)
+                child: _groupBySupplier
+                    ? _buildGroupedList(
+                        shoppingListItems, inventoryProvider.suppliers)
                     : (embedded
                         ? ListView.builder(
                             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -181,11 +198,24 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
           );
         }
 
+        final onTheWay =
+            inventoryProvider.orders.where((order) => order.isOpen).length;
+        String tab(String key, int count) =>
+            count == 0 ? context.tr(key) : '${context.tr(key)} ($count)';
+
         return Scaffold(
           appBar: AppBar(
-            title: Text(context.tr('shopping_list')),
+            title: Text(context.tr('nav_purchases')),
+            bottom: TabBar(
+              controller: _tabs,
+              tabs: [
+                Tab(text: tab('orders_tab_list', shoppingListItems.length)),
+                Tab(text: tab('orders_tab_open', onTheWay)),
+                Tab(text: context.tr('orders_tab_done')),
+              ],
+            ),
             actions: [
-              if (hasActions) ...[
+              if (hasActions && _tabs.index == 0) ...[
                 IconButton(
                   icon: Icon(groupIcon),
                   tooltip: groupTooltip,
@@ -204,7 +234,14 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
               ],
             ],
           ),
-          body: bodyContent,
+          body: TabBarView(
+            controller: _tabs,
+            children: [
+              bodyContent,
+              const PurchaseOrdersTab(open: true),
+              const PurchaseOrdersTab(open: false),
+            ],
+          ),
         );
       },
     );
@@ -212,19 +249,18 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
 
   Widget _buildGroupedList(
     List<InventoryItem> items,
-    Map<String, String> supplierNames,
+    List<Supplier> suppliers,
   ) {
     final embedded = WebShellScope.isEmbedded(context);
-    final grouped = <String, List<InventoryItem>>{};
     final fallback = context.tr('unassigned_supplier');
-    for (final item in items) {
-      final key = supplierNames[item.supplierId] ?? fallback;
-      grouped.putIfAbsent(key, () => []).add(item);
-    }
+    final config = context.watch<AppConfigProvider>();
+    final canOrder =
+        config.canManageRestaurant(config.selectedRestaurant?.id ?? '');
 
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 16),
-      children: grouped.entries.map((entry) {
+      children: PurchaseGroup.bySupplier(items, suppliers).map((group) {
+        final name = group.supplier?.name ?? fallback;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -236,37 +272,42 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      '${entry.key} (${entry.value.length})',
+                      '$name (${group.items.length})',
                       style: const TextStyle(
                           fontSize: 14, fontWeight: FontWeight.w700),
                     ),
                   ),
                   TextButton.icon(
                     icon: const Icon(Icons.send_rounded, size: 15),
-                    label: Text(context.tr('send')),
-                    onPressed: () => _shareAsTextOrder(entry.key, entry.value),
+                    label:
+                        Text(context.tr(canOrder ? 'order_make_btn' : 'send')),
+                    onPressed: group.receivable.isEmpty
+                        ? null
+                        : canOrder
+                            ? () => _placeOrder(group)
+                            : () => _shareAsTextOrder(name, group.items),
                   ),
                 ],
               ),
             ),
             if (embedded) ...[
-              for (int i = 0; i < entry.value.length; i += 2)
+              for (int i = 0; i < group.items.length; i += 2)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: _buildShoppingItem(entry.value[i])),
+                      Expanded(child: _buildShoppingItem(group.items[i])),
                       const SizedBox(width: 6),
-                      if (i + 1 < entry.value.length)
-                        Expanded(child: _buildShoppingItem(entry.value[i + 1]))
+                      if (i + 1 < group.items.length)
+                        Expanded(child: _buildShoppingItem(group.items[i + 1]))
                       else
                         const Expanded(child: SizedBox()),
                     ],
                   ),
                 ),
             ] else
-              ...entry.value.map(_buildShoppingItem),
+              ...group.items.map(_buildShoppingItem),
           ],
         );
       }).toList(),
@@ -317,7 +358,10 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                         ),
                       ),
                       const SizedBox(height: 4),
-                      Row(
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
                             context.tr('stock_prefix', {
@@ -331,13 +375,11 @@ class _ShoppingListScreenState extends State<ShoppingListScreen> {
                                   isLow ? FontWeight.w600 : FontWeight.w400,
                             ),
                           ),
-                          if (isLow) ...[
-                            const SizedBox(width: 8),
+                          if (isLow)
                             StatusPill(
                               label: context.tr('low_pill'),
                               color: AppColors.amber,
                             ),
-                          ],
                         ],
                       ),
                     ],

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_product_form.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
@@ -313,6 +315,17 @@ class WebInventoryTable extends StatelessWidget {
             message: context.tr('on_shopping_list_check'),
             child: Icon(Icons.shopping_bag_outlined,
                 size: 13, color: WebPalette.primary(context)),
+          ),
+        ],
+        if (context.watch<InventoryManagementProvider>().onTheWay(item.id)
+            case final arriving when arriving > 0) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: context.tr('item_on_the_way', {
+              'quantity': '${formatQuantity(arriving)} ${item.inventoryUnit}',
+            }),
+            child: Icon(Icons.local_shipping_outlined,
+                size: 13, color: WebPalette.info(context)),
           ),
         ],
       ],

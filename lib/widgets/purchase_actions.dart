@@ -54,7 +54,12 @@ class PurchaseActions {
 
   /// Texto del pedido para mandar al proveedor. Omite lo que quedó en cero.
   String orderText(
-      BuildContext context, String supplier, List<InventoryItem> items) {
+    BuildContext context,
+    String supplier,
+    List<InventoryItem> items, {
+    DateTime? expectedAt,
+    String? note,
+  }) {
     final lang = context.langCodeRead;
     final restaurant =
         context.read<AppConfigProvider>().selectedRestaurant?.name ??
@@ -71,24 +76,34 @@ class PurchaseActions {
           '• ${item.productName}: '
               '${InventoryItemActions.formatQuantity(item.quantityToBuy!)} '
               '${purchaseUnit(item)}',
+      if (expectedAt != null || note != null) '---',
+      if (expectedAt != null)
+        AppStrings.translate(lang, 'order_delivery_line',
+            {'date': DateFormat.yMMMEd(lang).format(expectedAt)}),
+      if (note != null)
+        AppStrings.translate(lang, 'order_note_line', {'note': note}),
     ].join('\n');
   }
 
   Future<void> shareOrder(
-      BuildContext context, String supplier, List<InventoryItem> items) async {
+          BuildContext context, String supplier, List<InventoryItem> items) =>
+      shareText(context, orderText(context, supplier, items));
+
+  Future<void> shareText(BuildContext context, String text) async {
     try {
-      await SharePlus.instance
-          .share(ShareParams(text: orderText(context, supplier, items)));
+      await SharePlus.instance.share(ShareParams(text: text));
     } catch (e) {
       if (context.mounted) _notifyError(context, e);
     }
   }
 
   Future<void> copyOrder(
-      BuildContext context, String supplier, List<InventoryItem> items) async {
+          BuildContext context, String supplier, List<InventoryItem> items) =>
+      copyText(context, orderText(context, supplier, items));
+
+  Future<void> copyText(BuildContext context, String text) async {
     try {
-      await Clipboard.setData(
-          ClipboardData(text: orderText(context, supplier, items)));
+      await Clipboard.setData(ClipboardData(text: text));
       if (context.mounted) {
         _notify(context, context.trRead('web_buy_copied'));
       }

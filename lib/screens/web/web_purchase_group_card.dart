@@ -45,6 +45,10 @@ class WebPurchaseGroupCard extends StatelessWidget {
   final bool busy;
   final VoidCallback onReceiveAll;
 
+  /// Anota y manda el pedido. Sin permiso, o sin separar por proveedor, es null
+  /// y solo se puede copiar o enviar el texto.
+  final VoidCallback? onPlaceOrder;
+
   const WebPurchaseGroupCard({
     super.key,
     required this.group,
@@ -54,6 +58,7 @@ class WebPurchaseGroupCard extends StatelessWidget {
     required this.canSeeCosts,
     required this.busy,
     required this.onReceiveAll,
+    this.onPlaceOrder,
   });
 
   @override
@@ -92,20 +97,22 @@ class WebPurchaseGroupCard extends StatelessWidget {
             ),
           ),
         const SizedBox(width: 4),
-        WebButton(
-          dense: true,
-          icon: Icons.copy_rounded,
-          label: context.tr('web_buy_copy'),
-          enabled: sendable,
-          onPressed: () => actions.copyOrder(context, title, group.items),
-        ),
-        WebButton(
-          dense: true,
-          icon: Icons.send_rounded,
-          label: context.tr('send'),
-          enabled: sendable,
-          onPressed: () => actions.shareOrder(context, title, group.items),
-        ),
+        if (onPlaceOrder == null) ...[
+          WebButton(
+            dense: true,
+            icon: Icons.copy_rounded,
+            label: context.tr('web_buy_copy'),
+            enabled: sendable,
+            onPressed: () => actions.copyOrder(context, title, group.items),
+          ),
+          WebButton(
+            dense: true,
+            icon: Icons.send_rounded,
+            label: context.tr('send'),
+            enabled: sendable,
+            onPressed: () => actions.shareOrder(context, title, group.items),
+          ),
+        ],
         WebPrintButton(
           iconOnly: !wide,
           enabled: sendable,
@@ -123,6 +130,14 @@ class WebPurchaseGroupCard extends StatelessWidget {
             label: context.tr('web_buy_receive_order'),
             enabled: !busy && sendable,
             onPressed: onReceiveAll,
+          ),
+        if (onPlaceOrder case final placeOrder?)
+          WebPrimaryButton(
+            dense: true,
+            icon: Icons.send_rounded,
+            label: context.tr('order_make_btn'),
+            enabled: !busy && sendable,
+            onPressed: placeOrder,
           ),
       ],
     );

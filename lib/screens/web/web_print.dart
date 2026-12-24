@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/supplier_order.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_purchase_group_card.dart';
+import 'package:mi_despensa_app/screens/web/web_purchase_order_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
@@ -12,6 +14,7 @@ import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/purchase_order.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/order_actions.dart';
 import 'package:provider/provider.dart';
 
 /// Abre la ventana de impresión con lo que mande [send], o avisa el error.
@@ -222,6 +225,54 @@ PrintSheet purchasePrintSheet({
                 : '${tr('web_buy_estimated')}: '
                     '${purchaseTotalText(lang, group)}',
           ),
+    ],
+  );
+}
+
+/// Un pedido a un proveedor, con lo que llegó y lo que faltó. En camino queda
+/// lugar para anotar lo recibido a mano.
+PrintSheet orderPrintSheet({
+  required SupplierOrder order,
+  required String lang,
+  required bool showCosts,
+}) {
+  String tr(String key, [Map<String, Object?> args = const {}]) =>
+      AppStrings.translate(lang, key, args);
+  final date = DateFormat.yMd(lang);
+  final received = order.status == OrderStatus.received;
+  final total = tr(received ? 'order_col_paid' : 'web_buy_estimated');
+  return PrintSheet(
+    title: tr('order_number', {'number': order.number}),
+    note: [
+      tr('supplier_line', {'name': orderSupplier(order, lang)}),
+      tr('date_line', {'date': date.format(order.createdAt.toDate())}),
+      if (order.expectedAt?.toDate() case final day?)
+        tr('order_delivery_line', {'date': date.format(day)}),
+      if (order.note case final note?) tr('order_note_line', {'note': note}),
+    ].join(' · '),
+    sections: [
+      PrintSection(
+        columns: [
+          PrintColumn(tr('web_inv_col_product'), flex: 4),
+          PrintColumn(tr('web_col_status'), flex: 5),
+          if (showCosts) PrintColumn(total, flex: 2, alignEnd: true),
+          if (order.isOpen)
+            PrintColumn.blank(tr('order_quantity_field'), flex: 2),
+        ],
+        rows: [
+          for (final line in order.lines)
+            [
+              line.productName,
+              orderLineStatus(line, lang),
+              if (showCosts)
+                switch (received ? line.receivedCost : line.orderedCost) {
+                  final cost? => moneyText(lang, cost),
+                  null => null,
+                },
+            ],
+        ],
+        total: showCosts ? '$total: ${orderTotalText(lang, order)}' : null,
+      ),
     ],
   );
 }

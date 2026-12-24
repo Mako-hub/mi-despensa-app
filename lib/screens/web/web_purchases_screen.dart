@@ -5,14 +5,19 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_purchase_group_card.dart';
+import 'package:mi_despensa_app/screens/web/web_purchase_orders.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
+import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/purchase_order.dart';
+import 'package:mi_despensa_app/widgets/order_actions.dart';
 import 'package:mi_despensa_app/widgets/purchase_actions.dart';
 
-/// Compras de la consola web: un pedido por proveedor, con cantidades
-/// editables, costo estimado y recepción de la mercadería.
+enum _Tab { list, open, done }
+
+/// Compras de la consola web: lo que hay que pedir a cada proveedor, los
+/// pedidos en camino y los ya recibidos.
 class WebPurchasesScreen extends StatefulWidget {
   final String restaurantId;
 
@@ -28,6 +33,7 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
   /// Por debajo, imprimir muestra solo el ícono.
   static const double _labelsMinWidth = 960;
 
+  _Tab _tab = _Tab.list;
   bool _grouped = true;
   bool _busy = false;
 
@@ -46,8 +52,10 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canAdjust =
-        context.watch<AppConfigProvider>().canAdjustStock(widget.restaurantId);
+    final config = context.watch<AppConfigProvider>();
+    final canAdjust = config.canAdjustStock(widget.restaurantId);
+    final canOrder =
+        _grouped && config.canManageRestaurant(widget.restaurantId);
     final inventory = context.watch<InventoryManagementProvider>();
     final items = [
       for (final item in inventory.inventoryItems)
@@ -56,6 +64,9 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
     final all = PurchaseGroup.all(items);
     final groups =
         _grouped ? PurchaseGroup.bySupplier(items, inventory.suppliers) : [all];
+    final onTheWay = inventory.orders.where((order) => order.isOpen).length;
+    String tab(String key, int count) =>
+        count == 0 ? context.tr(key) : '${context.tr(key)} ($count)';
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -65,9 +76,10 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
           LayoutBuilder(
             builder: (_, constraints) => WebSheetHeader(
               title: context.tr('nav_purchases'),
-              count: items.isEmpty ? null : _summaryOf(all),
+              count:
+                  _tab != _Tab.list || items.isEmpty ? null : _summaryOf(all),
               actions: [
-                if (items.isNotEmpty) ...[
+                if (_tab == _Tab.list && items.isNotEmpty) ...[
                   WebSegmentedControl<bool>(
                     segments: [
                       WebSegment(
@@ -109,7 +121,24 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
               ],
             ),
           ),
-          if (items.isEmpty)
+          WebTabBar<_Tab>(
+            tabs: {
+              _Tab.list: tab('orders_tab_list', items.length),
+              _Tab.open: tab('orders_tab_open', onTheWay),
+              _Tab.done: context.tr('orders_tab_done'),
+            },
+            selected: _tab,
+            onChanged: (tab) => setState(() => _tab = tab),
+          ),
+          if (_tab != _Tab.list)
+            Expanded(
+              child: WebPurchaseOrders(
+                key: ValueKey(_tab),
+                restaurantId: widget.restaurantId,
+                open: _tab == _Tab.open,
+              ),
+            )
+          else if (items.isEmpty)
             Padding(
               padding: WebColors.pagePadding,
               child: _buildEmpty(inventory),
@@ -136,6 +165,10 @@ class _WebPurchasesScreenState extends State<WebPurchasesScreen> {
                         busy: _busy,
                         onReceiveAll: () => _run(
                             () => _actions.receiveAll(context, group.items)),
+                        onPlaceOrder: !canOrder
+                            ? null
+                            : () => _run(() => OrderActions(widget.restaurantId)
+                                .place(context, group)),
                       );
                     },
                   ),

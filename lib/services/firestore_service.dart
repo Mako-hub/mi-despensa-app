@@ -4,7 +4,19 @@ import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
+import 'package:mi_despensa_app/models/supplier_order.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
+
+/// Una línea recibida de un pedido. [stock] es null si el artículo ya no
+/// existe: se anota en el pedido, sin tocar el inventario.
+typedef OrderReceipt = ({
+  LineReceipt receipt,
+  ({
+    Map<String, dynamic> changes,
+    double added,
+    ActivityLogEntry log,
+  })? stock,
+});
 
 abstract class FirestoreService {
   // Operaciones CRUD para usuarios
@@ -196,6 +208,31 @@ abstract class FirestoreService {
   Stream<List<Area>> watchAreas(String restaurantId);
   Future<void> saveAreas(String restaurantId, List<Area> areas);
   Future<void> deleteArea(String restaurantId, String areaId);
+
+  // Pedidos a proveedores
+  /// Los que están en camino y los últimos cerrados, del más nuevo al más
+  /// viejo.
+  Stream<List<SupplierOrder>> watchOrders(String restaurantId,
+      {bool withCosts = true});
+
+  /// Guarda el pedido y saca sus productos de la lista de compras.
+  Future<void> createOrder(String restaurantId, SupplierOrder order);
+
+  /// Cierra o cambia el pedido con [orderChanges] e ingresa lo recibido.
+  Future<void> receiveOrder(
+    String restaurantId,
+    String orderId,
+    List<OrderReceipt> receipts, {
+    Map<String, dynamic> orderChanges = const {},
+  });
+
+  /// Cancela el pedido y, con [toList], devuelve sus productos a la lista.
+  Future<void> cancelOrder(
+    String restaurantId,
+    SupplierOrder order,
+    Map<String, dynamic> closing, {
+    Map<String, double> toList = const {},
+  });
 
   // Operaciones HACCP: temperaturas de frío
   Future<List<TemperatureLog>> getTemperatureLogs(String restaurantId,
