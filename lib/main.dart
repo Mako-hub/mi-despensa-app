@@ -38,6 +38,7 @@ import 'package:mi_despensa_app/screens/web/web_dashboard_screen.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/widgets/brand_panel.dart';
 import 'firebase_options.dart';
 
 void main() async {
@@ -177,6 +178,8 @@ class SplashScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // Para que el dibujo ya esté cuando se levanta la campana del login.
+    unawaited(precacheImage(BrandPanel.drawing, context));
 
     return Scaffold(
       body: Center(

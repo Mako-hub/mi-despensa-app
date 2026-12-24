@@ -78,7 +78,6 @@ const Map<String, String> stringsEn = {
   'auth_operation_not_allowed': 'Email and password registration is disabled.',
   'auth_weak_password': 'The password is too weak.',
   'auth_register_failed': 'Registration error: {error}',
-  'register_title': 'Create account',
   'register_heading': 'Join Mi Despensa',
   'register_subtitle':
       'Create your account to manage your venue inventory and back-of-house operations.',

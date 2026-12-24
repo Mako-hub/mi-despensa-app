@@ -79,7 +79,6 @@ const Map<String, String> stringsEs = {
       'El registro con correo y contraseña no está habilitado.',
   'auth_weak_password': 'La contraseña es muy débil.',
   'auth_register_failed': 'Error de registro: {error}',
-  'register_title': 'Crear cuenta',
   'register_heading': 'Únete a Mi Despensa',
   'register_subtitle':
       'Crea tu cuenta para gestionar el inventario y operaciones de tu establecimiento.',

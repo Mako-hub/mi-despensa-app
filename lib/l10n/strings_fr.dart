@@ -80,7 +80,6 @@ const Map<String, String> stringsFr = {
       'L’inscription par e-mail et mot de passe est désactivée.',
   'auth_weak_password': 'Le mot de passe est trop faible.',
   'auth_register_failed': 'Erreur d’inscription : {error}',
-  'register_title': 'Créer un compte',
   'register_heading': 'Rejoignez Mi Despensa',
   'register_subtitle':
       'Créez votre compte pour gérer les stocks et les opérations de votre établissement.',

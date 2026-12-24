@@ -79,7 +79,6 @@ const Map<String, String> stringsDe = {
       'Registrierung mit E-Mail und Passwort ist deaktiviert.',
   'auth_weak_password': 'Das Passwort ist zu schwach.',
   'auth_register_failed': 'Registrierungsfehler: {error}',
-  'register_title': 'Konto erstellen',
   'register_heading': 'Willkommen bei Mi Despensa',
   'register_subtitle':
       'Erstelle dein Konto für Inventar, Geräte und Abläufe in deinem Betrieb.',

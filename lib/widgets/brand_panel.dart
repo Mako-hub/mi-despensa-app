@@ -3,6 +3,9 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 
 /// La marca sobre el verde del ícono, en claro y en oscuro.
 class BrandPanel extends StatelessWidget {
+  /// El dibujo del ícono, sin fondo.
+  static const drawing = AssetImage('assets/icons/app_icon_foreground.png');
+
   static const _greenLight = Color(0xFF26583F);
   static const _greenDark = Color(0xFF12291F);
   static const _cream = Color(0xFFF6EFE2);
@@ -104,7 +107,7 @@ class _Cloche extends StatelessWidget {
         child: ClipRect(
           child: Transform.scale(
             scale: 1.55,
-            child: Image.asset('assets/icons/app_icon_foreground.png'),
+            child: const Image(image: BrandPanel.drawing),
           ),
         ),
       );
