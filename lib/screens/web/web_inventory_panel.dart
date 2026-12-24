@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
+import 'package:mi_despensa_app/screens/web/web_product_form.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -237,7 +238,14 @@ class WebInventoryPanel extends StatelessWidget {
             WebPrimaryButton(
               icon: Icons.edit_outlined,
               label: context.tr('edit'),
-              onPressed: () => actions.edit(context),
+              onPressed: () async {
+                await showWebProductForm(
+                  context,
+                  restaurantId: actions.restaurantId,
+                  existingItem: item,
+                );
+                actions.onUpdate?.call();
+              },
             ),
           if (canAdjust) ...[
             WebButton(

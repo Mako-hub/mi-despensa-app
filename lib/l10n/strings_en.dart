@@ -1027,4 +1027,15 @@ const Map<String, String> stringsEn = {
   'supplier_has_products_msg':
       'You cannot delete "{name}": it has {count} assigned product. Reassign it first.|You cannot delete "{name}": it has {count} assigned products. Reassign them first.',
   'reset_email_msg': 'A link to reset your password will be sent to {email}.',
+
+  'web_prod_section_product': 'Product',
+  'web_prod_section_stock': 'Stock and cost',
+  'web_prod_section_place': 'Location and purchasing',
+  'web_prod_shelf': 'Shelf',
+  'web_prod_units_per_case': 'Units per case (optional)',
+  'web_prod_required': '* required',
+  'web_prod_save_another': 'Save and add another',
+  'web_prod_saved_next': '“{name}” saved. You can add the next one.',
+  'web_prod_slow':
+      'The server is not responding. The change will be sent when the connection returns: you can close this window, but not the page.',
 };

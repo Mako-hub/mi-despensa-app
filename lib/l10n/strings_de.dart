@@ -1044,4 +1044,15 @@ const Map<String, String> stringsDe = {
       '„{name}“ kann nicht gelöscht werden: {count} Produkt ist zugewiesen. Bitte zuerst neu zuweisen.|„{name}“ kann nicht gelöscht werden: {count} Produkte sind zugewiesen. Bitte zuerst neu zuweisen.',
   'reset_email_msg':
       'Ein Link zum Zurücksetzen des Passworts wird an {email} gesendet.',
+
+  'web_prod_section_product': 'Produkt',
+  'web_prod_section_stock': 'Bestand und Kosten',
+  'web_prod_section_place': 'Standort und Einkauf',
+  'web_prod_shelf': 'Regal',
+  'web_prod_units_per_case': 'Einheiten pro Gebinde (optional)',
+  'web_prod_required': '* Pflichtfeld',
+  'web_prod_save_another': 'Speichern und weiteres anlegen',
+  'web_prod_saved_next': '„{name}“ gespeichert. Du kannst das nächste anlegen.',
+  'web_prod_slow':
+      'Der Server antwortet nicht. Die Änderung wird gesendet, sobald die Verbindung zurück ist: Du kannst dieses Fenster schließen, aber nicht die Seite.',
 };

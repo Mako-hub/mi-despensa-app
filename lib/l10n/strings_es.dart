@@ -1047,4 +1047,15 @@ const Map<String, String> stringsEs = {
       'No puedes eliminar "{name}": tiene {count} producto asignado. Reasígnalos primero.|No puedes eliminar "{name}": tiene {count} productos asignados. Reasígnalos primero.',
   'reset_email_msg':
       'Se enviará un enlace para restablecer tu contraseña a {email}.',
+
+  'web_prod_section_product': 'Producto',
+  'web_prod_section_stock': 'Stock y costo',
+  'web_prod_section_place': 'Ubicación y compra',
+  'web_prod_shelf': 'Estante',
+  'web_prod_units_per_case': 'Unidades por bulto (opcional)',
+  'web_prod_required': '* obligatorio',
+  'web_prod_save_another': 'Guardar y agregar otro',
+  'web_prod_saved_next': '«{name}» guardado. Ya puedes cargar el siguiente.',
+  'web_prod_slow':
+      'Sin respuesta del servidor. El cambio se enviará cuando vuelva la conexión: puedes cerrar esta ventana, pero no la página.',
 };

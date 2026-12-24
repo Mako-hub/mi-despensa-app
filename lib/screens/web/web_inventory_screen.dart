@@ -5,11 +5,11 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
-import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_filters.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
+import 'package:mi_despensa_app/screens/web/web_product_form.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_side_panel.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
@@ -103,13 +103,8 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
     if (mounted) setState(() => _printing = false);
   }
 
-  void _addProduct() => Navigator.push(
-        context,
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              AddEditProductScreen(restaurantId: widget.restaurantId),
-        ),
-      );
+  void _addProduct() =>
+      showWebProductForm(context, restaurantId: widget.restaurantId);
 
   void _clearFilters() {
     _searchController.clear();

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
+import 'package:mi_despensa_app/screens/web/web_product_form.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
@@ -383,7 +384,11 @@ class _RowMenu extends StatelessWidget {
         ],
         entry('action_print_qr', (c) => printQrLabels(c, [actions])),
         if (canManage) ...[
-          entry('action_edit_item', actions.edit),
+          entry('action_edit_item', (c) async {
+            await showWebProductForm(c,
+                restaurantId: actions.restaurantId, existingItem: item);
+            actions.onUpdate?.call();
+          }),
           entry('action_delete_item', actions.delete,
               color: WebPalette.danger(context)),
         ],

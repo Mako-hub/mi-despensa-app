@@ -1052,4 +1052,16 @@ const Map<String, String> stringsFr = {
       "Impossible de supprimer « {name} » : {count} produit lui est attribué. Réattribuez-le d'abord.|Impossible de supprimer « {name} » : {count} produits lui sont attribués. Réattribuez-les d'abord.",
   'reset_email_msg':
       'Un lien pour réinitialiser votre mot de passe sera envoyé à {email}.',
+
+  'web_prod_section_product': 'Produit',
+  'web_prod_section_stock': 'Stock et coût',
+  'web_prod_section_place': 'Emplacement et achat',
+  'web_prod_shelf': 'Étagère',
+  'web_prod_units_per_case': 'Unités par colis (facultatif)',
+  'web_prod_required': '* obligatoire',
+  'web_prod_save_another': 'Enregistrer et ajouter un autre',
+  'web_prod_saved_next':
+      '« {name} » enregistré. Vous pouvez saisir le suivant.',
+  'web_prod_slow':
+      'Le serveur ne répond pas. La modification sera envoyée au retour de la connexion : vous pouvez fermer cette fenêtre, mais pas la page.',
 };
