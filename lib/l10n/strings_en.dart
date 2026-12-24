@@ -547,6 +547,23 @@ const Map<String, String> stringsEn = {
   'csv_bulk_subtitle':
       'Paste CSV rows (Excel/Sheets) to load hundreds of ingredients, pots or equipment in seconds.',
   'load_sample_template': 'Load sample template',
+  'csv_drop_here': 'Drag your CSV file here',
+  'csv_drop_now': 'Drop the file',
+  'csv_choose_file': 'Choose file',
+  'csv_change_file': 'Change file',
+  'csv_remove_file': 'Remove',
+  'csv_download_template': 'Download template',
+  'csv_paste_hint': 'Or paste the rows here:',
+  'csv_bulk_subtitle_web':
+      'Drag or choose a CSV file from Excel or Sheets to load hundreds of ingredients, pots or equipment in seconds.',
+  'csv_file_error_title': 'This file can’t be used',
+  'csv_file_excel':
+      'This is an Excel workbook. Open it, choose “Save as”, type “CSV”, and bring that file.',
+  'csv_file_not_text':
+      'This doesn’t look like a CSV file. Save your list as CSV from Excel or Sheets and try again.',
+  'csv_file_too_big': 'The file is too large. Split it into parts under 2 MB.',
+  'csv_file_no_products':
+      'No products found. The file needs a “Name” column; see the template.',
   'csv_preview_title': 'Preview ({count} items)',
   'csv_preview_subtitle':
       'New locations and categories will be created automatically.',

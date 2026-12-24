@@ -46,6 +46,7 @@ dependencies:
 
   # File Handling
   path_provider: ^2.1.1
+  web: ^1.1.1
 
   # AI & Scanning
   google_mlkit_image_labeling: ^0.13.0

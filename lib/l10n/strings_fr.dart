@@ -560,6 +560,24 @@ const Map<String, String> stringsFr = {
   'csv_bulk_subtitle':
       'Collez des lignes CSV (Excel/Sheets) pour importer des centaines d’ingrédients, ustensiles ou équipements en quelques secondes.',
   'load_sample_template': 'Charger le modèle d’exemple',
+  'csv_drop_here': 'Glissez votre fichier CSV ici',
+  'csv_drop_now': 'Déposez le fichier',
+  'csv_choose_file': 'Choisir un fichier',
+  'csv_change_file': 'Changer de fichier',
+  'csv_remove_file': 'Retirer',
+  'csv_download_template': 'Télécharger le modèle',
+  'csv_paste_hint': 'Ou collez les lignes ici :',
+  'csv_bulk_subtitle_web':
+      'Glissez ou choisissez un fichier CSV d’Excel ou Sheets pour importer des centaines d’ingrédients, ustensiles ou équipements en quelques secondes.',
+  'csv_file_error_title': 'Ce fichier ne peut pas être utilisé',
+  'csv_file_excel':
+      'C’est un classeur Excel. Ouvrez-le, choisissez « Enregistrer sous », type « CSV », et utilisez ce fichier.',
+  'csv_file_not_text':
+      'Cela ne ressemble pas à un fichier CSV. Enregistrez votre liste en CSV depuis Excel ou Sheets et réessayez.',
+  'csv_file_too_big':
+      'Le fichier est trop volumineux. Divisez-le en parties de moins de 2 Mo.',
+  'csv_file_no_products':
+      'Aucun produit trouvé. Le fichier doit avoir une colonne « Nom » ; voyez le modèle.',
   'csv_preview_title': 'Aperçu ({count} articles)',
   'csv_preview_subtitle':
       'Les nouveaux emplacements et catégories seront créés automatiquement.',

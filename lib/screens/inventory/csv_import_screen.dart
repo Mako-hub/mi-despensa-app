@@ -1,5 +1,4 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:csv/csv.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
@@ -9,109 +8,12 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/utils/csv_inventory_parser.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
-import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
-class ParsedCsvItem {
-  final String name;
-  final double quantity;
-  final String unit;
-  final double minStock;
-  final double? cost;
-  final String? locationName;
-  final String? categoryName;
-  final ItemType itemType;
-  final String? station;
-  final String? subLocation;
-
-  const ParsedCsvItem({
-    required this.name,
-    required this.quantity,
-    required this.unit,
-    required this.minStock,
-    this.cost,
-    this.locationName,
-    this.categoryName,
-    this.itemType = ItemType.consumable,
-    this.station,
-    this.subLocation,
-  });
-}
-
-class CsvInventoryParser {
-  static const String sampleTemplate =
-      'Nombre,Stock,Unidad,Minimo,Costo,Ubicacion,Categoria,Tipo,Estacion,Sububicacion\n'
-      'Harina 0000,25,kg,10,1200,Depósito seco,Secos,consumable,Pastelería,Rack A Estante 2\n'
-      'Olla Acero 20L,4,u,2,45000,Cocina,Batería,utensil,Cocina caliente,Bajo mesada 1\n'
-      'Desengrasante Industrial,3,L,2,3800,Depósito seco,Químicos,cleaning,Limpieza / Bacha,Estante químico';
-
-  static List<ParsedCsvItem> parse(String rawCsv) {
-    final trimmed = rawCsv.trim();
-    if (trimmed.isEmpty) return [];
-
-    final rows = const CsvToListConverter(eol: '\n').convert(
-      trimmed.replaceAll('\r\n', '\n').replaceAll('\r', '\n'),
-    );
-    if (rows.isEmpty) return [];
-
-    final startIndex = rows.first.isNotEmpty &&
-            rows.first.first.toString().toLowerCase().contains('nombre')
-        ? 1
-        : 0;
-
-    final result = <ParsedCsvItem>[];
-    for (var i = startIndex; i < rows.length; i++) {
-      final row = rows[i];
-      if (row.isEmpty) continue;
-      final name = row[0].toString().trim();
-      if (name.isEmpty) continue;
-
-      final qty = row.length > 1
-          ? (FormValidators.parseLocalizedDouble(row[1].toString()) ?? 0.0)
-          : 0.0;
-      final unit = row.length > 2 && row[2].toString().trim().isNotEmpty
-          ? row[2].toString().trim()
-          : 'Unidades';
-      final minStock = row.length > 3
-          ? (FormValidators.parseLocalizedDouble(row[3].toString()) ?? 0.0)
-          : 0.0;
-      final cost = row.length > 4
-          ? FormValidators.parseLocalizedDouble(row[4].toString())
-          : null;
-      final loc = row.length > 5 && row[5].toString().trim().isNotEmpty
-          ? row[5].toString().trim()
-          : null;
-      final cat = row.length > 6 && row[6].toString().trim().isNotEmpty
-          ? row[6].toString().trim()
-          : null;
-      final type = row.length > 7
-          ? InventoryItem.parseItemType(row[7].toString().trim())
-          : ItemType.consumable;
-      final station = row.length > 8 && row[8].toString().trim().isNotEmpty
-          ? row[8].toString().trim()
-          : null;
-      final subLoc = row.length > 9 && row[9].toString().trim().isNotEmpty
-          ? row[9].toString().trim()
-          : null;
-
-      result.add(ParsedCsvItem(
-        name: name,
-        quantity: qty,
-        unit: unit,
-        minStock: minStock,
-        cost: cost,
-        locationName: loc,
-        categoryName: cat,
-        itemType: type,
-        station: station,
-        subLocation: subLoc,
-      ));
-    }
-    return result;
-  }
-}
+export 'package:mi_despensa_app/utils/csv_inventory_parser.dart';
 
 /// Posiciones de [rows] que ya están en el inventario: mismo nombre, ubicación
 /// y estante, sin importar mayúsculas ni acentos. Cada artículo cubre un solo

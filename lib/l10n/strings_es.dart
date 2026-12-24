@@ -557,6 +557,24 @@ const Map<String, String> stringsEs = {
   'csv_bulk_subtitle':
       'Pega filas CSV (Excel/Sheets) para cargar cientos de insumos, ollas o equipos en segundos.',
   'load_sample_template': 'Cargar plantilla de ejemplo',
+  'csv_drop_here': 'Arrastra tu archivo CSV aquí',
+  'csv_drop_now': 'Suelta el archivo',
+  'csv_choose_file': 'Elegir archivo',
+  'csv_change_file': 'Cambiar archivo',
+  'csv_remove_file': 'Quitar',
+  'csv_download_template': 'Descargar plantilla',
+  'csv_paste_hint': 'O pega aquí las filas:',
+  'csv_bulk_subtitle_web':
+      'Arrastra o elige un archivo CSV de Excel o Sheets para cargar cientos de insumos, ollas o equipos en segundos.',
+  'csv_file_error_title': 'No se puede usar ese archivo',
+  'csv_file_excel':
+      'Es un libro de Excel. Ábrelo, elige «Guardar como», tipo «CSV», y trae ese archivo.',
+  'csv_file_not_text':
+      'No parece un archivo CSV. Guarda tu lista como CSV desde Excel o Sheets y prueba otra vez.',
+  'csv_file_too_big':
+      'El archivo es demasiado grande. Divídelo en partes de menos de 2 MB.',
+  'csv_file_no_products':
+      'No se encontraron productos. El archivo necesita una columna «Nombre»; mira la plantilla.',
   'csv_preview_title': 'Vista previa ({count} artículos)',
   'csv_preview_subtitle':
       'Las ubicaciones y categorías nuevas se crearán automáticamente.',

@@ -558,6 +558,24 @@ const Map<String, String> stringsDe = {
   'csv_bulk_subtitle':
       'Füge CSV-Zeilen (Excel/Sheets) ein, um hunderte Zutaten, Töpfe oder Geräte in Sekunden zu laden.',
   'load_sample_template': 'Beispielvorlage laden',
+  'csv_drop_here': 'Ziehe deine CSV-Datei hierher',
+  'csv_drop_now': 'Datei loslassen',
+  'csv_choose_file': 'Datei auswählen',
+  'csv_change_file': 'Datei ändern',
+  'csv_remove_file': 'Entfernen',
+  'csv_download_template': 'Vorlage herunterladen',
+  'csv_paste_hint': 'Oder füge die Zeilen hier ein:',
+  'csv_bulk_subtitle_web':
+      'Ziehe eine CSV-Datei aus Excel oder Sheets hierher oder wähle sie aus, um hunderte Zutaten, Töpfe oder Geräte in Sekunden zu laden.',
+  'csv_file_error_title': 'Diese Datei kann nicht verwendet werden',
+  'csv_file_excel':
+      'Das ist eine Excel-Arbeitsmappe. Öffne sie, wähle «Speichern unter», Typ «CSV», und nimm diese Datei.',
+  'csv_file_not_text':
+      'Das scheint keine CSV-Datei zu sein. Speichere deine Liste in Excel oder Sheets als CSV und versuche es erneut.',
+  'csv_file_too_big':
+      'Die Datei ist zu groß. Teile sie in Teile unter 2 MB auf.',
+  'csv_file_no_products':
+      'Keine Produkte gefunden. Die Datei braucht eine Spalte «Name»; siehe Vorlage.',
   'csv_preview_title': 'Vorschau ({count} Artikel)',
   'csv_preview_subtitle':
       'Neue Lagerorte und Kategorien werden automatisch erstellt.',

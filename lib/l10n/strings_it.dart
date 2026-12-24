@@ -556,6 +556,24 @@ const Map<String, String> stringsIt = {
   'csv_bulk_subtitle':
       'Incolla righe CSV (Excel/Sheets) per caricare centinaia di ingredienti, pentole o attrezzature in pochi secondi.',
   'load_sample_template': 'Carica modello di esempio',
+  'csv_drop_here': 'Trascina qui il tuo file CSV',
+  'csv_drop_now': 'Rilascia il file',
+  'csv_choose_file': 'Scegli file',
+  'csv_change_file': 'Cambia file',
+  'csv_remove_file': 'Rimuovi',
+  'csv_download_template': 'Scarica modello',
+  'csv_paste_hint': 'Oppure incolla qui le righe:',
+  'csv_bulk_subtitle_web':
+      'Trascina o scegli un file CSV da Excel o Sheets per caricare centinaia di ingredienti, pentole o attrezzature in pochi secondi.',
+  'csv_file_error_title': 'Impossibile usare questo file',
+  'csv_file_excel':
+      'È una cartella di lavoro Excel. Aprila, scegli «Salva con nome», tipo «CSV», e usa quel file.',
+  'csv_file_not_text':
+      'Non sembra un file CSV. Salva la tua lista come CSV da Excel o Sheets e riprova.',
+  'csv_file_too_big':
+      'Il file è troppo grande. Dividilo in parti da meno di 2 MB.',
+  'csv_file_no_products':
+      'Nessun prodotto trovato. Il file deve avere una colonna «Nome»; vedi il modello.',
   'csv_preview_title': 'Anteprima ({count} articoli)',
   'csv_preview_subtitle':
       'Nuove posizioni e categorie verranno create automaticamente.',

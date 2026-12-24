@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,12 +16,14 @@ import 'package:mi_despensa_app/screens/settings/suppliers_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_dashboard_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_form.dart';
+import 'package:mi_despensa_app/screens/web/web_settings_import.dart';
 import 'package:mi_despensa_app/screens/web/web_settings_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/services/firebase_reporting_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/services/sharing_service.dart';
+import 'package:mi_despensa_app/utils/browser_files.dart';
 import 'package:mi_despensa_app/utils/catalog_rules.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
@@ -45,6 +49,33 @@ InventoryItem product(
       'supplierId': supplier,
       'subLocation': 'Estante 2',
     }, name);
+
+class FakeBrowserFiles extends BrowserFiles {
+  BrowserFile? next;
+  Uint8List? downloaded;
+  void Function(bool over)? onHover;
+  void Function(BrowserFile file)? onDrop;
+
+  @override
+  void pick({
+    required String accept,
+    required void Function(BrowserFile file) onFile,
+  }) =>
+      onFile(next!);
+
+  @override
+  void Function() listenDrops({
+    required void Function(bool over) onHover,
+    required void Function(BrowserFile file) onFile,
+  }) {
+    this.onHover = onHover;
+    onDrop = onFile;
+    return () => onDrop = null;
+  }
+
+  @override
+  void download(String name, Uint8List bytes) => downloaded = bytes;
+}
 
 void main() {
   late FakeFirestoreService firestore;
@@ -910,6 +941,76 @@ void main() {
       // Al terminar se puede volver a importar.
       expect((await run()).existing, 2);
       expect(firestore.inventory['r1'], hasLength(4));
+    });
+
+    group('desde un archivo', () {
+      late FakeBrowserFiles files;
+      Future<void> pumpImport(WidgetTester tester) async {
+        files = FakeBrowserFiles();
+        await pumpHome(
+            tester, WebSettingsImport(restaurantId: 'r1', files: files));
+      }
+
+      Future<void> drop(WidgetTester tester, List<int> bytes,
+          {String name = 'lista.csv'}) async {
+        files.onDrop!(BrowserFile(
+          name: name,
+          size: bytes.length,
+          read: () async => Uint8List.fromList(bytes),
+        ));
+        await tester.pumpAndSettle();
+      }
+
+      testWidgets('soltarlo muestra los productos y se importan',
+          (tester) async {
+        await pumpImport(tester);
+        files.onHover!(true);
+        await tester.pumpAndSettle();
+        expect(find.text('Suelta el archivo'), findsOneWidget);
+        files.onHover!(false);
+        await drop(tester, utf8.encode('Nombre;Stock\nArroz;2,5\nSal;1'));
+        expect(find.text('lista.csv'), findsOneWidget);
+        expect(csv, findsNothing);
+        await tap(tester, find.textContaining('Importar 2'));
+        expect(stored('Arroz').single.quantity, 2.5);
+        // Listo para otro archivo.
+        expect(find.text('lista.csv'), findsNothing);
+        expect(csv, findsOneWidget);
+      });
+
+      testWidgets('el botón abre el archivo y se puede quitar', (tester) async {
+        await pumpImport(tester);
+        files.next = BrowserFile(
+          name: 'otra.csv',
+          size: 5,
+          read: () async => utf8.encode('Arroz'),
+        );
+        await tap(tester, find.text('Elegir archivo'));
+        expect(find.text('Arroz'), findsOneWidget);
+        await tap(tester, find.text('Quitar'));
+        expect(find.text('Arroz'), findsNothing);
+        expect(csv, findsOneWidget);
+      });
+
+      testWidgets('avisa si no sirve y deja probar otro', (tester) async {
+        await pumpImport(tester);
+        await drop(tester, [0x50, 0x4B, 3, 4, 0], name: 'lista.xlsx');
+        expect(find.textContaining('libro de Excel'), findsOneWidget);
+        await drop(tester, utf8.encode('Stock;Unidad\n3;kg'));
+        expect(find.textContaining('columna «Nombre»'), findsOneWidget);
+        await drop(tester, utf8.encode('Arroz;3'));
+        expect(find.text('Arroz'), findsOneWidget);
+        expect(find.text('No se puede usar ese archivo'), findsNothing);
+      });
+
+      testWidgets('baja la plantilla y deja de escuchar al salir',
+          (tester) async {
+        await pumpImport(tester);
+        await tap(tester, find.text('Descargar plantilla'));
+        expect(CsvInventoryParser.parseFile(files.downloaded!), hasLength(3));
+        await tester.pumpWidget(const SizedBox());
+        expect(files.onDrop, isNull);
+      });
     });
 
     testWidgets('en Android también saltea lo que ya está', (tester) async {
