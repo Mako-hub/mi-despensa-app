@@ -128,6 +128,7 @@ const Map<String, String> stringsEn = {
   'web_inv_more_actions': 'More actions',
   'web_showing': 'Showing',
   'web_inv_tile_total': 'Total',
+  'web_inv_tile_in_stock': 'In stock',
   'web_inv_tile_out': 'Out / 86',
   'web_inv_status_ok': 'OK',
   'web_inventory_subtitle': 'Track stock, minimums and alerts in real time.',

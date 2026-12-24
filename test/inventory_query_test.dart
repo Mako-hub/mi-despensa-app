@@ -70,6 +70,8 @@ void main() {
         ['cero', 'ochentayseis']);
     expect(run(const InventoryQuery(stock: StockFilter.expiring), items),
         ['en7', 'vencido']);
+    expect(run(const InventoryQuery(stock: StockFilter.inStock), items),
+        ['bajo', 'en7', 'en8', 'normal', 'vencido']);
   });
 
   test('combina filtros y los quita conservando el orden', () {

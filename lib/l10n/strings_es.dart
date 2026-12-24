@@ -129,6 +129,7 @@ const Map<String, String> stringsEs = {
   'web_inv_more_actions': 'Más acciones',
   'web_showing': 'Mostrando',
   'web_inv_tile_total': 'Total',
+  'web_inv_tile_in_stock': 'Con stock',
   'web_inv_tile_out': 'Agotados / 86',
   'web_inv_status_ok': 'OK',
   'web_inventory_subtitle':

@@ -268,6 +268,11 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
               'web_inv_tile_total',
               WebPalette.primaryInk(context),
             ),
+            (
+              StockFilter.inStock,
+              'web_inv_tile_in_stock',
+              WebPalette.success(context),
+            ),
             (StockFilter.low, 'filter_low', WebPalette.warning(context)),
             (StockFilter.out, 'web_inv_tile_out', WebPalette.danger(context)),
             (StockFilter.expiring, 'filter_expiring', WebPalette.info(context)),

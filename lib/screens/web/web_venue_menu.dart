@@ -148,8 +148,11 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
             canRequestFocus: false,
             borderRadius: BorderRadius.circular(WebColors.radiusSm),
             onTap: enabled ? _toggle : null,
-            child: _buildLabel(context,
-                selected?.name ?? context.tr('no_selected_restaurant')),
+            child: _buildLabel(
+              context,
+              selected?.name ?? context.tr('no_selected_restaurant'),
+              company: company?.name,
+            ),
           ),
         ),
       ),
@@ -161,7 +164,8 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
         child: Text(name, overflow: TextOverflow.ellipsis),
       );
 
-  Widget _buildLabel(BuildContext context, String name) => Row(
+  Widget _buildLabel(BuildContext context, String name, {String? company}) =>
+      Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
@@ -184,6 +188,20 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (company != null)
+                  Text(
+                    company,
+                    key: const ValueKey('venue_company'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: webSans(
+                      context,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: WebPalette.primaryInk(context),
+                      height: 1.15,
+                    ),
+                  ),
                 Text(
                   name,
                   maxLines: 1,

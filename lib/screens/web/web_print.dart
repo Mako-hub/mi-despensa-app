@@ -123,6 +123,7 @@ PrintSheet inventoryPrintSheet({
       AppStrings.translatePlural(lang, 'items_singular_plural', items.length),
       switch (query.stock) {
         StockFilter.all => null,
+        StockFilter.inStock => tr('web_inv_tile_in_stock'),
         StockFilter.low => tr('filter_low'),
         StockFilter.out => tr('web_inv_tile_out'),
         StockFilter.expiring => tr('filter_expiring'),

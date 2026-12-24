@@ -129,6 +129,7 @@ const Map<String, String> stringsIt = {
   'web_inv_more_actions': 'Altre azioni',
   'web_showing': 'Mostrati',
   'web_inv_tile_total': 'Totale',
+  'web_inv_tile_in_stock': 'Disponibili',
   'web_inv_tile_out': 'Esauriti / 86',
   'web_inv_status_ok': 'OK',
   'web_inventory_subtitle': 'Gestisci scorte, minimi e avvisi in tempo reale.',

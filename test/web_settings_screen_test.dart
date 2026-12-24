@@ -600,6 +600,12 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(config.selectedRestaurant?.name, 'Bar');
         expect(config.selectedRestaurant?.companyId, 'c1');
+        // Arriba, junto al local, sin abrir el menú.
+        expect(
+            tester
+                .widget<Text>(find.byKey(const ValueKey('venue_company')))
+                .data,
+            'Grupo');
       });
 
       testWidgets('una invitación se acepta desde el menú', (tester) async {
