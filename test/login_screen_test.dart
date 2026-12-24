@@ -18,7 +18,14 @@ import 'services_and_providers_test.dart'
 
 class _LoginAuth extends FakeAuthService {
   final attempts = <(String, String)>[];
+  final resets = <String>[];
   Object? error;
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    resets.add(email);
+    if (error case final error?) throw error;
+  }
 
   @override
   Future<AppUser> signInWithEmailAndPassword(
@@ -91,6 +98,45 @@ void main() {
     await fill(tester, 'ana@x.com', 'secreta2');
     expect(find.text('La contraseña es incorrecta.'), findsNothing);
     expect(config.currentUser?.uid, 'u');
+  });
+
+  group('olvidé mi contraseña', () {
+    const notice = 'Si existe una cuenta con ana@x.com, te llegará un correo '
+        'para cambiar la contraseña. Revisa también el spam.';
+
+    Future<void> reset(WidgetTester tester, String email) async {
+      await tester.enterText(find.byType(TextFormField).first, email);
+      await tester.tap(find.text('¿Olvidaste tu contraseña?'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('avisa igual exista o no la cuenta', (tester) async {
+      for (final error in [
+        null,
+        FirebaseAuthException(code: 'user-not-found'),
+      ]) {
+        await pumpLogin(tester);
+        auth.error = error;
+        await reset(tester, ' ana@x.com ');
+        expect(auth.resets, ['ana@x.com']);
+        expect(find.text(notice), findsOneWidget);
+      }
+    });
+
+    testWidgets('si falla el envío no dice que salió', (tester) async {
+      await pumpLogin(tester);
+      auth.error = FirebaseAuthException(code: 'network-request-failed');
+      await reset(tester, 'ana@x.com');
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(find.text(notice), findsNothing);
+    });
+
+    testWidgets('sin correo no envía nada', (tester) async {
+      await pumpLogin(tester);
+      await reset(tester, '  ');
+      expect(auth.resets, isEmpty);
+      expect(find.byType(SnackBar), findsOneWidget);
+    });
   });
 
   testWidgets('el menú cambia el idioma', (tester) async {

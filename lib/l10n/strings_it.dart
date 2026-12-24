@@ -62,7 +62,7 @@ const Map<String, String> stringsIt = {
   'secure_footer': 'I tuoi dati sono protetti in sicurezza',
   'email_first': 'Inserisci prima il tuo indirizzo email.',
   'reset_email_sent':
-      'Ti abbiamo inviato un’email per reimpostare la password.',
+      'Se esiste un account con {email}, riceverai un’email per cambiare la password. Controlla anche lo spam.',
   'reset_email_error': 'Impossibile inviare l’email: {error}',
   'unexpected_error': 'Si è verificato un errore imprevisto: {error}',
   'auth_user_not_found': 'Non esiste alcun account con questa email.',

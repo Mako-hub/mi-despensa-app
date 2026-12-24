@@ -61,7 +61,8 @@ const Map<String, String> stringsEs = {
   'create_account': 'Crear cuenta nueva',
   'secure_footer': 'Tus datos se guardan de forma segura',
   'email_first': 'Escribe tu correo electrónico primero.',
-  'reset_email_sent': 'Te enviamos un correo para restablecer la clave.',
+  'reset_email_sent':
+      'Si existe una cuenta con {email}, te llegará un correo para cambiar la contraseña. Revisa también el spam.',
   'reset_email_error': 'No se pudo enviar el correo: {error}',
   'unexpected_error': 'Ocurrió un error inesperado: {error}',
   'auth_user_not_found': 'No existe una cuenta con este correo.',

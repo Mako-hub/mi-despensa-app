@@ -63,7 +63,7 @@ const Map<String, String> stringsFr = {
   'secure_footer': 'Vos données sont stockées en toute sécurité',
   'email_first': 'Saisissez d’abord votre adresse e-mail.',
   'reset_email_sent':
-      'Nous vous avons envoyé un e-mail pour réinitialiser votre mot de passe.',
+      'Si un compte existe pour {email}, vous recevrez un e-mail pour changer de mot de passe. Vérifiez aussi les spams.',
   'reset_email_error': 'Impossible d’envoyer l’e-mail : {error}',
   'unexpected_error': 'Une erreur inattendue est survenue : {error}',
   'auth_user_not_found': 'Aucun compte n’existe avec cette adresse e-mail.',

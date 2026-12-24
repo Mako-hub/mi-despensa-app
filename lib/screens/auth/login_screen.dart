@@ -69,30 +69,30 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _resetPassword() async {
-    if (_emailController.text.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trRead('email_first'))),
-      );
+    final email = _emailController.text.trim();
+    final messenger = ScaffoldMessenger.of(context);
+    final lang = context.langCodeRead;
+    void notify(String key, [Map<String, Object?> params = const {}]) =>
+        messenger.showSnackBar(
+          SnackBar(content: Text(AppStrings.translate(lang, key, params))),
+        );
+    if (email.isEmpty) {
+      notify('email_first');
       return;
     }
 
     try {
-      final AuthService authService =
-          Provider.of<AuthService>(context, listen: false);
-      await authService.sendPasswordResetEmail(_emailController.text.trim());
-
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trRead('reset_email_sent'))),
-      );
+      await context.read<AuthService>().sendPasswordResetEmail(email);
+      notify('reset_email_sent', {'email': email});
+    } on FirebaseAuthException catch (e) {
+      // Que nadie pueda averiguar por acá qué correos tienen cuenta.
+      if (e.code == 'user-not-found') {
+        notify('reset_email_sent', {'email': email});
+      } else {
+        notify('reset_email_error', {'error': e});
+      }
     } catch (e) {
-      if (!mounted) return;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-            content: Text(context.trRead('reset_email_error', {'error': e}))),
-      );
+      notify('reset_email_error', {'error': e});
     }
   }
 
