@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/utils/combine_streams.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 import 'package:mi_despensa_app/utils/item_costs.dart';
@@ -349,6 +351,13 @@ class FirebaseFirestoreService implements FirestoreService {
         await _invitesRef.where('venueId', isEqualTo: restaurant.id).get();
     await _deleteDocsInBatches(invites.docs.map((d) => d.reference).toList());
 
+    if (restaurant.companyId case final companyId?) {
+      await _companyRef(companyId)
+          .collection('venues')
+          .doc(restaurant.id)
+          .delete();
+    }
+
     await restaurantRef.delete();
   }
 
@@ -479,35 +488,196 @@ class FirebaseFirestoreService implements FirestoreService {
     );
   }
 
-  static const int _sharedProductsRetries = 3;
-  static const Duration _sharedProductsRetryAfter = Duration(seconds: 3);
+  static const int _companyRetries = 3;
+  static const Duration _companyRetryAfter = Duration(seconds: 3);
 
-  /// Productos de la empresa por id. Vacío si el local no tiene empresa o no se
-  /// pueden leer: cada artículo conserva el nombre que ya tenía guardado.
+  /// Escucha [open], datos de la empresa del local. Vacío ([empty]) si no tiene
+  /// empresa o mientras no se puedan leer.
   ///
   /// Reintenta porque, al entrar por primera vez, el permiso puede llegar un
-  /// momento después (ver [syncCompanyAccess]).
-  Stream<Map<String, Product>> _watchSharedProducts(
-      String restaurantId) async* {
-    if (_companyIds[restaurantId] == null) {
-      yield const {};
+  /// momento después (ver [syncCompanyAccess]). Si no hay caso, termina ahí o,
+  /// con [failAtEnd], con el error.
+  Stream<T> _watchCompany<T>(
+    String restaurantId,
+    Stream<T> Function(DocumentReference<Map<String, dynamic>> company) open, {
+    required T empty,
+    bool failAtEnd = false,
+  }) async* {
+    final companyId = _companyIds[restaurantId];
+    if (companyId == null) {
+      yield empty;
       return;
     }
-    for (var attempt = 0; attempt <= _sharedProductsRetries; attempt++) {
-      if (attempt > 0) await Future<void>.delayed(_sharedProductsRetryAfter);
+    for (var attempt = 0; attempt <= _companyRetries; attempt++) {
+      if (attempt > 0) await Future<void>.delayed(_companyRetryAfter);
       try {
-        await for (final snapshot in _productsRef(restaurantId).snapshots()) {
-          yield {
-            for (final doc in snapshot.docs)
-              doc.id: Product.fromMap(doc.data(), doc.id),
-          };
+        await for (final value in open(_companyRef(companyId))) {
+          yield value;
         }
         return;
       } on FirebaseException catch (e) {
-        debugPrint('Non-critical: shared products failed: ${e.code}');
-        yield const {};
+        debugPrint('Non-critical: company data failed: ${e.code}');
+        if (failAtEnd && attempt == _companyRetries) rethrow;
+        yield empty;
       }
     }
+  }
+
+  /// Productos de la empresa por id. Sin ellos, cada artículo conserva el
+  /// nombre que ya tenía guardado.
+  Stream<Map<String, Product>> _watchSharedProducts(String restaurantId) =>
+      _watchCompany(
+        restaurantId,
+        (company) => company.collection('products').snapshots().map(
+              (snapshot) => {
+                for (final doc in snapshot.docs)
+                  doc.id: Product.fromMap(doc.data(), doc.id),
+              },
+            ),
+        empty: const {},
+      );
+
+  @override
+  Stream<List<CompanyVenue>> watchCompanyVenues(String restaurantId) =>
+      _watchCompany(
+        restaurantId,
+        (company) => company.collection('venues').snapshots().map(
+              (snapshot) => [
+                for (final doc in snapshot.docs)
+                  CompanyVenue.fromMap(doc.data(), doc.id),
+              ],
+            ),
+        empty: const [],
+      );
+
+  @override
+  Future<void> syncCompanyVenues(
+      String companyId, List<CompanyVenue> venues) async {
+    final ref = _companyRef(companyId).collection('venues');
+    final stored = {
+      for (final doc in (await ref.get()).docs) doc.id: doc.data(),
+    };
+    final batch = _firestore.batch();
+    var changed = false;
+    for (final venue in venues) {
+      if (mapEquals(stored[venue.id], venue.toMap())) continue;
+      batch.set(ref.doc(venue.id), venue.toMap());
+      changed = true;
+    }
+    if (changed) await batch.commit();
+  }
+
+  static const int _recentTransfers = 50;
+
+  CollectionReference<Map<String, dynamic>> _transfersRef(
+          String restaurantId) =>
+      _companyRef(_companyIds[restaurantId]!).collection('transfers');
+
+  @override
+  Stream<List<StockTransfer>> watchTransfers(String restaurantId) =>
+      _watchCompany(
+        restaurantId,
+        (company) {
+          final own = company
+              .collection('transfers')
+              .where('venueIds', arrayContains: restaurantId);
+          Stream<Map<String, StockTransfer>> watch(
+                  Query<Map<String, dynamic>> query) =>
+              query.snapshots().map((snapshot) => {
+                    for (final doc in snapshot.docs)
+                      doc.id: StockTransfer.fromMap(doc.data(), doc.id),
+                  });
+          // Lo pendiente va aparte: no puede perderse por ser viejo.
+          return combineLatest(
+            watch(own.where('status', isEqualTo: TransferStatus.sent.name)),
+            watch(own
+                .orderBy('sentAt', descending: true)
+                .limit(_recentTransfers)),
+            (pending, recent) => [
+              ...{...pending, ...recent}.values,
+            ]..sort((a, b) => b.sentAt.compareTo(a.sentAt)),
+          );
+        },
+        empty: const [],
+        failAtEnd: true,
+      );
+
+  @override
+  Future<void> sendTransfer(
+    StockTransfer transfer, {
+    required Map<String, dynamic> itemChanges,
+    Map<String, dynamic> costs = const {},
+    ActivityLogEntry? log,
+  }) {
+    final from = transfer.fromVenueId;
+    final batch = _firestore.batch()
+      ..set(_transfersRef(from).doc(transfer.id), transfer.toMap())
+      ..update(_itemRef(from, transfer.itemId), {
+        ...itemChanges,
+        'quantity': FieldValue.increment(-transfer.quantity),
+      });
+    if (costs.isNotEmpty) {
+      batch.set(_costsRef(transfer.toVenueId).doc(transfer.id), costs);
+    }
+    return _commitWithLog(batch, log);
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getTransferCosts(
+          StockTransfer transfer) async =>
+      (await _costsRef(transfer.toVenueId).doc(transfer.id).get()).data();
+
+  @override
+  Future<void> receiveTransfer(
+    StockTransfer transfer, {
+    InventoryItem? created,
+    String? itemId,
+    Map<String, dynamic> itemChanges = const {},
+    ActivityLogEntry? log,
+  }) {
+    final to = transfer.toVenueId;
+    final batch = _firestore.batch()
+      ..update(_transfersRef(to).doc(transfer.id), transfer.closing);
+    if (created != null) {
+      // Su precio ya está guardado: lo dejó el origen con este mismo id.
+      batch.set(_itemRef(to, created.id),
+          splitCosts(created.toMap(), itemCostFields).open);
+    } else if (itemId != null) {
+      final (:open, :costs) = splitCosts(itemChanges, itemCostFields);
+      batch.update(_itemRef(to, itemId), {
+        ...open,
+        'quantity': FieldValue.increment(transfer.receivedQuantity!),
+      });
+      if (costs.isNotEmpty) {
+        batch
+          ..set(_costsRef(to).doc(itemId), costs)
+          ..delete(_costsRef(to).doc(transfer.id));
+      }
+    }
+    return _commitWithLog(batch, log);
+  }
+
+  @override
+  Future<void> cancelTransfer(
+    StockTransfer transfer, {
+    InventoryItem? restored,
+    Map<String, dynamic> itemChanges = const {},
+    ActivityLogEntry? log,
+  }) {
+    final from = transfer.fromVenueId;
+    final item = _itemRef(from, transfer.itemId);
+    final batch = _firestore.batch()
+      ..update(_transfersRef(from).doc(transfer.id), transfer.closing)
+      ..delete(_costsRef(transfer.toVenueId).doc(transfer.id));
+    if (restored != null) {
+      batch.set(item, splitCosts(restored.toMap(), itemCostFields).open);
+    } else {
+      batch.update(item, {
+        ...itemChanges,
+        'quantity': FieldValue.increment(transfer.quantity),
+      });
+    }
+    return _commitWithLog(batch, log);
   }
 
   @override

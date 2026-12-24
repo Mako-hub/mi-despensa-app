@@ -747,7 +747,14 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         .where((i) => i.equipmentStatus == EquipmentStatus.maintenance)
         .length;
 
-    if (count86 == 0 && countLow == 0 && countExp == 0 && countMaint == 0) {
+    final countIncoming =
+        context.watch<InventoryManagementProvider>().incomingTransfers.length;
+
+    if (count86 == 0 &&
+        countLow == 0 &&
+        countExp == 0 &&
+        countMaint == 0 &&
+        countIncoming == 0) {
       return const SizedBox.shrink();
     }
 
@@ -757,6 +764,23 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            if (countIncoming > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const OperationsHubScreen(initialTab: 5)),
+                ),
+                child: StatusPill(
+                  label: context
+                      .tr('alert_incoming_count', {'count': countIncoming}),
+                  color: AppColors.amber,
+                  icon: Icons.local_shipping_outlined,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
             if (count86 > 0) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(20),

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/currency.dart';
@@ -139,6 +140,7 @@ class AppConfigProvider with ChangeNotifier {
     }
     _syncAccess(_venues);
     _syncCompanyAccess();
+    _syncCompanyVenues();
   }
 
   /// Vuelve a leer empresas, locales e invitaciones, por si alguien los cambió.
@@ -149,6 +151,7 @@ class AppConfigProvider with ChangeNotifier {
     if (_currentUser?.uid != user.uid) return;
     _setAccess(_currentUser!, access);
     _syncCompanyAccess();
+    _syncCompanyVenues();
     notifyListeners();
   }
 
@@ -224,6 +227,26 @@ class AppConfigProvider with ChangeNotifier {
         _companyAccess.remove(companyId);
         debugPrint('Non-critical: company access sync failed: $e');
       }));
+    }
+  }
+
+  /// Tarea de fondo de los ADMIN: deja a mano los nombres de los locales, para
+  /// que cada gerente pueda elegir a cuál mandar stock.
+  void _syncCompanyVenues() {
+    for (final company in _companies) {
+      final venues = [
+        for (final listed in _venues)
+          // El elegido puede tener datos más nuevos que la lista.
+          if (_venueById(listed.id) case final venue?
+              when venue.companyId == company.id)
+            CompanyVenue(
+                id: venue.id, name: venue.name, currency: venue.currency),
+      ];
+      if (venues.isEmpty) continue;
+      unawaited(_firestoreService
+          .syncCompanyVenues(company.id, venues)
+          .catchError((Object e) =>
+              debugPrint('Non-critical: company venues sync failed: $e')));
     }
   }
 
@@ -508,6 +531,7 @@ class AppConfigProvider with ChangeNotifier {
     await _firestoreService.updateRestaurantDetails(updated);
     if (_selectedRestaurant?.id == updated.id) {
       _selectedRestaurant = updated;
+      _syncCompanyVenues();
       notifyListeners();
     }
   }
@@ -574,6 +598,7 @@ class AppConfigProvider with ChangeNotifier {
       venues: [..._venues, venue],
       invites: _invites,
     ));
+    _syncCompanyVenues();
     notifyListeners();
     return venue;
   }

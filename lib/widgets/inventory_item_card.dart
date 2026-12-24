@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
 class InventoryItemCard extends StatelessWidget {
   final InventoryItem item;
@@ -557,6 +558,7 @@ class InventoryItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final appConfig = Provider.of<AppConfigProvider>(context);
     final bool canAdjust = appConfig.canAdjustStock(restaurantId);
+    final canSend = TransferActions.canSend(context, restaurantId);
     final bool canManage = appConfig.canManageRestaurant(restaurantId);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
@@ -651,6 +653,9 @@ class InventoryItemCard extends StatelessWidget {
                       if (value == 'details') _showDetails(context);
                       if (value == 'adjust') _showQuickAdjustSheet(context);
                       if (value == 'waste') _actions.recordWaste(context);
+                      if (value == 'send') {
+                        TransferActions(restaurantId).send(context, [item]);
+                      }
                       if (value == 'qr') _actions.printQr(context);
                       if (value == 'toggle86') {
                         _actions.toggle86(context);
@@ -676,6 +681,10 @@ class InventoryItemCard extends StatelessWidget {
                               : menuCtx.tr('action_mark_86')),
                         ),
                       ],
+                      if (canSend && item.quantity > 0)
+                        PopupMenuItem(
+                            value: 'send',
+                            child: Text(menuCtx.trRead('transfer_send'))),
                       PopupMenuItem(
                           value: 'qr',
                           child: Text(menuCtx.tr('action_print_qr'))),

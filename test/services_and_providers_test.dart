@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
@@ -385,6 +386,85 @@ class FakeFirestoreService implements FirestoreService {
       {ActivityLogEntry? log}) async {
     inventory[restaurantId]?.remove(itemId);
     if (log != null) logs.add(log);
+  }
+
+  final Map<String, List<CompanyVenue>> companyVenues = {};
+  final Map<String, StockTransfer> transfers = {};
+  final Map<String, Map<String, dynamic>> itemCosts = {};
+  final _transfersChanged = StreamController<void>.broadcast();
+
+  @override
+  Stream<List<CompanyVenue>> watchCompanyVenues(String restaurantId) =>
+      Stream.value(
+          companyVenues[restaurants[restaurantId]?.companyId] ?? const []);
+
+  @override
+  Future<void> syncCompanyVenues(
+          String companyId, List<CompanyVenue> venues) async =>
+      companyVenues[companyId] = venues;
+
+  @override
+  Stream<List<StockTransfer>> watchTransfers(String restaurantId) async* {
+    List<StockTransfer> own() => [
+          for (final transfer in transfers.values)
+            if ([transfer.fromVenueId, transfer.toVenueId]
+                .contains(restaurantId))
+              transfer,
+        ];
+    yield own();
+    yield* _transfersChanged.stream.map((_) => own());
+  }
+
+  void _saveTransfer(StockTransfer transfer, ActivityLogEntry? log) {
+    transfers[transfer.id] = transfer;
+    if (log != null) logs.add(log);
+    _transfersChanged.add(null);
+  }
+
+  @override
+  Future<void> sendTransfer(StockTransfer transfer,
+      {required Map<String, dynamic> itemChanges,
+      Map<String, dynamic> costs = const {},
+      ActivityLogEntry? log}) async {
+    await patchInventoryItem(transfer.itemId, transfer.fromVenueId, itemChanges,
+        quantityDelta: -transfer.quantity);
+    if (costs.isNotEmpty) itemCosts[transfer.id] = costs;
+    _saveTransfer(transfer, log);
+  }
+
+  @override
+  Future<Map<String, dynamic>?> getTransferCosts(
+          StockTransfer transfer) async =>
+      itemCosts[transfer.id];
+
+  @override
+  Future<void> receiveTransfer(StockTransfer transfer,
+      {InventoryItem? created,
+      String? itemId,
+      Map<String, dynamic> itemChanges = const {},
+      ActivityLogEntry? log}) async {
+    if (created != null) {
+      await createInventoryItem(created, transfer.toVenueId);
+    } else if (itemId != null) {
+      await patchInventoryItem(itemId, transfer.toVenueId, itemChanges,
+          quantityDelta: transfer.receivedQuantity!);
+    }
+    _saveTransfer(transfer, log);
+  }
+
+  @override
+  Future<void> cancelTransfer(StockTransfer transfer,
+      {InventoryItem? restored,
+      Map<String, dynamic> itemChanges = const {},
+      ActivityLogEntry? log}) async {
+    if (restored != null) {
+      await createInventoryItem(restored, transfer.fromVenueId);
+    } else {
+      await patchInventoryItem(
+          transfer.itemId, transfer.fromVenueId, itemChanges,
+          quantityDelta: transfer.quantity);
+    }
+    _saveTransfer(transfer, log);
   }
 
   Object? countError;

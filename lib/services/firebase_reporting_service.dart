@@ -94,7 +94,10 @@ class FirebaseReportingService implements ReportingService {
               log.eventType == 'STOCK_TAKE' ||
               log.eventType == 'WASTE_OR_BREAKAGE' ||
               log.eventType == 'EQUIPMENT_TRANSFER' ||
-              log.eventType == 'MAINTENANCE_REPORTED')
+              log.eventType == 'MAINTENANCE_REPORTED' ||
+              log.eventType == 'TRANSFER_SENT' ||
+              log.eventType == 'TRANSFER_RECEIVED' ||
+              log.eventType == 'TRANSFER_CANCELLED')
           .toList();
 
       final Map<String, List<Map<String, dynamic>>> movementData = {};

@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/operations/transfers_tab.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/date_ranges.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -55,9 +56,9 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 5,
+      length: 6,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 4),
+      initialIndex: widget.initialTab.clamp(0, 5),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
   }
@@ -108,6 +109,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
       (Icons.thermostat_outlined, 'tab_haccp'),
       (Icons.cleaning_services_outlined, 'tab_cleaning'),
       (Icons.build_outlined, 'tab_equipment'),
+      (Icons.local_shipping_outlined, 'tab_transfers'),
     ];
 
     final body = Consumer<InventoryManagementProvider>(
@@ -120,6 +122,12 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             _buildHaccpTab(inv, restaurant, canAdjust),
             _buildCleaningTab(inv, restaurant, canAdjust, canManage),
             _buildEquipmentTab(inv, restaurant, canAdjust),
+            TransfersTab(
+              inventory: inv,
+              restaurantId: restaurant.id,
+              canReceive: canAdjust,
+              canCancel: canManage,
+            ),
           ],
         );
       },

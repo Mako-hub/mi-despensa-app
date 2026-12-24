@@ -11,6 +11,7 @@ import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
 String stockStatusLabel(String lang, StockStatus status) => switch (status) {
       StockStatus.outOfService86 => '86',
@@ -125,6 +126,7 @@ class WebInventoryTable extends StatelessWidget {
   final String? openItemId;
   final bool canAdjust;
   final bool canManage;
+  final bool canSend;
   final bool canSeeCosts;
   final InventoryItemActions Function(InventoryItem item) actionsFor;
   final ValueChanged<InventorySort> onSort;
@@ -142,6 +144,7 @@ class WebInventoryTable extends StatelessWidget {
     required this.openItemId,
     required this.canAdjust,
     required this.canManage,
+    this.canSend = false,
     required this.canSeeCosts,
     required this.actionsFor,
     required this.onSort,
@@ -245,6 +248,7 @@ class WebInventoryTable extends StatelessWidget {
                 actions: actionsFor(item),
                 canAdjust: canAdjust,
                 canManage: canManage,
+                canSend: canSend,
               ),
             ),
           ],
@@ -348,12 +352,14 @@ class _RowMenu extends StatelessWidget {
   final InventoryItemActions actions;
   final bool canAdjust;
   final bool canManage;
+  final bool canSend;
 
   const _RowMenu({
     required this.item,
     required this.actions,
     required this.canAdjust,
     required this.canManage,
+    this.canSend = false,
   });
 
   @override
@@ -386,6 +392,9 @@ class _RowMenu extends StatelessWidget {
           entry(item.isOutOfService86 ? 'action_unmark_86' : 'action_mark_86',
               actions.toggle86),
         ],
+        if (canSend && item.quantity > 0)
+          entry('transfer_send',
+              (c) => TransferActions(actions.restaurantId).send(c, [item])),
         entry('action_print_qr', (c) => printQrLabels(c, [actions])),
         if (canManage) ...[
           entry('action_edit_item', (c) async {

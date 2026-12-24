@@ -113,7 +113,8 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
         final inMaintenance = inv.inventoryItems
             .where((i) => i.equipmentStatus == EquipmentStatus.maintenance)
             .length;
-        final opsAlerts = items86 + inMaintenance;
+        final incoming = inv.incomingTransfers.length;
+        final opsAlerts = items86 + inMaintenance + incoming;
 
         final destinations = hasRestaurant
             ? <_WebDestination>[
@@ -261,6 +262,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                           items86: items86,
                           lowStock: lowStock,
                           inMaintenance: inMaintenance,
+                          incoming: incoming,
                           onLogout: () => confirmLogout(context),
                           onOpenSearch: () => _openQuickSearch(context),
                           onNavigate: _go,
@@ -319,6 +321,7 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                               items86: items86,
                               lowStock: lowStock,
                               inMaintenance: inMaintenance,
+                              incoming: incoming,
                               onLogout: () => confirmLogout(context),
                               onOpenSearch: () => _openQuickSearch(context),
                               onNavigate: _go,
@@ -813,6 +816,7 @@ class _WebTopbar extends StatelessWidget {
   final int items86;
   final int lowStock;
   final int inMaintenance;
+  final int incoming;
   final VoidCallback onLogout;
   final VoidCallback onOpenSearch;
   final ValueChanged<int> onNavigate;
@@ -824,6 +828,7 @@ class _WebTopbar extends StatelessWidget {
     required this.items86,
     required this.lowStock,
     required this.inMaintenance,
+    required this.incoming,
     required this.onLogout,
     required this.onOpenSearch,
     required this.onNavigate,
@@ -835,7 +840,7 @@ class _WebTopbar extends StatelessWidget {
     final localeProvider = Provider.of<LocaleProvider>(context);
     final themeProvider = Provider.of<ThemeProvider>(context);
     final isDark = WebPalette.isDark(context);
-    final totalAlerts = items86 + lowStock + inMaintenance;
+    final totalAlerts = items86 + lowStock + inMaintenance + incoming;
 
     return Container(
       height: WebColors.topbarHeight,
@@ -880,6 +885,7 @@ class _WebTopbar extends StatelessWidget {
             items86: items86,
             lowStock: lowStock,
             inMaintenance: inMaintenance,
+            incoming: incoming,
             onNavigate: onNavigate,
           ),
           const SizedBox(width: 6),
@@ -976,6 +982,7 @@ class _WebNotificationMenu extends StatelessWidget {
   final int items86;
   final int lowStock;
   final int inMaintenance;
+  final int incoming;
   final ValueChanged<int> onNavigate;
 
   const _WebNotificationMenu({
@@ -983,6 +990,7 @@ class _WebNotificationMenu extends StatelessWidget {
     required this.items86,
     required this.lowStock,
     required this.inMaintenance,
+    required this.incoming,
     required this.onNavigate,
   });
 
@@ -1056,6 +1064,23 @@ class _WebNotificationMenu extends StatelessWidget {
                   Expanded(
                     child: Text(
                       '$lowStock · ${ctx.tr('filter_low')}',
+                      style: webSans(ctx, fontSize: 12.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (incoming > 0)
+            PopupMenuItem<int>(
+              value: 4,
+              child: Row(
+                children: [
+                  Icon(Icons.local_shipping_outlined,
+                      size: 16, color: WebPalette.warning(ctx)),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ctx.trRead('alert_incoming_count', {'count': incoming}),
                       style: webSans(ctx, fontSize: 12.5),
                     ),
                   ),

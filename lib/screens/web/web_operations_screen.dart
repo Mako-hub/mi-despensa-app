@@ -9,11 +9,12 @@ import 'package:mi_despensa_app/screens/web/web_operations_cleaning.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_cold.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_count.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_equipment.dart';
+import 'package:mi_despensa_app/screens/web/web_operations_transfers.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_table_page.dart';
 
-/// Operaciones de la consola web: 86, conteo, frío, limpieza y equipos, cada
-/// uno en su tabla. Pensado solo para escritorio.
+/// Operaciones de la consola web: 86, conteo, frío, limpieza, equipos y envíos
+/// entre locales, cada uno en su tabla. Pensado solo para escritorio.
 class WebOperationsScreen extends StatefulWidget {
   final String restaurantId;
   final DateTime Function() now;
@@ -33,7 +34,8 @@ enum _Tab {
   count('tab_count'),
   cold('tab_haccp'),
   cleaning('tab_cleaning'),
-  equipment('tab_equipment');
+  equipment('tab_equipment'),
+  transfers('tab_transfers');
 
   final String label;
 
@@ -57,6 +59,8 @@ class _WebOperationsScreenState extends State<WebOperationsScreen> {
   @override
   Widget build(BuildContext context) {
     final id = widget.restaurantId;
+    final incoming = context.select<InventoryManagementProvider, int>(
+        (inventory) => inventory.incomingTransfers.length);
     return Scaffold(
       backgroundColor: Colors.transparent,
       body: Column(
@@ -67,7 +71,10 @@ class _WebOperationsScreenState extends State<WebOperationsScreen> {
           ),
           WebTabBar<_Tab>(
             tabs: {
-              for (final tab in _Tab.values) tab: context.tr(tab.label),
+              for (final tab in _Tab.values)
+                tab: tab == _Tab.transfers && incoming > 0
+                    ? '${context.tr(tab.label)} ($incoming)'
+                    : context.tr(tab.label),
             },
             selected: _tab,
             onChanged: (tab) => setState(() => _tab = tab),
@@ -80,6 +87,7 @@ class _WebOperationsScreenState extends State<WebOperationsScreen> {
               _Tab.cleaning =>
                 WebOperationsCleaning(restaurantId: id, now: widget.now),
               _Tab.equipment => WebOperationsEquipment(restaurantId: id),
+              _Tab.transfers => WebOperationsTransfers(restaurantId: id),
             },
           ),
         ],

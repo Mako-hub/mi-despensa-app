@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/default_locations.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -19,8 +20,13 @@ class InventoryManagementProvider with ChangeNotifier {
   List<Supplier> _suppliers = [];
   List<TemperatureLog> _temperatureLogs = [];
   List<CleaningTask> _cleaningTasks = [];
+  List<StockTransfer> _transfers = const [];
+  List<CompanyVenue> _companyVenues = const [];
+  String? _transfersError;
 
   StreamSubscription<List<InventoryItem>>? _inventorySubscription;
+  StreamSubscription<List<StockTransfer>>? _transfersSubscription;
+  StreamSubscription<List<CompanyVenue>>? _venuesSubscription;
   String? _watchingRestaurantId;
   bool _watchingCosts = false;
 
@@ -54,11 +60,29 @@ class InventoryManagementProvider with ChangeNotifier {
   String? get error => _error;
   String? get suppliersError => _suppliersError;
 
+  /// Envíos desde y hacia el local activo, del más nuevo al más viejo.
+  List<StockTransfer> get transfers => _transfers;
+  String? get transfersError => _transfersError;
+
+  /// Envíos que esperan que alguien los cuente en el local activo.
+  List<StockTransfer> get incomingTransfers => [
+        for (final transfer in _transfers)
+          if (transfer.isPending && transfer.toVenueId == _watchingRestaurantId)
+            transfer,
+      ];
+
+  /// Los demás locales de la empresa, por nombre.
+  List<CompanyVenue> get otherVenues => [
+        for (final venue in _companyVenues)
+          if (venue.id != _watchingRestaurantId) venue,
+      ];
+
   InventoryManagementProvider(this._firestoreService);
 
   @override
   void dispose() {
     _inventorySubscription?.cancel();
+    _cancelTransfers();
     super.dispose();
   }
 
@@ -83,6 +107,7 @@ class InventoryManagementProvider with ChangeNotifier {
       _temperatureLogs = [];
       _cleaningTasks = [];
     }
+    if (_watchingRestaurantId != restaurantId) _watchTransfers(restaurantId);
     _watchingRestaurantId = restaurantId;
     _watchingCosts = withCosts;
     _isLoading = true;
@@ -107,6 +132,43 @@ class InventoryManagementProvider with ChangeNotifier {
     );
   }
 
+  void _watchTransfers(String restaurantId) {
+    _cancelTransfers();
+    _transfersSubscription =
+        _firestoreService.watchTransfers(restaurantId).listen(
+      (transfers) {
+        _transfers = transfers;
+        _transfersError = null;
+        notifyListeners();
+      },
+      onError: (Object e) {
+        debugPrint('Failed to watch transfers: $e');
+        _transfersError = '$e';
+        notifyListeners();
+      },
+    );
+    _venuesSubscription =
+        _firestoreService.watchCompanyVenues(restaurantId).listen(
+      (venues) {
+        _companyVenues = [
+          ...venues
+        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+        notifyListeners();
+      },
+      onError: (Object e) => debugPrint('Failed to watch venues: $e'),
+    );
+  }
+
+  void _cancelTransfers() {
+    _transfersSubscription?.cancel();
+    _venuesSubscription?.cancel();
+    _transfersSubscription = null;
+    _venuesSubscription = null;
+    _transfers = const [];
+    _companyVenues = const [];
+    _transfersError = null;
+  }
+
   /// Si una respuesta de [restaurantId] todavía sirve: pudo llegar después de
   /// cambiar de local.
   bool _isCurrent(String restaurantId) =>
@@ -115,6 +177,7 @@ class InventoryManagementProvider with ChangeNotifier {
   void stopWatchingInventory() {
     _inventorySubscription?.cancel();
     _inventorySubscription = null;
+    _cancelTransfers();
     _watchingRestaurantId = null;
   }
 
@@ -766,6 +829,209 @@ class InventoryManagementProvider with ChangeNotifier {
       ),
     );
   }
+
+  // --- Envíos entre locales ---
+
+  /// Manda [quantity] de [item] a otro local: sale ya del stock y queda en
+  /// camino hasta que allá lo cuenten.
+  Future<void> sendTransfer({
+    required InventoryItem item,
+    required String restaurantId,
+    required String restaurantName,
+    required CompanyVenue to,
+    required double quantity,
+    String? categoryName,
+    String? note,
+    required AppUser user,
+    required String userName,
+  }) async {
+    final current = _localItem(item.id) ?? item;
+    if (quantity <= 0 || quantity > current.quantity) {
+      throw Exception('Cantidad inválida: ${item.productName}');
+    }
+    final left = current.quantity - quantity;
+    final trimmed = note?.trim() ?? '';
+    final transfer = StockTransfer(
+      id: const Uuid().v4(),
+      fromVenueId: restaurantId,
+      fromVenueName: restaurantName,
+      toVenueId: to.id,
+      toVenueName: to.name,
+      itemId: current.id,
+      productId: current.productId,
+      productName: current.productName,
+      unit: current.inventoryUnit,
+      quantity: quantity,
+      item: StockTransfer.itemDataOf(current),
+      categoryName: categoryName,
+      note: trimmed.isEmpty ? null : trimmed,
+      sentBy: user.uid,
+      sentByName: userName,
+      sentAt: Timestamp.now(),
+    );
+    final currency = _companyVenues
+        .where((venue) => venue.id == restaurantId)
+        .firstOrNull
+        ?.currency;
+    final costs = splitCosts(current.toMap(), itemCostFields).costs;
+    await _firestoreService.sendTransfer(
+      transfer,
+      itemChanges: {
+        'lastUpdated': Timestamp.now(),
+        if (left <= 0) 'isOutOfService86': true,
+      },
+      // Un precio en otra moneda no le sirve al destino.
+      costs: currency == to.currency && costs.values.any((c) => c != null)
+          ? costs
+          : const {},
+      log: _transferLog('TRANSFER_SENT', restaurantId, transfer, user,
+          diff: -quantity, finalQuantity: left),
+    );
+  }
+
+  /// Artículos del local donde se puede sumar lo que llega: el mismo producto
+  /// contado en la misma unidad.
+  List<InventoryItem> matchesFor(StockTransfer transfer) => [
+        for (final item in _inventoryItems)
+          if (item.productId == transfer.productId &&
+              item.inventoryUnit == transfer.unit)
+            item,
+      ];
+
+  /// Da por recibido lo contado y lo suma a [into] o, si es null, a un artículo
+  /// nuevo en [locationId].
+  Future<void> receiveTransfer({
+    required StockTransfer transfer,
+    required double receivedQuantity,
+    InventoryItem? into,
+    String? locationId,
+    String? categoryId,
+    required AppUser user,
+    required String userName,
+  }) async {
+    if (receivedQuantity < 0 || receivedQuantity > transfer.quantity) {
+      throw Exception('Cantidad inválida: ${transfer.productName}');
+    }
+    final closed = transfer.close(
+      TransferStatus.received,
+      by: user.uid,
+      byName: userName,
+      receivedQuantity: receivedQuantity,
+    );
+    final current = into == null ? null : _localItem(into.id) ?? into;
+    final arrived = receivedQuantity > 0;
+    await _firestoreService.receiveTransfer(
+      closed,
+      created: arrived && current == null
+          ? transfer.toItem(
+              id: transfer.id,
+              quantity: receivedQuantity,
+              locationId: locationId,
+              categoryId: categoryId,
+            )
+          : null,
+      itemId: arrived ? current?.id : null,
+      itemChanges: arrived && current != null
+          ? await _mergeChanges(current, transfer, receivedQuantity)
+          : const {},
+      log: _transferLog('TRANSFER_RECEIVED', transfer.toVenueId, closed, user,
+          diff: receivedQuantity,
+          finalQuantity: (current?.quantity ?? 0) + receivedQuantity),
+    );
+  }
+
+  Future<Map<String, dynamic>> _mergeChanges(
+      InventoryItem item, StockTransfer transfer, double received) async {
+    final hasStock = item.quantity > 0;
+    final arriving = transfer.item['expiryDate'] as Timestamp?;
+    final expiry = item.expiryDate;
+    // Con dos partidas juntas manda la que vence antes.
+    final keepsExpiry = hasStock &&
+        expiry != null &&
+        (arriving == null || expiry.compareTo(arriving) <= 0);
+    return {
+      'lastUpdated': Timestamp.now(),
+      if (item.isOutOfService86) 'isOutOfService86': false,
+      if (arriving != null && !keepsExpiry) 'expiryDate': arriving,
+      if (_watchingCosts) ...await _mergedCosts(item, transfer, received),
+    };
+  }
+
+  /// Costo promedio con lo que llega. Sin poder ver los precios, el artículo
+  /// conserva el suyo.
+  Future<Map<String, dynamic>> _mergedCosts(
+      InventoryItem item, StockTransfer transfer, double received) async {
+    final Map<String, dynamic>? sent;
+    try {
+      sent = await _firestoreService.getTransferCosts(transfer);
+    } on Exception catch (e) {
+      debugPrint('Non-critical: transfer costs failed: $e');
+      return const {};
+    }
+    final last = (sent?['lastPurchasePrice'] as num?)?.toDouble();
+    final cost = (sent?['averageCostPrice'] as num?)?.toDouble() ?? last;
+    if (cost == null) return const {};
+    final previous = item.averageCostPrice ?? item.lastPurchasePrice;
+    final stock = item.quantity;
+    return {
+      'averageCostPrice': previous == null || stock <= 0
+          ? cost
+          : (stock * previous + received * cost) / (stock + received),
+      'lastPurchasePrice': item.lastPurchasePrice ?? last,
+    };
+  }
+
+  /// Anula un envío que nadie recibió: el stock vuelve al local.
+  Future<void> cancelTransfer({
+    required StockTransfer transfer,
+    required AppUser user,
+    required String userName,
+  }) async {
+    final item = _localItem(transfer.itemId);
+    // Sin la lista no se sabe si el artículo sigue ahí, y crearlo lo pisaría.
+    if (item == null && (_isLoading || _error != null)) {
+      throw Exception('Inventario sin cargar');
+    }
+    await _firestoreService.cancelTransfer(
+      transfer.close(TransferStatus.cancelled, by: user.uid, byName: userName),
+      restored: item == null
+          ? transfer.toItem(id: transfer.itemId, quantity: transfer.quantity)
+          : null,
+      itemChanges: {
+        'lastUpdated': Timestamp.now(),
+        if (item != null && item.quantity <= 0) 'isOutOfService86': false,
+      },
+      log: _transferLog(
+          'TRANSFER_CANCELLED', transfer.fromVenueId, transfer, user,
+          diff: transfer.quantity,
+          finalQuantity: (item?.quantity ?? 0) + transfer.quantity),
+    );
+  }
+
+  ActivityLogEntry _transferLog(
+    String eventType,
+    String restaurantId,
+    StockTransfer transfer,
+    AppUser user, {
+    required double diff,
+    required double finalQuantity,
+  }) =>
+      _logEntry(
+        eventType,
+        restaurantId,
+        {
+          'transferId': transfer.id,
+          'productId': transfer.productId,
+          'productName': transfer.productName,
+          'unit': transfer.unit,
+          'venue': transfer.otherVenueName(restaurantId),
+          'sent': transfer.quantity,
+          'diff': diff,
+          'final': finalQuantity,
+        },
+        userEmail: user.email,
+        userId: user.uid,
+      );
 
   /// Cambia el estado operativo de un equipo/utensilio (ej. reportar falla).
   Future<void> updateEquipmentStatus({

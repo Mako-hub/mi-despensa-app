@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/utils/item_group.dart';
 
 abstract class FirestoreService {
@@ -108,6 +109,47 @@ abstract class FirestoreService {
   /// resto de la ficha. Devuelve cuántos eran.
   Future<int> moveInventoryItems(
       String restaurantId, ItemGroup group, String from, String to);
+
+  // Envíos de stock entre locales de la misma empresa
+  /// Locales de la empresa de [restaurantId], también él. Vacío sin empresa.
+  Stream<List<CompanyVenue>> watchCompanyVenues(String restaurantId);
+
+  /// Pone al día los nombres que ve el personal. Solo un ADMIN puede.
+  Future<void> syncCompanyVenues(String companyId, List<CompanyVenue> venues);
+
+  /// Lo que falta recibir y lo último cerrado, del más nuevo al más viejo.
+  Stream<List<StockTransfer>> watchTransfers(String restaurantId);
+
+  /// Descuenta del origen y deja el envío en camino, todo o nada. [costs] son
+  /// los precios que viajan; el destino los guarda sin que el origen los vea.
+  Future<void> sendTransfer(
+    StockTransfer transfer, {
+    required Map<String, dynamic> itemChanges,
+    Map<String, dynamic> costs = const {},
+    ActivityLogEntry? log,
+  });
+
+  /// Precios que viajaron con el envío; null si no hay.
+  Future<Map<String, dynamic>?> getTransferCosts(StockTransfer transfer);
+
+  /// Cierra el envío y suma lo contado: a [created], si es un artículo nuevo
+  /// del destino, o a [itemId]. Sin ninguno, no llegó nada.
+  Future<void> receiveTransfer(
+    StockTransfer transfer, {
+    InventoryItem? created,
+    String? itemId,
+    Map<String, dynamic> itemChanges = const {},
+    ActivityLogEntry? log,
+  });
+
+  /// Cierra el envío y devuelve el stock al origen. [restored] es el artículo,
+  /// si mientras tanto lo borraron.
+  Future<void> cancelTransfer(
+    StockTransfer transfer, {
+    InventoryItem? restored,
+    Map<String, dynamic> itemChanges = const {},
+    ActivityLogEntry? log,
+  });
 
   // Operaciones para ubicaciones
   Future<List<InventoryLocation>> getLocations(String restaurantId,

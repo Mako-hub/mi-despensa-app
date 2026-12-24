@@ -59,7 +59,12 @@ class Movement {
 
   /// Cuánto cambió el stock; null si el movimiento no es de stock.
   num? get stockChange => switch (type) {
-        'STOCK_CHANGE' || 'STOCK_TAKE' => details['diff'] as num?,
+        'STOCK_CHANGE' ||
+        'STOCK_TAKE' ||
+        'TRANSFER_SENT' ||
+        'TRANSFER_RECEIVED' ||
+        'TRANSFER_CANCELLED' =>
+          details['diff'] as num?,
         'WASTE_OR_BREAKAGE' => switch (details['quantity']) {
             final num lost => -lost,
             _ => null,
@@ -78,6 +83,9 @@ class Movement {
       'WASTE_OR_BREAKAGE' => 'movement_waste',
       'EQUIPMENT_TRANSFER' => 'movement_transfer',
       'MAINTENANCE_REPORTED' => 'movement_maintenance',
+      'TRANSFER_SENT' => 'movement_sent',
+      'TRANSFER_RECEIVED' => 'movement_received',
+      'TRANSFER_CANCELLED' => 'movement_send_cancelled',
       _ => null,
     };
     return key == null ? type : AppStrings.translate(lang, key);
@@ -127,6 +135,20 @@ class Movement {
           'status': details['status'] ?? t('maintenance_default'),
           'notes': details['notes'] ?? '',
         });
+      case 'TRANSFER_SENT':
+        return t('event_sent', {'venue': details['venue']});
+      case 'TRANSFER_RECEIVED':
+        final sent = details['sent'] as num? ?? 0;
+        final missing = sent - (details['diff'] as num? ?? 0);
+        return t(missing > 0 ? 'event_received_short' : 'event_received', {
+          'venue': details['venue'],
+          if (missing > 0) ...{
+            'sent': number(sent),
+            'missing': number(missing),
+          },
+        });
+      case 'TRANSFER_CANCELLED':
+        return t('event_send_cancelled', {'venue': details['venue']});
       case 'INVENTORY_UPDATED':
         return t('event_inventory_updated');
       default:

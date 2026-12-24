@@ -11,6 +11,7 @@ import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:provider/provider.dart';
 
@@ -23,6 +24,7 @@ class WebInventoryPanel extends StatelessWidget {
   final DateTime now;
   final bool canAdjust;
   final bool canManage;
+  final bool canSend;
   final InventoryItemActions actions;
   final VoidCallback onClose;
 
@@ -33,6 +35,7 @@ class WebInventoryPanel extends StatelessWidget {
     required this.now,
     required this.canAdjust,
     required this.canManage,
+    this.canSend = false,
     required this.actions,
     required this.onClose,
   });
@@ -266,6 +269,13 @@ class WebInventoryPanel extends StatelessWidget {
               onPressed: () => actions.recordWaste(context),
             ),
           ],
+          if (canSend && item.quantity > 0)
+            WebButton(
+              icon: Icons.local_shipping_outlined,
+              label: context.tr('transfer_send'),
+              onPressed: () =>
+                  TransferActions(actions.restaurantId).send(context, [item]),
+            ),
           WebButton(
             icon: Icons.qr_code_2_rounded,
             label: 'QR',

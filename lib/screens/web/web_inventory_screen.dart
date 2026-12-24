@@ -18,6 +18,7 @@ import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
 /// Inventario de la consola web: tabla con filtros, orden, selección múltiple
 /// y panel de detalle. Pensado solo para escritorio.
@@ -85,6 +86,14 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
         return context.trPluralRead('menus_missing_sent', count);
       }, 'shopping_list_update_error');
 
+  Future<void> _sendToVenue(List<InventoryItem> items) async {
+    final sent =
+        await TransferActions(widget.restaurantId).send(context, items);
+    if (!sent || !mounted) return;
+    setState(() =>
+        _selected = _selected.difference({for (final item in items) item.id}));
+  }
+
   Future<void> _loadDemo() => _run(() async {
         final count = await DemoSeedService.populateDemoData(
           restaurantId: widget.restaurantId,
@@ -122,6 +131,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
     final categories = context.watch<ProductCatalogProvider>().categories;
     final canAdjust = config.canAdjustStock(widget.restaurantId);
     final canManage = config.canManageRestaurant(widget.restaurantId);
+    final canSend = TransferActions.canSend(context, widget.restaurantId);
     final now = widget.now();
     final names = InventoryNames(
       locations: {for (final l in inventory.locations) l.id: l.name},
@@ -153,6 +163,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
       openItemId: open?.id,
       canAdjust: canAdjust,
       canManage: canManage,
+      canSend: canSend,
       canSeeCosts: config.canSeeCosts,
       actionsFor: actionsFor,
       onSort: (column) => setState(() => _query = _query.sortedBy(column)),
@@ -180,6 +191,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                   ? _selectionActions(
                       selected,
                       actionsFor,
+                      canSend: canSend,
                       narrow: constraints.maxWidth < _labelsMinWidth,
                     )
                   : [
@@ -234,6 +246,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
                         now: now,
                         canAdjust: canAdjust,
                         canManage: canManage,
+                        canSend: canSend,
                         actions: actionsFor(open),
                         onClose: () => setState(() => _openItemId = null),
                       ),
@@ -274,6 +287,7 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
   List<Widget> _selectionActions(
     List<InventoryItem> selected,
     InventoryItemActions Function(InventoryItem item) actionsFor, {
+    required bool canSend,
     required bool narrow,
   }) =>
       [
@@ -292,6 +306,13 @@ class _WebInventoryScreenState extends State<WebInventoryScreen> {
           enabled: !_busy,
           onPressed: () => _sendToPurchases(selected),
         ),
+        if (canSend)
+          WebButton(
+            icon: Icons.local_shipping_outlined,
+            iconOnly: narrow,
+            label: context.tr('transfer_send'),
+            onPressed: () => _sendToVenue(selected),
+          ),
         WebButton(
           icon: Icons.qr_code_2_rounded,
           iconOnly: narrow,
