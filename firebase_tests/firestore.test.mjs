@@ -5,7 +5,9 @@ import {
   arrayRemove, arrayUnion, collection, deleteDoc, deleteField, doc, getDoc,
   getDocs, increment, query, setDoc, updateDoc, where, writeBatch,
 } from 'firebase/firestore';
-import { contextOf, createEnv, emailOf, profile, seed, venue } from './helpers.mjs';
+import {
+  card, company, companyVenue, contextOf, createEnv, emailOf, profile, seed, venue,
+} from './helpers.mjs';
 
 let env;
 before(async () => { env = await createEnv(); });
@@ -60,7 +62,6 @@ describe('acceso a locales', () => {
   test('un extraño no puede leer ni listar locales', async () => {
     await assertFails(getDoc(doc(as('outsider'), R1)));
     await assertFails(getDocs(collection(as('outsider'), 'restaurants')));
-    await assertFails(getDocs(query(collection(as('outsider'), 'restaurants'), where('joinCode', '==', 'CODER1'))));
   });
 
   test('un miembro encuentra sus locales', async () => {
@@ -92,90 +93,172 @@ describe('acceso a locales', () => {
   });
 });
 
-describe('alta y baja de locales', () => {
-  const create = (uid, data, code = data.joinCode) => {
-    const db = as(uid);
-    const batch = writeBatch(db);
-    batch.set(doc(db, `restaurants/${data.id}`), data);
-    batch.set(doc(db, `joinCodes/${code}`), { restaurantId: data.id });
-    return batch.commit();
-  };
+describe('empresas', () => {
+  const create = (uid, data) => setDoc(doc(as(uid), `companies/${data.id}`), data);
 
-  test('un usuario verificado crea su local con código y ubicaciones', async () => {
-    await assertSucceeds(create('outsider', venue('r9', 'outsider')));
-    await assertSucceeds(setDoc(doc(as('outsider'), 'restaurants/r9/locations/a'), { name: 'Bodega' }));
+  test('cualquiera crea su empresa y queda como ADMIN', async () => {
+    await assertSucceeds(create('outsider', company('c9', 'outsider')));
+    await assertSucceeds(setDoc(doc(as('outsider'), 'restaurants/v9'), companyVenue('v9', 'c9')));
+    await assertSucceeds(setDoc(doc(as('outsider'), 'restaurants/v9/locations/a'), { name: 'Bodega' }));
   });
 
-  test('no se crea a nombre de otro ni con miembros agregados', async () => {
-    await assertFails(create('outsider', venue('r9', 'owner')));
-    await assertFails(create('outsider', venue('r9', 'outsider', { assignedUsers: ['outsider', 'owner'] })));
+  test('no se crea a nombre de otro, con más gente ni sin verificar', async () => {
+    await assertFails(create('outsider', company('c9', 'owner')));
+    await assertFails(create('outsider', company('c9', 'outsider', { admins: ['outsider', 'owner'] })));
+    await assertFails(create('outsider', company('c9', 'outsider', { name: '' })));
+    const db = as('outsider', { verified: false });
+    await assertFails(setDoc(doc(db, 'companies/c9'), company('c9', 'outsider')));
   });
 
-  test('no se puede robar un código existente', async () => {
-    await assertFails(create('outsider', venue('r9', 'outsider', { joinCode: 'CODER1' })));
-    await assertFails(setDoc(doc(as('other'), 'joinCodes/CODER1'), { restaurantId: 'r2' }));
-    await assertFails(deleteDoc(doc(as('other'), 'joinCodes/CODER1')));
+  test('las empresas no se ven entre ellas', async () => {
+    const mine = (uid) => getDocs(query(collection(as(uid), 'companies'), where('admins', 'array-contains', uid)));
+    assert.equal((await mine('boss')).size, 1);
+    for (const uid of ['other', 'manager', 'outsider']) {
+      await assertFails(getDoc(doc(as(uid), 'companies/c1')));
+    }
+    await assertFails(getDocs(collection(as('boss'), 'companies')));
+    await assertFails(getDoc(doc(as('other'), 'restaurants/v1')));
+    await assertFails(getDocs(query(collection(as('other'), 'restaurants'), where('companyId', '==', 'c1'))));
+    await assertFails(setDoc(doc(as('other'), 'restaurants/v9'), companyVenue('v9', 'c1')));
   });
 
-  test('el dueño puede borrar su local; el encargado no', async () => {
-    const remove = (uid) => {
-      const db = as(uid);
-      const batch = writeBatch(db);
-      batch.delete(doc(db, 'joinCodes/CODER1'));
-      batch.delete(doc(db, R1));
-      return batch.commit();
-    };
-    await assertFails(remove('manager'));
-    await assertSucceeds(remove('owner'));
+  test('el ADMIN controla todos los locales de su empresa', async () => {
+    const venues = await getDocs(query(collection(as('boss'), 'restaurants'), where('companyId', '==', 'c1')));
+    assert.equal(venues.size, 2);
+    for (const id of ['v1', 'v2']) {
+      await assertSucceeds(updateDoc(doc(as('boss'), `restaurants/${id}/inventoryItems/i1`), { quantity: 1 }));
+      await assertSucceeds(setDoc(doc(as('boss'), `restaurants/${id}/itemCosts/i1`), { averageCostPrice: 1 }));
+      await assertSucceeds(updateDoc(doc(as('boss'), `restaurants/${id}`), { name: 'Nuevo' }));
+    }
+    await assertSucceeds(deleteDoc(doc(as('boss'), 'restaurants/v2')));
+  });
+
+  test('una persona tiene un rol distinto en cada local', async () => {
+    const cost = (id) => setDoc(doc(as('manager'), `restaurants/${id}/itemCosts/i1`), { averageCostPrice: 1 });
+    await assertSucceeds(cost('v1'));
+    await assertFails(cost('v2'));
+  });
+
+  test('un local no se crea sin empresa, con personal ni cambia de empresa', async () => {
+    const put = (data) => setDoc(doc(as('boss'), 'restaurants/v9'), data);
+    await assertFails(put(venue('v9', 'boss')));
+    await assertFails(put(companyVenue('v9', 'c1', { ownerId: 'boss' })));
+    await assertFails(put(companyVenue('v9', 'c1', { assignedUsers: ['x'], userRoles: { x: 'UserRole.employee' } })));
+    await assertFails(updateDoc(doc(as('boss'), 'restaurants/v1'), { companyId: 'c2' }));
+    await assertFails(updateDoc(doc(as('manager'), 'restaurants/v1'), { name: 'X' }));
+  });
+
+  test('siempre queda un ADMIN y nadie se agrega solo', async () => {
+    const ref = (uid) => doc(as(uid), 'companies/c1');
+    await assertFails(updateDoc(ref('boss'), { admins: [], adminCards: {} }));
+    await assertFails(updateDoc(ref('boss'), { admins: ['boss', 'manager'] }));
+    await assertFails(updateDoc(ref('manager'), { admins: arrayUnion('manager') }));
+    await env.withSecurityRulesDisabled((ctx) => updateDoc(doc(ctx.firestore(), 'companies/c1'), {
+      admins: ['boss', 'owner'], 'adminCards.owner': card('owner'),
+    }));
+    await assertSucceeds(getDoc(doc(as('owner'), 'restaurants/v1')));
+    await assertSucceeds(updateDoc(ref('boss'), { admins: ['boss'], 'adminCards.owner': deleteField() }));
+    await assertFails(getDoc(doc(as('owner'), 'restaurants/v1')));
   });
 });
 
-describe('ingreso por código', () => {
-  const join = (uid, code, { role = 'UserRole.viewer', proof = true } = {}) => {
+describe('invitaciones', () => {
+  const invite = (uid, target, extra = {}) => ({
+    companyId: 'c1', companyName: 'Empresa c1', venueId: target, venueName: target,
+    role: 'UserRole.employee', email: emailOf('outsider'), invitedBy: uid,
+    createdAt: new Date(), ...extra,
+  });
+  const send = (uid, data) => setDoc(
+    doc(as(uid), `invites/${data.venueId ?? data.companyId}_${data.email}`), data);
+  const admin = { venueId: null, venueName: null, role: 'UserRole.admin' };
+
+  const accept = (uid, venueId, { role = 'UserRole.employee', spend = true, extra = {} } = {}) => {
     const db = as(uid);
     const batch = writeBatch(db);
-    batch.update(doc(db, `users/${uid}`), {
-      assignedRestaurants: arrayUnion('r1'),
-      ...(proof ? { lastJoinCode: code } : {}),
+    batch.update(doc(db, `restaurants/${venueId}`), {
+      assignedUsers: arrayUnion(uid), [`userRoles.${uid}`]: role, ...extra,
     });
-    batch.update(doc(db, R1), {
-      assignedUsers: arrayUnion(uid), [`userRoles.${uid}`]: role,
-    });
-    batch.set(doc(db, `${R1}/members/${uid}`), { uid, name: uid, email: emailOf(uid) });
+    batch.set(doc(db, `restaurants/${venueId}/members/${uid}`), { uid, name: uid, email: emailOf(uid) });
+    if (spend) batch.delete(doc(db, `invites/${venueId}_${emailOf(uid)}`));
     return batch.commit();
   };
+  const acceptAdmin = (uid) => {
+    const db = as(uid);
+    return writeBatch(db)
+      .update(doc(db, 'companies/c1'), { admins: arrayUnion(uid), [`adminCards.${uid}`]: card(uid) })
+      .delete(doc(db, `invites/c1_${emailOf(uid)}`))
+      .commit();
+  };
 
-  test('los códigos se consultan de a uno, nunca en lista', async () => {
-    await assertSucceeds(getDoc(doc(as('outsider'), 'joinCodes/CODER1')));
-    await assertFails(getDocs(collection(as('outsider'), 'joinCodes')));
+  test('el ADMIN invita a cualquier local; el gerente solo al suyo', async () => {
+    await assertSucceeds(send('boss', invite('boss', 'v1')));
+    await assertSucceeds(send('boss', invite('boss', 'v2')));
+    await assertSucceeds(send('manager', invite('manager', 'v1')));
+    await assertFails(send('manager', invite('manager', 'v2')));
+    await assertFails(send('employee', invite('employee', 'v1')));
+    await assertFails(send('other', invite('other', 'v1')));
+    await assertFails(send('other', invite('other', 'v1', { companyId: 'c2' })));
   });
 
-  test('con el código correcto entra como observador', async () => {
-    await assertSucceeds(join('outsider', 'CODER1'));
-    await assertSucceeds(getDoc(doc(as('outsider'), R1)));
+  test('solo un ADMIN nombra a otro ADMIN', async () => {
+    await assertFails(send('manager', invite('manager', null, admin)));
+    await assertFails(send('manager', invite('manager', 'v1', { role: 'UserRole.admin' })));
+    await assertFails(send('boss', invite('boss', 'v1', { role: 'UserRole.owner' })));
+    await assertSucceeds(send('boss', invite('boss', null, admin)));
+    await assertFails(acceptAdmin('employee'));
+    await assertSucceeds(acceptAdmin('outsider'));
+    await assertSucceeds(getDoc(doc(as('outsider'), 'restaurants/v2')));
   });
 
-  test('sin código o con código equivocado no entra', async () => {
-    await assertFails(join('outsider', 'MALO99'));
-    await assertFails(join('outsider', 'CODER1', { proof: false }));
+  test('entra solo el invitado, con el rol dado y una sola vez', async () => {
+    await assertFails(accept('outsider', 'v1'));
+    await send('boss', invite('boss', 'v1'));
+    await assertFails(accept('viewer', 'v1'));
+    await assertFails(accept('outsider', 'v2'));
+    await assertFails(accept('outsider', 'v1', { role: 'UserRole.restaurantManager' }));
+    await assertFails(accept('outsider', 'v1', { spend: false }));
+    await assertFails(accept('outsider', 'v1', { extra: { name: 'X' } }));
+    await assertFails(accept('outsider', 'v1', { extra: { 'userRoles.employee': 'UserRole.viewer' } }));
+    await assertSucceeds(accept('outsider', 'v1'));
+    await assertSucceeds(updateDoc(doc(as('outsider'), 'restaurants/v1/inventoryItems/i1'), { quantity: 1 }));
+    await assertFails(getDoc(doc(as('outsider'), 'restaurants/v2')));
   });
 
-  test('no puede entrar con un rol mayor', async () => {
-    await assertFails(join('outsider', 'CODER1', { role: 'UserRole.employee' }));
-    await assertFails(join('outsider', 'CODER1', { role: 'UserRole.owner' }));
+  test('sin el correo verificado no se acepta', async () => {
+    await send('boss', invite('boss', 'v1'));
+    const db = as('outsider', { verified: false });
+    await assertFails(getDoc(doc(db, `invites/v1_${emailOf('outsider')}`)));
   });
 
-  test('no puede tocar a otros miembros al entrar', async () => {
-    const db = as('outsider');
-    await updateDoc(doc(db, 'users/outsider'), { lastJoinCode: 'CODER1' });
-    await assertFails(updateDoc(doc(db, R1), {
-      assignedUsers: ['owner', 'outsider'], 'userRoles.outsider': 'UserRole.viewer',
+  test('cada uno ve las suyas; el local ve y cancela las propias', async () => {
+    await send('boss', invite('boss', 'v1'));
+    await send('boss', invite('boss', null, admin));
+    const list = (uid, field, value) => getDocs(query(collection(as(uid), 'invites'), where(field, '==', value)));
+    const adminList = (uid) => getDocs(query(collection(as(uid), 'invites'),
+      where('companyId', '==', 'c1'), where('role', '==', 'UserRole.admin')));
+    assert.equal((await list('outsider', 'email', emailOf('outsider'))).size, 2);
+    await assertFails(list('viewer', 'email', emailOf('outsider')));
+    assert.equal((await list('manager', 'venueId', 'v1')).size, 1);
+    await assertFails(list('employee', 'venueId', 'v1'));
+    assert.equal((await adminList('boss')).size, 1);
+    await assertFails(adminList('manager'));
+    const target = `invites/v1_${emailOf('outsider')}`;
+    await assertFails(deleteDoc(doc(as('employee'), target)));
+    await assertSucceeds(deleteDoc(doc(as('manager'), target)));
+  });
+
+  test('nadie se suma sin invitación, tampoco agregado por un ADMIN', async () => {
+    await assertFails(updateDoc(doc(as('boss'), 'restaurants/v1'), {
+      assignedUsers: arrayUnion('outsider'), 'userRoles.outsider': 'UserRole.employee',
     }));
-    await assertFails(updateDoc(doc(db, R1), {
-      assignedUsers: arrayUnion('outsider'),
-      'userRoles.outsider': 'UserRole.viewer',
-      'userRoles.viewer': 'UserRole.owner',
-    }));
+    await assertFails(getDoc(doc(as('outsider'), 'joinCodes/CODER1')));
+  });
+});
+
+describe('baja de locales', () => {
+  test('el dueño puede borrar su local; el encargado no', async () => {
+    await assertFails(deleteDoc(doc(as('manager'), R1)));
+    await assertSucceeds(deleteDoc(doc(as('owner'), R1)));
   });
 });
 
@@ -220,36 +303,6 @@ describe('gestión de personal', () => {
     await assertFails(setDoc(doc(as('viewer'), `${R1}/members/viewer`), card('viewer', emailOf('owner'))));
     await assertFails(setDoc(doc(as('outsider'), `${R1}/members/outsider`), card('outsider')));
     await assertFails(setDoc(doc(as('viewer'), `${R1}/members/viewer`), { ...card('viewer'), name: 5 }));
-  });
-
-  test('el dueño regenera el código', async () => {
-    const regenerate = (uid, withDoc = true) => {
-      const db = as(uid);
-      const batch = writeBatch(db);
-      batch.update(doc(db, R1), { joinCode: 'NUEVO123' });
-      if (withDoc) batch.set(doc(db, 'joinCodes/NUEVO123'), { restaurantId: 'r1' });
-      batch.delete(doc(db, 'joinCodes/CODER1'));
-      return batch.commit();
-    };
-    await assertFails(regenerate('manager'));
-    await assertFails(regenerate('owner', false));
-    await assertSucceeds(regenerate('owner'));
-  });
-
-  test('si otro local ocupó el código, el dueño igual puede regenerarlo', async () => {
-    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'joinCodes/CODER1'), { restaurantId: 'r2' }));
-    const db = as('owner');
-    const batch = writeBatch(db);
-    batch.update(doc(db, R1), { joinCode: 'NUEVO123' });
-    batch.set(doc(db, 'joinCodes/NUEVO123'), { restaurantId: 'r1' });
-    await assertSucceeds(batch.commit());
-  });
-
-  test('el dueño registra el código de un local anterior a joinCodes', async () => {
-    await env.withSecurityRulesDisabled((ctx) => deleteDoc(doc(ctx.firestore(), 'joinCodes/CODER1')));
-    const ref = (uid) => doc(as(uid), 'joinCodes/CODER1');
-    await assertFails(setDoc(ref('other'), { restaurantId: 'r1' }));
-    await assertSucceeds(setDoc(ref('owner'), { restaurantId: 'r1' }));
   });
 });
 

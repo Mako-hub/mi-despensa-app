@@ -20,11 +20,20 @@ service cloud.firestore {
             .data.get('role', '') in ['UserRole.admin', 'UserRole.globalManager'];
     }
 
+    // Los ADMIN de una empresa son dueños de todos sus locales. Se leen de la
+    // empresa: así quitar a uno le corta el acceso a todos a la vez.
+    function isCompanyAdmin(companyId) {
+      return companyId is string && companyId != ''
+        && request.auth.uid in
+          get(/databases/$(database)/documents/companies/$(companyId)).data.admins;
+    }
+
     // Rol según un documento de restaurante ya leído. Los permisos se evalúan
     // siempre sobre el estado PREVIO a la escritura: con getAfter() alguien
     // podría nombrarse dueño y autorizarse en la misma operación.
     function roleIn(venue) {
       return venue.get('ownerId', '') == request.auth.uid
+          || isCompanyAdmin(venue.get('companyId', ''))
         ? 'UserRole.owner'
         : (request.auth.uid in venue.get('assignedUsers', [])
             ? venue.get('userRoles', {}).get(request.auth.uid, 'UserRole.viewer')
@@ -91,72 +100,150 @@ service cloud.firestore {
       allow update: if isGlobalAdmin() || (
         isSelf()
         && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'email', 'assignedRestaurants', 'lastJoinCode'])
+            .hasOnly(['name', 'email', 'assignedRestaurants'])
         && isOwnEmail(request.resource.data.email)
       );
       allow delete: if isGlobalAdmin();
     }
 
-    // Índice código → local. Se consulta por código exacto, nunca en lista.
-    match /joinCodes/{code} {
-      allow get: if isVerified();
+    function ownEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // La empresa agrupa los locales. Ninguna ve a las demás.
+    match /companies/{companyId} {
+      // Aceptar la invitación de ADMIN: agrega solo a quien la recibió y la
+      // gasta en la misma operación.
+      function isAcceptingAdminInvite() {
+        let data = request.resource.data;
+        let uid = request.auth.uid;
+        let invite = /databases/$(database)/documents/invites/$(companyId + '_' + ownEmail());
+        return !(uid in resource.data.admins)
+          && data.diff(resource.data).affectedKeys().hasOnly(['admins', 'adminCards'])
+          && data.admins == resource.data.admins.concat([uid])
+          && isOwnCard(data.adminCards, resource.data.adminCards)
+          && get(invite).data.role == 'UserRole.admin'
+          && !existsAfter(invite);
+      }
+
+      function isOwnCard(after, before) {
+        return after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+          && isOwnEmail(after[request.auth.uid].email);
+      }
+
+      // Un ADMIN quita a otros, pero nadie entra sin invitación y siempre
+      // queda al menos uno.
+      function isValidAdminUpdate() {
+        let data = request.resource.data;
+        return data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'admins', 'adminCards'])
+          && isValidName(data.name)
+          && data.admins.size() > 0
+          && resource.data.admins.hasAll(data.admins)
+          && data.admins.toSet().hasAll(data.adminCards.keys());
+      }
+
+      function isValidName(name) {
+        return name is string && name.size() > 0 && name.size() <= 120;
+      }
+
+      allow read: if isVerified()
+        && (request.auth.uid in resource.data.admins || isGlobalAdmin());
       allow create: if isVerified()
-        && code.size() >= 6
-        && request.resource.data.keys().hasOnly(['restaurantId'])
-        && venueDataAfter(request.resource.data.restaurantId).joinCode == code
-        && (
-          roleIn(venueDataAfter(request.resource.data.restaurantId)) == 'UserRole.owner'
-          || isGlobalAdmin()
-        );
-      allow delete: if isVerified()
-        && (resource == null || canManageStaff(resource.data.restaurantId));
+        && request.resource.data.keys().hasOnly(['id', 'name', 'admins', 'adminCards'])
+        && isValidName(request.resource.data.name)
+        && request.resource.data.admins == [request.auth.uid]
+        && isOwnCard(request.resource.data.adminCards, {});
+      allow update: if isVerified() && (
+        isAcceptingAdminInvite()
+        || (request.auth.uid in resource.data.admins && isValidAdminUpdate())
+      );
+    }
+
+    // Invitación para un correo: a un local con un rol, o a ser ADMIN. Una por
+    // correo y destino: el id es {local o empresa}_{correo}.
+    match /invites/{inviteId} {
+      function canInvite(data) {
+        return data.role == 'UserRole.admin'
+          ? isCompanyAdmin(data.companyId)
+          : canManageRestaurant(data.venueId);
+      }
+
+      function isValidInvite() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['companyId', 'companyName', 'venueId',
+              'venueName', 'role', 'email', 'invitedBy', 'createdAt'])
+          && data.email is string
+          && data.email == data.email.lower()
+          && data.invitedBy == request.auth.uid
+          && data.companyName is string
+          && (data.role == 'UserRole.admin'
+            ? data.venueId == null && inviteId == data.companyId + '_' + data.email
+            : data.role in ['UserRole.restaurantManager', 'UserRole.employee', 'UserRole.viewer']
+              && inviteId == data.venueId + '_' + data.email
+              && venueData(data.venueId).companyId == data.companyId);
+      }
+
+      // Cada condición mira un solo dato: las listas se piden por correo, por
+      // local o por empresa.
+      allow read, delete: if isVerified() && (
+        resource.data.email == ownEmail()
+        || canManageRestaurant(resource.data.venueId)
+        || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isVerified()
+        && isValidInvite() && canInvite(request.resource.data);
+      allow update: if isVerified()
+        && canInvite(resource.data)
+        && isValidInvite() && canInvite(request.resource.data);
     }
 
     match /restaurants/{restaurantId} {
+      // Los locales nacen dentro de una empresa y sin personal: sus ADMIN ya
+      // tienen acceso y el resto entra invitado.
       function isValidNewVenue() {
         let data = request.resource.data;
-        return data.ownerId == request.auth.uid
-          && data.assignedUsers == [request.auth.uid]
-          && data.userRoles.keys().hasOnly([request.auth.uid])
-          && data.userRoles[request.auth.uid] == 'UserRole.owner'
-          && joinCodePointsHere(data.joinCode);
+        return isCompanyAdmin(data.companyId)
+          && data.ownerId == ''
+          && data.assignedUsers == []
+          && data.userRoles.size() == 0;
       }
 
-      function joinCodePointsHere(code) {
-        return getAfter(/databases/$(database)/documents/joinCodes/$(code))
-          .data.restaurantId == restaurantId;
-      }
-
+      // Se cambian roles o se quita gente; sumar es solo con invitación.
       function isValidStaffUpdate() {
         let data = request.resource.data;
         return data.ownerId == resource.data.ownerId
-          && data.ownerId in data.assignedUsers
-          && (data.joinCode == resource.data.joinCode || joinCodePointsHere(data.joinCode));
+          && data.get('companyId', '') == resource.data.get('companyId', '')
+          && (data.ownerId == '' || data.ownerId in data.assignedUsers)
+          && resource.data.assignedUsers.hasAll(data.assignedUsers)
+          && data.assignedUsers.toSet().hasAll(data.userRoles.keys());
       }
 
-      // Alta propia como observador. El código se demuestra escribiéndolo en
-      // el perfil privado (lastJoinCode) dentro del mismo batch.
-      function isJoiningWithCode() {
+      // Alta propia con el rol de la invitación, que se gasta en la misma
+      // operación.
+      function isAcceptingInvite() {
         let data = request.resource.data;
         let uid = request.auth.uid;
+        let path = /databases/$(database)/documents/invites/$(restaurantId + '_' + ownEmail());
+        let invite = get(path).data;
         return !(uid in resource.data.assignedUsers)
           && data.diff(resource.data).affectedKeys().hasOnly(['assignedUsers', 'userRoles'])
           && data.assignedUsers == resource.data.assignedUsers.concat([uid])
           && data.userRoles.diff(resource.data.userRoles).affectedKeys().hasOnly([uid])
-          && data.userRoles[uid] == 'UserRole.viewer'
-          && resource.data.joinCode.size() >= 6
-          && getAfter(/databases/$(database)/documents/users/$(uid))
-              .data.get('lastJoinCode', '') == resource.data.joinCode;
+          && data.userRoles[uid] == invite.role
+          && invite.companyId == resource.data.companyId
+          && !existsAfter(path);
       }
 
       allow read: if isVerified() && (
         request.auth.uid in resource.data.assignedUsers
         || resource.data.ownerId == request.auth.uid
+        || isCompanyAdmin(resource.data.get('companyId', ''))
         || isGlobalAdmin()
       );
       allow create: if isVerified() && isValidNewVenue();
       allow update: if isVerified() && (
-        isJoiningWithCode()
+        isAcceptingInvite()
         || (
           (roleIn(resource.data) == 'UserRole.owner' || isGlobalAdmin())
           && isValidStaffUpdate()

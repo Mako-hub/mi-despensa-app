@@ -40,7 +40,6 @@ void main() {
       ownerId: 'u',
       assignedUsers: ['u'],
       userRoles: {},
-      joinCode: 'AAAA1111',
     );
     config = AppConfigProvider(auth, firestore);
     inventory = InventoryManagementProvider(firestore);

@@ -38,9 +38,19 @@ export const venue = (id, ownerId, extra = {}) => ({
   ownerId,
   assignedUsers: [ownerId],
   userRoles: { [ownerId]: 'UserRole.owner' },
-  joinCode: `CODE${id.toUpperCase()}`,
   locationsInitialized: true,
   ...extra,
+});
+
+export const card = (uid) => ({ name: uid, email: emailOf(uid) });
+
+export const company = (id, uid, extra = {}) => ({
+  id, name: `Empresa ${id}`, admins: [uid], adminCards: { [uid]: card(uid) }, ...extra,
+});
+
+/** Local de una empresa: sin dueño propio, lo manejan sus ADMIN. */
+export const companyVenue = (id, companyId, extra = {}) => ({
+  ...venue(id, ''), companyId, assignedUsers: [], userRoles: {}, ...extra,
 });
 
 /** Local r1 con un usuario por rol, local r2 ajeno y un usuario sin local. */
@@ -69,8 +79,21 @@ export async function seed(env) {
       }),
     );
     await put('restaurants/r2', venue('r2', 'other'));
-    await put('joinCodes/CODER1', { restaurantId: 'r1' });
-    await put('joinCodes/CODER2', { restaurantId: 'r2' });
+
+    // Empresa c1 con dos locales; c2 es de otra gente.
+    await put('users/boss', profile('boss'));
+    await put('companies/c1', company('c1', 'boss'));
+    await put('companies/c2', company('c2', 'other'));
+    for (const id of ['v1', 'v2']) {
+      await put(`restaurants/${id}`, companyVenue(id, 'c1', {
+        assignedUsers: ['manager', 'employee'],
+        userRoles: {
+          manager: id === 'v1' ? 'UserRole.restaurantManager' : 'UserRole.employee',
+          employee: 'UserRole.employee',
+        },
+      }));
+      await put(`restaurants/${id}/inventoryItems/i1`, { quantity: 5 });
+    }
     await put('restaurants/r1/members/employee', {
       uid: 'employee',
       name: 'employee',

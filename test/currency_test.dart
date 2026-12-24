@@ -20,7 +20,6 @@ Restaurant venue(String id, {String? currency}) => Restaurant(
       ownerId: 'u',
       assignedUsers: ['u'],
       userRoles: {'u': UserRole.owner.toString()},
-      joinCode: 'AAAAAA',
       currency: currency,
     );
 

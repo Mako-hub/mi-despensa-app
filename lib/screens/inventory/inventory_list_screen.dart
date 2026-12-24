@@ -16,6 +16,7 @@ import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_card.dart';
 import 'package:mi_despensa_app/widgets/simple_scanner_screen.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
+import 'package:mi_despensa_app/widgets/invite_dialogs.dart';
 import 'package:mi_despensa_app/widgets/venue_dialogs.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 
@@ -1178,7 +1179,9 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           : context.tr('no_restaurants_title'),
       message: hasRestaurants
           ? context.tr('select_restaurant_msg')
-          : context.tr('no_restaurants_msg'),
+          : appConfig.canCreateRestaurant
+              ? context.tr('first_venue_msg')
+              : context.tr('no_restaurants_msg', {'email': user?.email ?? ''}),
       action: hasRestaurants
           ? ElevatedButton.icon(
               icon: const Icon(Icons.storefront_outlined, size: 19),
@@ -1188,6 +1191,17 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                for (final invite in appConfig.pendingInvites) ...[
+                  ElevatedButton.icon(
+                    icon:
+                        const Icon(Icons.mark_email_unread_outlined, size: 19),
+                    label: Text(
+                        context.tr('invite_received', {'place': invite.place})),
+                    onPressed: () =>
+                        showInviteReplyDialog(context, appConfig, invite),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 if (appConfig.canCreateRestaurant) ...[
                   ElevatedButton.icon(
                     icon: const Icon(Icons.add_business_outlined, size: 19),
@@ -1211,17 +1225,40 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                         : () => _createDemoRestaurant(appConfig),
                   ),
                 ],
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
-                  label: Text(context.tr('join_with_code')),
-                  onPressed: _isSeedingDemo
-                      ? null
-                      : () => showJoinVenueDialog(context, appConfig),
-                ),
+                if (appConfig.canCreateCompany) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                    label: Text(context.tr('invite_check')),
+                    onPressed: () => _checkInvites(appConfig),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.apartment_rounded, size: 19),
+                    label: Text(context.tr('company_create')),
+                    onPressed: () =>
+                        showCreateCompanyDialog(context, appConfig),
+                  ),
+                ],
               ],
             ),
     );
+  }
+
+  Future<void> _checkInvites(AppConfigProvider appConfig) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final lang = context.langCodeRead;
+    String? message;
+    try {
+      await appConfig.refreshAccess();
+      if (appConfig.pendingInvites.isEmpty && appConfig.venues.isEmpty) {
+        message = AppStrings.translate(lang, 'invite_none');
+      }
+    } catch (e) {
+      message = AppStrings.translate(lang, 'error_with_detail', {'error': e});
+    }
+    if (message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   void _showRestaurantSelector(AppConfigProvider appConfig) {
@@ -1264,8 +1301,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                 style: TextStyle(
                                     fontWeight:
                                         isSelected ? FontWeight.bold : null)),
-                            subtitle: Text(context.tr(
-                                'token_label', {'code': restaurant.joinCode})),
+                            subtitle: Text(restaurant.address),
                             trailing: isSelected
                                 ? Icon(Icons.check_circle_rounded,
                                     size: 18,
@@ -1302,19 +1338,21 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                     showCreateVenueDialog(context, appConfig);
                   },
                 ),
-              ListTile(
-                leading: TintedIcon(
-                  icon: Icons.qr_code_scanner_rounded,
-                  color: Theme.of(dialogCtx).colorScheme.primary,
-                  size: 38,
-                  iconSize: 19,
+              for (final invite in appConfig.pendingInvites)
+                ListTile(
+                  leading: TintedIcon(
+                    icon: Icons.mark_email_unread_outlined,
+                    color: Theme.of(dialogCtx).colorScheme.primary,
+                    size: 38,
+                    iconSize: 19,
+                  ),
+                  title: Text(
+                      dialogCtx.tr('invite_received', {'place': invite.place})),
+                  onTap: () {
+                    Navigator.pop(dialogCtx);
+                    showInviteReplyDialog(context, appConfig, invite);
+                  },
                 ),
-                title: Text(dialogCtx.tr('join_with_code')),
-                onTap: () {
-                  Navigator.pop(dialogCtx);
-                  showJoinVenueDialog(context, appConfig);
-                },
-              ),
             ],
           ),
         ),

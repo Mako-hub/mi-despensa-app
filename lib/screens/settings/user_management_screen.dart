@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
+import 'package:mi_despensa_app/widgets/invite_dialogs.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
 
 class UserManagementScreen extends StatefulWidget {
@@ -19,6 +18,7 @@ class UserManagementScreen extends StatefulWidget {
 class _UserManagementScreenState extends State<UserManagementScreen> {
   bool _isLoading = false;
   List<AppUser> _restaurantUsers = [];
+  List<Invite> _invites = const [];
 
   @override
   void initState() {
@@ -34,10 +34,20 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
       final restaurant = appConfig.selectedRestaurant;
 
       if (restaurant != null) {
-        final users = await firestore.getRestaurantMembers(restaurant);
+        final companyId = restaurant.companyId;
+        final (users, venueInvites, adminInvites) = await (
+          firestore.getRestaurantMembers(restaurant),
+          companyId == null
+              ? Future.value(const <Invite>[])
+              : firestore.getVenueInvites(restaurant.id),
+          companyId != null && appConfig.isCompanyAdmin(companyId)
+              ? firestore.getAdminInvites(companyId)
+              : Future.value(const <Invite>[]),
+        ).wait;
         if (!mounted) return;
         setState(() {
           _restaurantUsers = users;
+          _invites = [...adminInvites, ...venueInvites];
         });
       }
     } catch (e) {
@@ -105,49 +115,50 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     }
   }
 
-  Future<void> _regenerateCode(AppConfigProvider appConfig) async {
-    final resId = appConfig.selectedRestaurant?.id;
-    if (resId == null) return;
-
-    final confirm = await showDialog<bool>(
+  Future<void> _removeAdmin(
+      AppUser admin, Company company, AppConfigProvider appConfig) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(ctx.tr('regenerate_code_title')),
-        content: Text(ctx.tr('regenerate_code_msg')),
+        title: Text(ctx.tr('admin_remove_title')),
+        content: Text(ctx.tr('admin_remove_msg', {
+          'user': admin.name ?? admin.email ?? '',
+          'company': company.name,
+        })),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: Text(ctx.tr('cancel'))),
           ElevatedButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(ctx.tr('regenerate_btn')),
+            child: Text(ctx.tr('revoke_access_btn')),
           ),
         ],
       ),
     );
+    if (confirmed != true || !mounted) return;
+    await _run(() => appConfig.removeCompanyAdmin(admin.uid, company.id),
+        'access_revoked_msg');
+  }
 
-    if (confirm != true || !mounted) return;
-    setState(() => _isLoading = true);
+  Future<void> _cancelInvite(Invite invite) async {
+    final firestore = Provider.of<FirestoreService>(context, listen: false);
+    await _run(() => firestore.deleteInvite(invite), 'invite_cancelled');
+    if (mounted) await _loadUsers();
+  }
+
+  /// Hace [task] y avisa [done] o el error.
+  Future<void> _run(Future<void> Function() task, String done) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final lang = context.langCodeRead;
+    String message;
     try {
-      final newCode = await appConfig.regenerateJoinCode(resId);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                context.trRead('new_code_generated_msg', {'code': newCode})),
-          ),
-        );
-      }
+      await task();
+      message = AppStrings.translate(lang, done);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text(context.trRead('error_with_detail', {'error': e}))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
+      message = AppStrings.translate(lang, 'error_with_detail', {'error': e});
     }
+    messenger.showSnackBar(SnackBar(content: Text(message)));
   }
 
   Future<void> _deleteRestaurant(AppConfigProvider appConfig) async {
@@ -205,6 +216,15 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
   Widget build(BuildContext context) {
     final appConfig = Provider.of<AppConfigProvider>(context);
     final restaurant = appConfig.selectedRestaurant;
+    final canEdit =
+        restaurant != null && appConfig.canManageStaff(restaurant.id);
+    final company = appConfig.companyById(restaurant?.companyId);
+    // Quien ya es ADMIN no se repite como parte del equipo.
+    final team = [
+      ...?company?.admins,
+      for (final user in _restaurantUsers)
+        if (!(company?.hasAdmin(user.uid) ?? false)) user,
+    ];
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
 
@@ -221,12 +241,14 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildQRCard(restaurant.joinCode, appConfig),
-                  const SizedBox(height: 20),
+                  if (restaurant.companyId != null) ...[
+                    _buildInviteCard(appConfig),
+                    const SizedBox(height: 20),
+                  ],
                   SectionHeader(
                     title: context.tr('linked_users_section'),
-                    subtitle: context.trPlural(
-                        'linked_users_count', _restaurantUsers.length),
+                    subtitle:
+                        context.trPlural('linked_users_count', team.length),
                   ),
                   if (_isLoading)
                     const Padding(
@@ -234,132 +256,80 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                       child: Center(child: CircularProgressIndicator()),
                     )
                   else
-                    _buildUsersList(appConfig, restaurant),
-                  const SizedBox(height: 24),
-                  SectionHeader(title: context.tr('danger_zone_section')),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: const TintedIcon(
-                        icon: Icons.delete_forever_outlined,
-                        color: AppColors.danger,
-                      ),
-                      title: Text(
-                        context.tr('delete_venue_title_btn'),
-                        style: const TextStyle(
+                    _buildUsersList(appConfig, restaurant, company, team),
+                  if (canEdit) ...[
+                    const SizedBox(height: 24),
+                    SectionHeader(title: context.tr('danger_zone_section')),
+                    Card(
+                      margin: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: const TintedIcon(
+                          icon: Icons.delete_forever_outlined,
                           color: AppColors.danger,
-                          fontWeight: FontWeight.w600,
                         ),
+                        title: Text(
+                          context.tr('delete_venue_title_btn'),
+                          style: const TextStyle(
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          context.tr('delete_venue_sub'),
+                          style: TextStyle(fontSize: 12, color: muted),
+                        ),
+                        trailing:
+                            Icon(Icons.chevron_right_rounded, color: muted),
+                        onTap: _isLoading
+                            ? null
+                            : () => _deleteRestaurant(appConfig),
                       ),
-                      subtitle: Text(
-                        context.tr('delete_venue_sub'),
-                        style: TextStyle(fontSize: 12, color: muted),
-                      ),
-                      trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                      onTap: _isLoading
-                          ? null
-                          : () => _deleteRestaurant(appConfig),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
     );
   }
 
-  Widget _buildQRCard(String code, AppConfigProvider appConfig) {
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.55);
-
+  Widget _buildInviteCard(AppConfigProvider appConfig) {
+    final muted =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
+    final lang = context.langCode;
     return Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                const TintedIcon(icon: Icons.qr_code_2_rounded, size: 46),
-                const SizedBox(width: 13),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        context.tr('invite_code_title'),
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: -0.2,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        context.tr('invite_code_sub'),
-                        style: TextStyle(fontSize: 12, color: muted),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: QrImageView(
-                data: code,
-                version: QrVersions.auto,
-                size: 190,
-                backgroundColor: Colors.white,
+      child: Column(
+        children: [
+          ListTile(
+            leading: const TintedIcon(icon: Icons.person_add_alt_1_outlined),
+            title: Text(context.tr('invite_title'),
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Icon(Icons.chevron_right_rounded, color: muted),
+            onTap: () async {
+              if (await showInviteDialog(context, appConfig) && mounted) {
+                await _loadUsers();
+              }
+            },
+          ),
+          for (final invite in _invites)
+            ListTile(
+              title: Text(invite.email, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${context.tr('invites_pending')} · '
+                  '${AppStrings.roleLabel(lang, invite.role)}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.close_rounded),
+                tooltip: context.tr('invite_cancel'),
+                onPressed: () => _cancelInvite(invite),
               ),
             ),
-            const SizedBox(height: 14),
-            Text(
-              code,
-              style: const TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 4,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.copy_rounded, size: 17),
-                  label: Text(context.tr('copy_code_btn')),
-                  onPressed: () async {
-                    await Clipboard.setData(ClipboardData(text: code));
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                          content: Text(context.trRead('code_copied_msg'))),
-                    );
-                  },
-                ),
-                const SizedBox(width: 8),
-                TextButton.icon(
-                  icon: const Icon(Icons.refresh_rounded, size: 17),
-                  label: Text(context.tr('regenerate_btn')),
-                  onPressed:
-                      _isLoading ? null : () => _regenerateCode(appConfig),
-                ),
-              ],
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildUsersList(AppConfigProvider appConfig, Restaurant restaurant) {
-    if (_restaurantUsers.isEmpty) {
+  Widget _buildUsersList(AppConfigProvider appConfig, Restaurant restaurant,
+      Company? company, List<AppUser> team) {
+    if (team.isEmpty) {
       return Card(
         margin: EdgeInsets.zero,
         child: EmptyState(
@@ -373,6 +343,7 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
     final muted =
         Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.55);
     final lang = context.langCode;
+    final canEdit = appConfig.canManageStaff(restaurant.id);
 
     return LayoutBuilder(
       builder: (_, constraints) {
@@ -386,11 +357,11 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
         return Wrap(
           spacing: gap,
           runSpacing: gap,
-          children: _restaurantUsers.map((user) {
+          children: team.map((user) {
             final isMe = user.uid == appConfig.currentUser?.uid;
             final isOwner = user.uid == restaurant.ownerId;
-            final effectiveRole = restaurant.roleForUser(user.uid) ?? user.role;
-            final roleText = AppStrings.roleLabel(lang, effectiveRole);
+            final isAdmin = company?.hasAdmin(user.uid) ?? false;
+            final roleText = AppStrings.roleLabel(lang, user.role);
             final name = user.name?.trim().isNotEmpty == true
                 ? user.name!
                 : (user.email ?? context.tr('unnamed_user'));
@@ -458,64 +429,71 @@ class _UserManagementScreenState extends State<UserManagementScreen> {
                           ],
                         ),
                       ),
-                      if (!isMe && !isOwner)
+                      if (canEdit && !isMe && !isOwner)
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            PopupMenuButton<UserRole>(
-                              icon: Icon(Icons.manage_accounts_outlined,
-                                  color: muted, size: 20),
-                              tooltip: context.tr('change_role_tooltip'),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                            if (!isAdmin)
+                              PopupMenuButton<UserRole>(
+                                icon: Icon(Icons.manage_accounts_outlined,
+                                    color: muted, size: 20),
+                                tooltip: context.tr('change_role_tooltip'),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                onSelected: (newRole) async {
+                                  try {
+                                    await appConfig.updateUserRoleInRestaurant(
+                                        user.uid, restaurant.id, newRole);
+                                    if (mounted) {
+                                      final newRoleLabel = AppStrings.roleLabel(
+                                          context.langCodeRead, newRole);
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(context.trRead(
+                                              'role_updated_msg',
+                                              {'role': newRoleLabel})),
+                                        ),
+                                      );
+                                    }
+                                    _loadUsers();
+                                  } catch (e) {
+                                    if (mounted) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(context.trRead(
+                                              'error_with_detail',
+                                              {'error': e})),
+                                        ),
+                                      );
+                                    }
+                                  }
+                                },
+                                itemBuilder: (menuCtx) => [
+                                  PopupMenuItem(
+                                    value: UserRole.restaurantManager,
+                                    child: Text(menuCtx.tr('role_opt_manager')),
+                                  ),
+                                  PopupMenuItem(
+                                    value: UserRole.employee,
+                                    child:
+                                        Text(menuCtx.tr('role_opt_employee')),
+                                  ),
+                                  PopupMenuItem(
+                                    value: UserRole.viewer,
+                                    child: Text(menuCtx.tr('role_opt_viewer')),
+                                  ),
+                                ],
                               ),
-                              onSelected: (newRole) async {
-                                try {
-                                  await appConfig.updateUserRoleInRestaurant(
-                                      user.uid, restaurant.id, newRole);
-                                  if (mounted) {
-                                    final newRoleLabel = AppStrings.roleLabel(
-                                        context.langCodeRead, newRole);
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(context.trRead(
-                                            'role_updated_msg',
-                                            {'role': newRoleLabel})),
-                                      ),
-                                    );
-                                  }
-                                  _loadUsers();
-                                } catch (e) {
-                                  if (mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(context.trRead(
-                                            'error_with_detail', {'error': e})),
-                                      ),
-                                    );
-                                  }
-                                }
-                              },
-                              itemBuilder: (menuCtx) => [
-                                PopupMenuItem(
-                                  value: UserRole.restaurantManager,
-                                  child: Text(menuCtx.tr('role_opt_manager')),
-                                ),
-                                PopupMenuItem(
-                                  value: UserRole.employee,
-                                  child: Text(menuCtx.tr('role_opt_employee')),
-                                ),
-                                PopupMenuItem(
-                                  value: UserRole.viewer,
-                                  child: Text(menuCtx.tr('role_opt_viewer')),
-                                ),
-                              ],
-                            ),
                             IconButton(
                               icon: const Icon(Icons.person_remove_outlined,
                                   color: AppColors.danger, size: 20),
                               tooltip: context.tr('revoke_access_btn'),
-                              onPressed: () => _revokeUser(user, appConfig),
+                              onPressed: () => company != null && isAdmin
+                                  ? _removeAdmin(user, company, appConfig)
+                                  : _revokeUser(user, appConfig),
                             ),
                           ],
                         ),

@@ -130,7 +130,6 @@ void main() {
         ownerId: role == UserRole.owner ? 'u' : 'otro',
         assignedUsers: ['u'],
         userRoles: {'u': role.toString()},
-        joinCode: 'AAAAAA',
       );
       firestore.inventory['r1'] = {'Lomo': priced('Lomo')};
       final config = AppConfigProvider(FakeAuthService(), firestore);

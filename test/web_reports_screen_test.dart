@@ -231,7 +231,6 @@ void main() {
         ownerId: 'u',
         assignedUsers: ['u'],
         userRoles: {},
-        joinCode: 'AAAA1111',
       );
       final config = AppConfigProvider(FakeAuthService(), firestore);
       await config.syncAfterAuth(AppUser(

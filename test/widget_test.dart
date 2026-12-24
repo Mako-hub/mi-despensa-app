@@ -67,7 +67,6 @@ void main() {
           'uid-mgr': UserRole.restaurantManager.toString(),
           'uid-emp': UserRole.employee.toString(),
         },
-        joinCode: 'ABC123',
       );
 
       expect(restaurant.roleForUser('uid-owner'), UserRole.owner);

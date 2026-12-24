@@ -88,7 +88,9 @@ class FakeFirestoreService implements FirestoreService {
   final Map<String, AppUser> users = {};
   final Map<String, Restaurant> restaurants = {};
   final Map<String, Map<String, Product>> products = {};
-  final List<(String, String, bool)> accessSyncs = [];
+  final List<(String, String)> accessSyncs = [];
+  final Map<String, Company> companies = {};
+  final Map<String, Invite> invites = {};
   final Map<String, Map<String, InventoryItem>> inventory = {};
   final Map<String, Map<String, InventoryLocation>> locations = {};
   final Map<String, Map<String, ProductCategory>> categories = {};
@@ -123,8 +125,16 @@ class FakeFirestoreService implements FirestoreService {
   Future<List<AppUser>> getAllUsers() async => users.values.toList();
 
   @override
-  Future<List<AppUser>> getRestaurantMembers(Restaurant restaurant) async =>
-      [for (final uid in restaurant.assignedUsers) users[uid]!];
+  Future<List<AppUser>> getRestaurantMembers(Restaurant restaurant) async => [
+        for (final uid in restaurant.assignedUsers)
+          AppUser(
+            uid: uid,
+            name: users[uid]?.name,
+            email: users[uid]?.email,
+            role: restaurant.roleForUser(uid) ?? UserRole.viewer,
+            assignedRestaurants: [restaurant.id],
+          ),
+      ];
 
   @override
   Future<void> removeUserFromRestaurant(
@@ -164,9 +174,12 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<Restaurant>> getRestaurantsByUser(String userId) async {
+  Future<List<Restaurant>> getRestaurantsByUser(String userId,
+      {Iterable<String> companyIds = const []}) async {
     return restaurants.values
-        .where((r) => r.assignedUsers.contains(userId))
+        .where((r) =>
+            r.assignedUsers.contains(userId) ||
+            companyIds.contains(r.companyId))
         .toList();
   }
 
@@ -191,36 +204,65 @@ class FakeFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<String?> getRestaurantIdByJoinCode(String joinCode) async {
-    for (final r in restaurants.values) {
-      if (r.joinCode == joinCode) return r.id;
+  Future<void> syncRestaurantAccess(AppUser user, Restaurant restaurant) async {
+    accessSyncs.add((user.uid, restaurant.id));
+  }
+
+  @override
+  Future<Company> createCompany(String name, AppUser admin) async =>
+      companies['c${companies.length + 1}'] =
+          Company(id: 'c${companies.length + 1}', name: name, admins: [admin]);
+
+  @override
+  Future<List<Company>> getCompaniesByAdmin(String userId) async =>
+      companies.values.where((c) => c.hasAdmin(userId)).toList();
+
+  void _setAdmins(String companyId, List<AppUser> admins) =>
+      companies[companyId] = Company(
+          id: companyId, name: companies[companyId]!.name, admins: admins);
+
+  @override
+  Future<void> removeCompanyAdmin(String userId, String companyId) async =>
+      _setAdmins(companyId, [
+        for (final admin in companies[companyId]!.admins)
+          if (admin.uid != userId) admin,
+      ]);
+
+  @override
+  Future<List<Invite>> getInvitesForEmail(String email) async =>
+      invites.values.where((i) => i.email == email.toLowerCase()).toList();
+
+  @override
+  Future<List<Invite>> getVenueInvites(String restaurantId) async =>
+      invites.values.where((i) => i.venueId == restaurantId).toList();
+
+  @override
+  Future<List<Invite>> getAdminInvites(String companyId) async => invites.values
+      .where((i) => i.companyId == companyId && i.role == UserRole.admin)
+      .toList();
+
+  @override
+  Future<void> createInvites(List<Invite> created) async =>
+      invites.addAll({for (final invite in created) invite.id: invite});
+
+  @override
+  Future<void> deleteInvite(Invite invite) async => invites.remove(invite.id);
+
+  @override
+  Future<void> acceptInvite(AppUser user, Invite invite) async {
+    if (invites.remove(invite.id) == null) throw Exception('sin invitación');
+    final venueId = invite.venueId;
+    if (venueId == null) {
+      _setAdmins(
+          invite.companyId, [...companies[invite.companyId]!.admins, user]);
+      return;
     }
-    return null;
-  }
-
-  @override
-  Future<void> joinRestaurant(
-      AppUser user, String restaurantId, String joinCode) async {
-    final r = restaurants[restaurantId]!;
-    restaurants[restaurantId] = r.copyWith(
+    final r = restaurants[venueId]!;
+    users[user.uid] = user;
+    restaurants[venueId] = r.copyWith(
       assignedUsers: [...r.assignedUsers, user.uid],
-      userRoles: {...r.userRoles, user.uid: UserRole.viewer.toString()},
+      userRoles: {...r.userRoles, user.uid: invite.role.toString()},
     );
-  }
-
-  @override
-  Future<void> replaceJoinCode(Restaurant restaurant, String newCode) async {
-    restaurants[restaurant.id] =
-        restaurants[restaurant.id]!.copyWith(joinCode: newCode);
-  }
-
-  @override
-  Future<void> syncRestaurantAccess(
-    AppUser user,
-    Restaurant restaurant, {
-    required bool canManageStaff,
-  }) async {
-    accessSyncs.add((user.uid, restaurant.id, canManageStaff));
   }
 
   @override
@@ -607,7 +649,8 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 20));
 
       expect(config.currentUser?.uid, 'u1');
-      expect(config.canCreateRestaurant, isTrue);
+      expect(config.canCreateRestaurant, isFalse);
+      expect(config.canCreateCompany, isTrue);
     });
 
     test('bloquea acceso hasta verificar correo y desbloquea al confirmar',
@@ -650,7 +693,6 @@ void main() {
           'u-emp': UserRole.employee.toString(),
           'u-view': UserRole.viewer.toString(),
         },
-        joinCode: 'JOIN01',
         locationsInitialized: true,
       );
       firestore.restaurants['r1'] = res;
@@ -714,7 +756,6 @@ void main() {
           'u-owner': UserRole.owner.toString(),
           'u-worker': UserRole.employee.toString(),
         },
-        joinCode: 'CODE11',
       );
 
       auth.emitUser(owner);
@@ -731,53 +772,21 @@ void main() {
           isFalse);
     });
 
-    test('joinRestaurantByCode preserva locationsInitialized y agrega miembro',
-        () async {
-      final user = AppUser(
-          uid: 'u2',
-          email: 'u2@test.com',
-          role: UserRole.viewer,
-          assignedRestaurants: []);
-      firestore.users['u2'] = user;
-      firestore.restaurants['r1'] = Restaurant(
-        id: 'r1',
-        name: 'Resto 1',
-        address: 'Dir 1',
-        ownerId: 'u-owner',
-        assignedUsers: ['u-owner'],
-        userRoles: {'u-owner': UserRole.owner.toString()},
-        joinCode: 'XYZ999',
-        locationsInitialized: true,
-      );
-
-      auth.emitUser(user);
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-
-      await config.joinRestaurantByCode('xyz999');
-
-      expect(config.selectedRestaurant?.id, 'r1');
-      expect(config.selectedRestaurant?.locationsInitialized, isTrue);
-      expect(firestore.restaurants['r1']!.assignedUsers, contains('u2'));
-    });
-
-    group('sesión y códigos de ingreso', () {
-      Restaurant venue(String id, List<String> members, String code) =>
-          Restaurant(
+    group('sesión y locales', () {
+      Restaurant venue(String id, List<String> members) => Restaurant(
             id: id,
             name: id,
             address: 'Dir',
             ownerId: 'u-owner',
             assignedUsers: members,
             userRoles: {'u-owner': UserRole.owner.toString()},
-            joinCode: code,
           );
       AppUser user(String uid, List<String> ids) =>
           AppUser(uid: uid, role: UserRole.viewer, assignedRestaurants: ids);
 
       test('ignora locales del perfil de los que fue revocado', () async {
-        firestore.restaurants['r1'] = venue('r1', ['u-owner'], 'AAAA1111');
-        firestore.restaurants['r2'] =
-            venue('r2', ['u-owner', 'u2'], 'BBBB2222');
+        firestore.restaurants['r1'] = venue('r1', ['u-owner']);
+        firestore.restaurants['r2'] = venue('r2', ['u-owner', 'u2']);
 
         await config.syncAfterAuth(user('u2', ['r1', 'r2']));
 
@@ -787,8 +796,7 @@ void main() {
 
       test('carga los locales recién cuando se verifica el correo', () async {
         auth.emailVerified = false;
-        firestore.restaurants['r1'] =
-            venue('r1', ['u-owner', 'u2'], 'AAAA1111');
+        firestore.restaurants['r1'] = venue('r1', ['u-owner', 'u2']);
         await config.syncAfterAuth(user('u2', ['r1']));
         expect(config.selectedRestaurant, isNull);
 
@@ -796,37 +804,121 @@ void main() {
         await config.checkEmailVerified();
         expect(config.selectedRestaurant?.id, 'r1');
       });
+    });
 
-      test('al unirse por código siempre entra como observador', () async {
-        firestore.restaurants['r1'] = venue('r1', ['u-owner'], 'AAAA1111');
-        await config.syncAfterAuth(user('u2', []));
+    group('empresa e invitaciones', () {
+      AppUser person(String uid) => AppUser(
+          uid: uid,
+          email: '$uid@test.com',
+          role: UserRole.viewer,
+          assignedRestaurants: const []);
 
-        await config.joinRestaurantByCode(' aaaa1111 ');
-
-        expect(config.roleForRestaurant('r1'), UserRole.viewer);
-        expect(config.currentUser?.assignedRestaurants, ['r1']);
-        await expectLater(
-            config.joinRestaurantByCode('AAAA1111'), throwsException);
-      });
-
-      test('rechaza códigos inexistentes o con formato inválido', () async {
-        await config.syncAfterAuth(user('u2', []));
-        for (final code in ['ZZZZ9999', 'a/b', '']) {
-          await expectLater(config.joinRestaurantByCode(code), throwsException);
+      /// `jefe` es ADMIN de c1, con los locales de [ids].
+      Future<void> startCompany(List<String> ids) async {
+        await config.syncAfterAuth(person('jefe'));
+        await config.createCompany(' Grupo ');
+        for (final id in ids) {
+          await config.createVenue('c1', name: id, address: 'Dir');
         }
-        expect(config.isLoading, isFalse);
+      }
+
+      String idOf(String name) => firestore.restaurants.values
+          .firstWhere((venue) => venue.name == name)
+          .id;
+
+      test('quien empieza de cero crea su empresa y sus locales', () async {
+        await startCompany(['Hotel', 'Bar']);
+
+        expect(config.companies.single.name, 'Grupo');
+        expect(config.canCreateCompany, isFalse);
+        expect(config.selectedRestaurant?.name, 'Bar');
+        expect(config.venues.map((v) => v.name), ['Bar', 'Hotel']);
+        final venue = firestore.restaurants[idOf('Hotel')]!;
+        expect(venue.companyId, 'c1');
+        expect(venue.assignedUsers, isEmpty);
+        // Manda en todos, no solo en el que tiene abierto.
+        for (final id in config.venues.map((v) => v.id)) {
+          expect(config.roleForRestaurant(id), UserRole.admin);
+          expect(config.canManageStaff(id), isTrue);
+          expect(config.canAdjustStock(id), isTrue);
+        }
       });
 
-      test('el dueño regenera un código de 8 caracteres', () async {
-        firestore.restaurants['r1'] = venue('r1', ['u-owner'], 'AAAA1111');
-        await config.syncAfterAuth(user('u-owner', ['r1']));
+      test('una persona entra con un rol distinto en cada local', () async {
+        await startCompany(['Hotel', 'Bar']);
+        await config.invite(' Ana@Test.com ', roles: {
+          idOf('Hotel'): UserRole.restaurantManager,
+          idOf('Bar'): UserRole.employee,
+        });
 
-        final code = await config.regenerateJoinCode('r1');
+        await config.syncAfterAuth(person('ana'));
+        expect(config.venues, isEmpty);
+        expect(config.pendingInvites, hasLength(2));
+        for (final invite in config.pendingInvites) {
+          await config.acceptInvite(invite);
+        }
 
-        expect(code, matches(RegExp(r'^[A-Z0-9]{8}$')));
-        expect(firestore.restaurants['r1']!.joinCode, code);
-        expect(config.selectedRestaurant?.joinCode, code);
-        expect(firestore.accessSyncs, contains(('u-owner', 'r1', true)));
+        expect(config.pendingInvites, isEmpty);
+        expect(firestore.invites, isEmpty);
+        expect(config.canManageRestaurant(idOf('Hotel')), isTrue);
+        expect(config.canManageStaff(idOf('Hotel')), isFalse);
+        expect(config.canManageRestaurant(idOf('Bar')), isFalse);
+        expect(config.canAdjustStock(idOf('Bar')), isTrue);
+        expect(config.canCreateRestaurant, isFalse);
+        expect(config.canCreateCompany, isFalse);
+        // Un gerente invita solo a donde es gerente.
+        expect(config.invitableVenues.map((v) => v.name), ['Hotel']);
+        await expectLater(
+            config.invite('x@test.com', roles: {idOf('Bar'): UserRole.viewer}),
+            throwsException);
+      });
+
+      test('un ADMIN invitado ve toda la empresa y se lo puede quitar',
+          () async {
+        await startCompany(['Hotel']);
+        await config.invite('ana@test.com', adminOf: 'c1');
+
+        await config.syncAfterAuth(person('ana'));
+        await config.acceptInvite(config.pendingInvites.single);
+        expect(config.selectedRestaurant?.name, 'Hotel');
+        expect(config.canCreateRestaurant, isTrue);
+        await expectLater(
+            config.removeCompanyAdmin('ana', 'c1'), throwsException);
+
+        await config.syncAfterAuth(person('jefe'));
+        await config.removeCompanyAdmin('ana', 'c1');
+        expect(config.companies.single.admins.map((a) => a.uid), ['jefe']);
+        await config.syncAfterAuth(person('ana'));
+        expect(config.venues, isEmpty);
+        expect(config.selectedRestaurant, isNull);
+      });
+
+      test('no invita a quien ya entró ni a correos inválidos', () async {
+        await startCompany(['Hotel']);
+        final roles = {idOf('Hotel'): UserRole.viewer};
+        for (final email in ['', 'ana', 'a/b@test.com', 'a b@test.com']) {
+          await expectLater(
+              config.invite(email, roles: roles), throwsException);
+        }
+        await expectLater(config.invite('ana@test.com'), throwsException);
+        await expectLater(config.invite('JEFE@test.com', roles: roles),
+            throwsA(isA<AlreadyMemberException>()));
+        await expectLater(config.invite('jefe@test.com', adminOf: 'c1'),
+            throwsA(isA<AlreadyMemberException>()));
+        expect(firestore.invites, isEmpty);
+      });
+
+      test('rechazar una invitación la borra sin dar acceso', () async {
+        await startCompany(['Hotel']);
+        await config
+            .invite('ana@test.com', roles: {idOf('Hotel'): UserRole.viewer});
+        await config.syncAfterAuth(person('ana'));
+
+        await config.declineInvite(config.pendingInvites.single);
+
+        expect(config.pendingInvites, isEmpty);
+        expect(firestore.invites, isEmpty);
+        expect(firestore.restaurants[idOf('Hotel')]!.assignedUsers, isEmpty);
       });
     });
 
@@ -857,7 +949,6 @@ void main() {
         ownerId: 'u-owner',
         assignedUsers: ['u-owner'],
         userRoles: {'u-owner': UserRole.owner.toString()},
-        joinCode: 'AAA111',
       );
       firestore.restaurants['r2'] = Restaurant(
         id: 'r2',
@@ -866,7 +957,6 @@ void main() {
         ownerId: 'u-owner',
         assignedUsers: ['u-owner'],
         userRoles: {'u-owner': UserRole.owner.toString()},
-        joinCode: 'BBB222',
       );
 
       auth.emitUser(owner);
@@ -1402,6 +1492,7 @@ void main() {
       firestore.users['u-demo'] = user;
       await config.syncAfterAuth(user);
 
+      await config.createCompany('Demo');
       final demoRes = await DemoSeedService.createDemoRestaurant(
         appConfig: config,
         firestore: firestore,

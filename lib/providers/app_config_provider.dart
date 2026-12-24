@@ -1,16 +1,27 @@
 import 'dart:async';
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/currency.dart';
+import 'package:uuid/uuid.dart';
+
+typedef _Access = ({
+  List<Company> companies,
+  List<Restaurant> venues,
+  List<Invite> invites,
+});
+
+/// La persona invitada ya tiene acceso a [place].
+class AlreadyMemberException implements Exception {
+  final String place;
+
+  const AlreadyMemberException(this.place);
+}
 
 class AppConfigProvider with ChangeNotifier {
   static const String _stationKey = 'preferred_station';
-  static const int _joinCodeLength = 8;
-  static final RegExp _joinCodePattern = RegExp(r'^[A-Z0-9]{6,}$');
 
   AppUser? _currentUser;
   Restaurant? _venue;
@@ -27,6 +38,19 @@ class AppConfigProvider with ChangeNotifier {
   bool _isEmailVerified = true;
   bool _isLoading = false;
   String? _error;
+
+  List<Restaurant> _venues = const [];
+  List<Company> _companies = const [];
+  List<Invite> _invites = const [];
+
+  /// Locales a los que entra el usuario, por nombre.
+  List<Restaurant> get venues => _venues;
+
+  /// Empresas donde el usuario es ADMIN.
+  List<Company> get companies => _companies;
+
+  /// Invitaciones que recibió y todavía no respondió.
+  List<Invite> get pendingInvites => _invites;
 
   AppUser? get currentUser => _currentUser;
   Restaurant? get selectedRestaurant => _selectedRestaurant;
@@ -103,28 +127,70 @@ class AppConfigProvider with ChangeNotifier {
     _isEmailVerified = user != null && _authService.isCurrentUserEmailVerified;
     if (user == null || !_isEmailVerified) {
       _currentUser = user;
-      _selectedRestaurant = null;
+      _clearAccess();
       return;
     }
 
-    final List<Restaurant> venues;
     try {
-      venues = await _firestoreService.getRestaurantsByUser(user.uid);
+      _setAccess(user, await _fetchAccess(user));
     } catch (_) {
       _currentUser = user;
       rethrow;
     }
+    _syncAccess(_venues);
+  }
 
-    final byId = {for (final venue in venues) venue.id: venue};
+  /// Vuelve a leer empresas, locales e invitaciones, por si alguien los cambió.
+  Future<void> refreshAccess() async {
+    final user = _currentUser;
+    if (user == null || !_isEmailVerified) return;
+    final access = await _fetchAccess(user);
+    if (_currentUser?.uid != user.uid) return;
+    _setAccess(_currentUser!, access);
+    notifyListeners();
+  }
+
+  Future<_Access> _fetchAccess(AppUser user) async {
+    final invites = _fetchInvites(user);
+    final companies = await _firestoreService.getCompaniesByAdmin(user.uid);
+    final venues = await _firestoreService.getRestaurantsByUser(user.uid,
+        companyIds: companies.map((company) => company.id));
+    return (companies: companies, venues: venues, invites: await invites);
+  }
+
+  /// Sin invitaciones igual se puede trabajar: si fallan, no frena el ingreso.
+  Future<List<Invite>> _fetchInvites(AppUser user) async {
+    final email = user.email;
+    if (email == null) return const [];
+    try {
+      return await _firestoreService.getInvitesForEmail(email);
+    } on Exception catch (e) {
+      debugPrint('Non-critical: invites failed: $e');
+      return const [];
+    }
+  }
+
+  void _setAccess(AppUser user, _Access access) {
+    final byId = {for (final venue in access.venues) venue.id: venue};
     final orderedIds = [
       ...user.assignedRestaurants.where(byId.containsKey),
       ...byId.keys.where((id) => !user.assignedRestaurants.contains(id)),
     ];
     final previousId = _selectedRestaurant?.id;
     _currentUser = _withRestaurants(user, orderedIds);
+    _companies = List.unmodifiable(access.companies);
+    _invites = List.unmodifiable(access.invites);
+    _venues = List.unmodifiable([...access.venues]
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase())));
     _selectedRestaurant = byId[previousId] ??
         (orderedIds.isEmpty ? null : byId[orderedIds.first]);
-    _syncAccess(venues);
+  }
+
+  void _clearAccess() {
+    _companies = const [];
+    _invites = const [];
+    _venues = const [];
+    _selectedRestaurant = null;
   }
 
   AppUser _withRestaurants(AppUser user, List<String> ids) => AppUser(
@@ -141,9 +207,7 @@ class AppConfigProvider with ChangeNotifier {
     if (user == null) return;
     for (final restaurant in restaurants) {
       unawaited(_firestoreService
-          .syncRestaurantAccess(user, restaurant,
-              canManageStaff:
-                  restaurant.roleForUser(user.uid) == UserRole.owner)
+          .syncRestaurantAccess(user, restaurant)
           .catchError((Object e) =>
               debugPrint('Non-critical: access sync failed: $e')));
     }
@@ -191,7 +255,8 @@ class AppConfigProvider with ChangeNotifier {
   }
 
   /// Devuelve el rol efectivo del usuario actual en [restaurantId],
-  /// priorizando roles globales (`admin`/`globalManager`), luego el rol
+  /// priorizando roles globales (`admin`/`globalManager`), luego si es ADMIN
+  /// de la empresa del local (también `admin`, pero solo ahí), luego el rol
   /// específico registrado en `restaurant.userRoles` / `ownerId`, y por último
   /// el rol global del perfil para compatibilidad con datos previos.
   UserRole? roleForRestaurant(String restaurantId) {
@@ -202,16 +267,36 @@ class AppConfigProvider with ChangeNotifier {
       return user.role;
     }
 
-    if (_selectedRestaurant?.id == restaurantId) {
-      final specific = _selectedRestaurant!.roleForUser(user.uid);
-      if (specific != null) return specific;
-    }
-
-    return user.role;
+    final venue = _venueById(restaurantId);
+    if (isCompanyAdmin(venue?.companyId)) return UserRole.admin;
+    return venue?.roleForUser(user.uid) ?? user.role;
   }
 
-  /// Cualquier usuario autenticado puede declarar su propio establecimiento.
-  bool get canCreateRestaurant => _currentUser != null;
+  Restaurant? _venueById(String id) {
+    if (_selectedRestaurant?.id == id) return _selectedRestaurant;
+    return _venues.where((venue) => venue.id == id).firstOrNull;
+  }
+
+  bool isCompanyAdmin(String? companyId) =>
+      companyId != null && companyById(companyId) != null;
+
+  /// La empresa, si el usuario es ADMIN; el resto no puede leerla.
+  Company? companyById(String? id) =>
+      _companies.where((company) => company.id == id).firstOrNull;
+
+  /// Quien entra invitado trabaja en esa empresa; la propia es solo para quien
+  /// empieza de cero.
+  bool get canCreateCompany =>
+      _currentUser != null && _companies.isEmpty && _venues.isEmpty;
+
+  /// Los locales los crean los ADMIN, dentro de su empresa.
+  bool get canCreateRestaurant => _companies.isNotEmpty;
+
+  /// Locales a los que el usuario puede invitar gente.
+  List<Restaurant> get invitableVenues => [
+        for (final venue in _venues)
+          if (venue.companyId != null && canManageRestaurant(venue.id)) venue,
+      ];
 
   /// Permiso para acciones operativas rápidas de cocina (sumar/restar stock,
   /// marcar productos para comprar, registrar compra).
@@ -258,7 +343,7 @@ class AppConfigProvider with ChangeNotifier {
   /// local. Las reglas de Firebase aplican el mismo criterio.
   bool get canSeeCosts => canManageRestaurant(_selectedRestaurant?.id ?? '');
 
-  /// Permiso para gestionar personal, código QR, datos del local y eliminación.
+  /// Permiso para cambiar roles, quitar gente, editar el local y eliminarlo.
   bool canManageStaff(String restaurantId) {
     final user = _currentUser;
     if (user == null || restaurantId.isEmpty) return false;
@@ -376,23 +461,6 @@ class AppConfigProvider with ChangeNotifier {
     }
   }
 
-  Future<String> regenerateJoinCode(String restaurantId) async {
-    if (!canManageStaff(restaurantId)) {
-      throw Exception('No tienes permisos para regenerar el código');
-    }
-    final current = _selectedRestaurant?.id == restaurantId
-        ? _selectedRestaurant!
-        : await _firestoreService.getRestaurant(restaurantId);
-    final newCode = await generateGlobalUniqueToken();
-    final updated = current.copyWith(joinCode: newCode);
-    await _firestoreService.replaceJoinCode(current, newCode);
-    if (_selectedRestaurant?.id == restaurantId) {
-      _selectedRestaurant = updated;
-      notifyListeners();
-    }
-    return newCode;
-  }
-
   Future<void> deleteSelectedRestaurant() async {
     final restaurant = _selectedRestaurant;
     final user = _currentUser;
@@ -411,49 +479,153 @@ class AppConfigProvider with ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> joinRestaurantByCode(String code) async {
+  Future<void> createCompany(String name) async {
     final user = _currentUser;
-    if (user == null) return;
-    _setLoading(true);
-    try {
-      final normalized = code.trim().toUpperCase();
-      // El código es el id de un documento: una barra cambiaría la ruta.
-      final restaurantId = _joinCodePattern.hasMatch(normalized)
-          ? await _firestoreService.getRestaurantIdByJoinCode(normalized)
-          : null;
-      if (restaurantId == null) {
-        throw Exception('Código inválido o establecimiento no encontrado.');
-      }
-      if (user.assignedRestaurants.contains(restaurantId)) {
-        throw Exception('Ya eres miembro de este establecimiento.');
-      }
+    if (user == null || !canCreateCompany) {
+      throw Exception('No puedes crear otra empresa');
+    }
+    final company = await _firestoreService.createCompany(name.trim(), user);
+    _companies = [company];
+    notifyListeners();
+  }
 
-      // Ingresa como observador hasta que el dueño le asigne un rol.
-      await _firestoreService.joinRestaurant(user, restaurantId, normalized);
-      _currentUser =
-          _withRestaurants(user, [...user.assignedRestaurants, restaurantId]);
-      _selectedRestaurant = await _firestoreService.getRestaurant(restaurantId);
-      notifyListeners();
-    } finally {
-      _setLoading(false);
+  /// Crea un local en [companyId] y lo deja seleccionado.
+  Future<Restaurant> createVenue(
+    String companyId, {
+    required String name,
+    required String address,
+    String? phoneNumber,
+    String? managerNotes,
+  }) async {
+    final user = _currentUser;
+    if (user == null || !isCompanyAdmin(companyId)) {
+      throw Exception('No tienes permisos para crear establecimientos');
+    }
+    final venue = Restaurant(
+      id: const Uuid().v4(),
+      name: name.trim(),
+      address: address.trim(),
+      phoneNumber: phoneNumber,
+      managerNotes: managerNotes,
+      companyId: companyId,
+      ownerId: '',
+      assignedUsers: const [],
+      userRoles: const {},
+      locationsInitialized: true,
+    );
+    await _firestoreService.createRestaurant(venue);
+    _selectedRestaurant = venue;
+    _setAccess(user, (
+      companies: _companies,
+      venues: [..._venues, venue],
+      invites: _invites,
+    ));
+    notifyListeners();
+    return venue;
+  }
+
+  /// Invita a [email] a cada local de [roles] con su rol o, si [adminOf] no es
+  /// null, a ser ADMIN de esa empresa. Devuelve las invitaciones creadas.
+  Future<List<Invite>> invite(
+    String email, {
+    Map<String, UserRole> roles = const {},
+    String? adminOf,
+  }) async {
+    final user = _currentUser;
+    final normalized = Invite.normalizeEmail(email);
+    if (user == null || normalized == null) throw Exception('Correo inválido');
+    Invite build(String companyId, UserRole role, [Restaurant? venue]) =>
+        Invite(
+          companyId: companyId,
+          // Un gerente no puede leer la empresa: su invitación nombra al local.
+          companyName: companyById(companyId)?.name ?? '',
+          venueId: venue?.id,
+          venueName: venue?.name,
+          role: role,
+          email: normalized,
+          invitedBy: user.uid,
+        );
+
+    final List<Invite> invites;
+    if (adminOf != null) {
+      _rejectExisting(
+          normalized, companyById(adminOf)?.admins, companyById(adminOf)?.name);
+      invites = [build(adminOf, UserRole.admin)];
+    } else {
+      final venues = [
+        for (final venue in invitableVenues)
+          if (roles.containsKey(venue.id)) venue,
+      ];
+      if (venues.isEmpty) throw Exception('Falta elegir un establecimiento');
+      final teams =
+          await Future.wait(venues.map(_firestoreService.getRestaurantMembers));
+      for (final (index, venue) in venues.indexed) {
+        _rejectExisting(
+            normalized,
+            [...teams[index], ...?companyById(venue.companyId)?.admins],
+            venue.name);
+      }
+      invites = [
+        for (final venue in venues)
+          build(venue.companyId!, roles[venue.id]!, venue),
+      ];
+    }
+    await _firestoreService.createInvites(invites);
+    return invites;
+  }
+
+  void _rejectExisting(String email, List<AppUser>? people, String? place) {
+    if (people?.any((user) => user.email?.toLowerCase() == email) ?? false) {
+      throw AlreadyMemberException(place ?? '');
     }
   }
 
-  Future<String> generateGlobalUniqueToken() async {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final rnd = Random.secure();
-    String code;
-    bool exists = true;
-    do {
-      code = String.fromCharCodes(Iterable.generate(
-          _joinCodeLength, (_) => chars.codeUnitAt(rnd.nextInt(chars.length))));
-      exists = await _firestoreService.getRestaurantIdByJoinCode(code) != null;
-    } while (exists);
-    return code;
+  /// Entra al local o a la empresa de [invite], que queda gastada.
+  Future<void> acceptInvite(Invite invite) async {
+    final user = _currentUser;
+    if (user == null) return;
+    final venueId = invite.venueId;
+    final alreadyIn = isCompanyAdmin(invite.companyId) ||
+        (venueId != null &&
+            (_venueById(venueId)?.assignedUsers.contains(user.uid) ?? false));
+    if (alreadyIn) {
+      await _firestoreService.deleteInvite(invite);
+    } else {
+      await _firestoreService.acceptInvite(user, invite);
+    }
+    await refreshAccess();
+    final venue = venueId == null ? null : _venueById(venueId);
+    if (venue != null) await setSelectedRestaurant(venue);
   }
 
-  void _setLoading(bool loading) {
-    _isLoading = loading;
+  Future<void> declineInvite(Invite invite) async {
+    await _firestoreService.deleteInvite(invite);
+    _invites = [
+      for (final other in _invites)
+        if (other.id != invite.id) other,
+    ];
+    notifyListeners();
+  }
+
+  /// Quita a otro ADMIN de la empresa. Siempre queda al menos quien lo quita.
+  Future<void> removeCompanyAdmin(String userId, String companyId) async {
+    if (!isCompanyAdmin(companyId) || userId == _currentUser?.uid) {
+      throw Exception('No tienes permisos para quitar a este ADMIN');
+    }
+    await _firestoreService.removeCompanyAdmin(userId, companyId);
+    _companies = [
+      for (final company in _companies)
+        company.id != companyId
+            ? company
+            : Company(
+                id: company.id,
+                name: company.name,
+                admins: [
+                  for (final admin in company.admins)
+                    if (admin.uid != userId) admin,
+                ],
+              ),
+    ];
     notifyListeners();
   }
 
@@ -471,7 +643,7 @@ class AppConfigProvider with ChangeNotifier {
     try {
       await _authService.signOut();
       _currentUser = null;
-      _selectedRestaurant = null;
+      _clearAccess();
       _error = null;
       notifyListeners();
     } catch (e) {

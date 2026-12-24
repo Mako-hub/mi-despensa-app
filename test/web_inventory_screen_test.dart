@@ -40,7 +40,6 @@ void main() {
       ownerId: 'o',
       assignedUsers: ['o', 'u'],
       userRoles: {'u': role.toString()},
-      joinCode: 'AAAA1111',
     );
     await config.syncAfterAuth(
         AppUser(uid: 'u', role: UserRole.viewer, assignedRestaurants: ['r1']));

@@ -13,17 +13,14 @@ class FirebaseFirestoreService implements FirestoreService {
   DocumentReference<Map<String, dynamic>> _restaurantRef(String id) =>
       _firestore.collection('restaurants').doc(id);
 
-  DocumentReference<Map<String, dynamic>> _joinCodeRef(String code) =>
-      _firestore.collection('joinCodes').doc(code.toUpperCase());
+  DocumentReference<Map<String, dynamic>> _companyRef(String id) =>
+      _firestore.collection('companies').doc(id);
+
+  CollectionReference<Map<String, dynamic>> get _invitesRef =>
+      _firestore.collection('invites');
 
   CollectionReference<Map<String, dynamic>> _productsRef(String restaurantId) =>
       _restaurantRef(restaurantId).collection('products');
-
-  /// Un código puede no estar registrado (locales antiguos) o apuntar a otro
-  /// local; en ambos casos borrarlo haría fallar el batch completo.
-  Future<bool> _ownsJoinCode(Restaurant restaurant) async =>
-      restaurant.joinCode.isNotEmpty &&
-      await getRestaurantIdByJoinCode(restaurant.joinCode) == restaurant.id;
 
   DocumentReference<Map<String, dynamic>> _itemRef(
           String restaurantId, String itemId) =>
@@ -132,13 +129,8 @@ class FirebaseFirestoreService implements FirestoreService {
 
     // 1. Primero creamos el documento del establecimiento para que exista
     //    antes de poblar sus subcolecciones.
-    final venueBatch = _firestore.batch()
-      ..set(restaurantRef, {
-        ...restaurant.toMap(),
-        'locationsInitialized': true,
-      })
-      ..set(_joinCodeRef(restaurant.joinCode), {'restaurantId': restaurant.id});
-    await venueBatch.commit();
+    await restaurantRef
+        .set({...restaurant.toMap(), 'locationsInitialized': true});
 
     // 2. Luego sembramos las ubicaciones iniciales en un batch.
     final batch = _firestore.batch();
@@ -172,70 +164,116 @@ class FirebaseFirestoreService implements FirestoreService {
   }
 
   @override
-  Future<List<Restaurant>> getRestaurantsByUser(String userId) async {
-    final QuerySnapshot query = await _firestore
-        .collection('restaurants')
-        .where('assignedUsers', arrayContains: userId)
+  Future<List<Restaurant>> getRestaurantsByUser(String userId,
+      {Iterable<String> companyIds = const []}) async {
+    final venues = _firestore.collection('restaurants');
+    final results = await Future.wait([
+      venues.where('assignedUsers', arrayContains: userId).get(),
+      for (final id in companyIds)
+        venues.where('companyId', isEqualTo: id).get(),
+    ]);
+    // Un ADMIN también puede figurar en el equipo de un local.
+    final byId = {
+      for (final result in results)
+        for (final doc in result.docs)
+          doc.id: Restaurant.fromMap(doc.data(), doc.id),
+    };
+    return byId.values.toList();
+  }
+
+  @override
+  Future<void> syncRestaurantAccess(AppUser user, Restaurant restaurant) async {
+    if (!restaurant.assignedUsers.contains(user.uid)) return;
+    await _restaurantRef(restaurant.id)
+        .collection('members')
+        .doc(user.uid)
+        .set(_memberCard(user));
+  }
+
+  @override
+  Future<Company> createCompany(String name, AppUser admin) async {
+    final ref = _firestore.collection('companies').doc();
+    final data = {
+      'id': ref.id,
+      'name': name,
+      'admins': [admin.uid],
+      'adminCards': {admin.uid: _adminCard(admin)},
+    };
+    await ref.set(data);
+    return Company.fromMap(data, ref.id);
+  }
+
+  Map<String, dynamic> _adminCard(AppUser user) =>
+      {'name': user.name, 'email': user.email};
+
+  @override
+  Future<List<Company>> getCompaniesByAdmin(String userId) async {
+    final query = await _firestore
+        .collection('companies')
+        .where('admins', arrayContains: userId)
         .get();
-
-    return query.docs
-        .map((doc) =>
-            Restaurant.fromMap(doc.data() as Map<String, dynamic>, doc.id))
-        .toList();
+    return [for (final doc in query.docs) Company.fromMap(doc.data(), doc.id)];
   }
 
   @override
-  Future<String?> getRestaurantIdByJoinCode(String joinCode) async {
-    final doc = await _joinCodeRef(joinCode).get();
-    return doc.data()?['restaurantId'] as String?;
+  Future<void> removeCompanyAdmin(String userId, String companyId) =>
+      _companyRef(companyId).update({
+        'admins': FieldValue.arrayRemove([userId]),
+        'adminCards.$userId': FieldValue.delete(),
+      });
+
+  Future<List<Invite>> _getInvites(Query<Map<String, dynamic>> query) async {
+    final result = await query.get();
+    return [for (final doc in result.docs) Invite.fromMap(doc.data())];
   }
 
   @override
-  Future<void> joinRestaurant(
-      AppUser user, String restaurantId, String joinCode) async {
-    final restaurantRef = _restaurantRef(restaurantId);
-    final batch = _firestore.batch()
-      // Las reglas comparan lastJoinCode con el código real del local.
-      ..update(_firestore.collection('users').doc(user.uid), {
-        'assignedRestaurants': FieldValue.arrayUnion([restaurantId]),
-        'lastJoinCode': joinCode,
-      })
-      ..update(restaurantRef, {
-        'assignedUsers': FieldValue.arrayUnion([user.uid]),
-        'userRoles.${user.uid}': UserRole.viewer.toString(),
-      })
-      ..set(
-          restaurantRef.collection('members').doc(user.uid), _memberCard(user));
+  Future<List<Invite>> getInvitesForEmail(String email) =>
+      _getInvites(_invitesRef.where('email', isEqualTo: email.toLowerCase()));
+
+  @override
+  Future<List<Invite>> getVenueInvites(String restaurantId) =>
+      _getInvites(_invitesRef.where('venueId', isEqualTo: restaurantId));
+
+  @override
+  Future<List<Invite>> getAdminInvites(String companyId) =>
+      _getInvites(_invitesRef
+          .where('companyId', isEqualTo: companyId)
+          .where('role', isEqualTo: UserRole.admin.toString()));
+
+  @override
+  Future<void> createInvites(List<Invite> invites) async {
+    final batch = _firestore.batch();
+    for (final invite in invites) {
+      batch.set(_invitesRef.doc(invite.id),
+          {...invite.toMap(), 'createdAt': FieldValue.serverTimestamp()});
+    }
     await batch.commit();
   }
 
   @override
-  Future<void> replaceJoinCode(Restaurant restaurant, String newCode) async {
-    final ownsOldCode = await _ownsJoinCode(restaurant);
-    final batch = _firestore.batch()
-      ..update(_restaurantRef(restaurant.id), {'joinCode': newCode})
-      ..set(_joinCodeRef(newCode), {'restaurantId': restaurant.id});
-    if (ownsOldCode) batch.delete(_joinCodeRef(restaurant.joinCode));
-    await batch.commit();
-  }
+  Future<void> deleteInvite(Invite invite) =>
+      _invitesRef.doc(invite.id).delete();
 
   @override
-  Future<void> syncRestaurantAccess(
-    AppUser user,
-    Restaurant restaurant, {
-    required bool canManageStaff,
-  }) async {
-    if (restaurant.assignedUsers.contains(user.uid)) {
-      await _restaurantRef(restaurant.id)
-          .collection('members')
-          .doc(user.uid)
-          .set(_memberCard(user));
+  Future<void> acceptInvite(AppUser user, Invite invite) async {
+    final batch = _firestore.batch();
+    if (invite.venueId case final venueId?) {
+      final venue = _restaurantRef(venueId);
+      batch
+        ..update(venue, {
+          'assignedUsers': FieldValue.arrayUnion([user.uid]),
+          'userRoles.${user.uid}': invite.role.toString(),
+        })
+        ..set(venue.collection('members').doc(user.uid), _memberCard(user));
+    } else {
+      batch.update(_companyRef(invite.companyId), {
+        'admins': FieldValue.arrayUnion([user.uid]),
+        'adminCards.${user.uid}': _adminCard(user),
+      });
     }
-    if (!canManageStaff || restaurant.joinCode.isEmpty) return;
-    final codeRef = _joinCodeRef(restaurant.joinCode);
-    if (!(await codeRef.get()).exists) {
-      await codeRef.set({'restaurantId': restaurant.id});
-    }
+    batch.delete(_invitesRef.doc(invite.id));
+    await batch.commit();
   }
 
   @override
@@ -252,7 +290,6 @@ class FirebaseFirestoreService implements FirestoreService {
   @override
   Future<void> deleteRestaurant(Restaurant restaurant) async {
     final restaurantRef = _restaurantRef(restaurant.id);
-    final ownsCode = await _ownsJoinCode(restaurant);
 
     for (final sub in const [
       'inventoryItems',
@@ -273,9 +310,12 @@ class FirebaseFirestoreService implements FirestoreService {
           snapshot.docs.map((d) => d.reference).toList());
     }
 
-    final batch = _firestore.batch()..delete(restaurantRef);
-    if (ownsCode) batch.delete(_joinCodeRef(restaurant.joinCode));
-    await batch.commit();
+    // Antes que el local: sin él ya nadie podría borrarlas.
+    final invites =
+        await _invitesRef.where('venueId', isEqualTo: restaurant.id).get();
+    await _deleteDocsInBatches(invites.docs.map((d) => d.reference).toList());
+
+    await restaurantRef.delete();
   }
 
   Future<void> _deleteDocsInBatches(List<DocumentReference> refs) async {

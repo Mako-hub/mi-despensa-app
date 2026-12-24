@@ -75,16 +75,17 @@ class _WebSettingsScreenState extends State<WebSettingsScreen> {
     final config = context.watch<AppConfigProvider>();
     final id = config.selectedRestaurant?.id;
     final managesCatalog = id != null && config.canManageRestaurant(id);
-    final managesStaff = id != null && config.canManageStaff(id);
+    final managesVenue = id != null && config.canManageStaff(id);
     final tabs = {
       for (final tab in _Tab.values)
         if (switch (tab) {
           _Tab.locations ||
           _Tab.categories ||
           _Tab.suppliers ||
+          _Tab.staff ||
           _Tab.import =>
             managesCatalog,
-          _Tab.staff || _Tab.venue => managesStaff,
+          _Tab.venue => managesVenue,
           _Tab.preferences => true,
         })
           tab: context.tr(tab.label),

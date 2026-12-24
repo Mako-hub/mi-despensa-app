@@ -1,191 +1,186 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
-import 'package:mi_despensa_app/services/firestore_service.dart';
-import 'package:mi_despensa_app/widgets/simple_scanner_screen.dart';
-import 'package:provider/provider.dart';
 
-/// Unirse a un local con su código de invitación.
-void showJoinVenueDialog(BuildContext context, AppConfigProvider appConfig) {
-  final codeController = TextEditingController();
-  showDialog(
-    context: context,
-    builder: (dialogCtx) => AlertDialog(
-      title: Text(dialogCtx.tr('join_restaurant_title')),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: codeController,
-            decoration: InputDecoration(
-              labelText: dialogCtx.tr('join_token_label'),
-              suffixIcon: kIsWeb
-                  ? null
-                  : IconButton(
-                      icon: const Icon(Icons.camera_alt),
-                      onPressed: () async {
-                        if (!dialogCtx.mounted) return;
-                        final result = await Navigator.push(
-                          dialogCtx,
-                          MaterialPageRoute(
-                              builder: (context) =>
-                                  const SimpleScannerScreen()),
-                        );
-                        if (result != null) {
-                          codeController.text = result.toString();
-                        }
-                      },
-                    ),
-            ),
-            textCapitalization: TextCapitalization.characters,
-          ),
-        ],
-      ),
-      actions: [
-        TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: Text(dialogCtx.tr('cancel'))),
-        ElevatedButton(
-          onPressed: () async {
-            if (codeController.text.trim().isNotEmpty) {
-              final navigator = Navigator.of(dialogCtx);
-              final messenger = ScaffoldMessenger.of(context);
-              try {
-                await appConfig
-                    .joinRestaurantByCode(codeController.text.trim());
-                navigator.pop();
-              } catch (e) {
-                messenger.showSnackBar(SnackBar(content: Text(e.toString())));
-              }
-            }
-          },
-          child: Text(dialogCtx.tr('join_btn')),
-        ),
-      ],
-    ),
-  ).whenComplete(codeController.dispose);
-}
-
-/// Crear un local propio, que queda seleccionado.
-void showCreateVenueDialog(BuildContext context, AppConfigProvider appConfig) {
-  final nameController = TextEditingController();
-  final addressController = TextEditingController();
-  bool isCreating = false;
-  String? errorMsg;
-
-  showDialog(
+/// Crear la empresa propia. Quien la crea es su primer ADMIN.
+void showCreateCompanyDialog(
+    BuildContext context, AppConfigProvider appConfig) {
+  showDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (dialogCtx) => StatefulBuilder(
-      builder: (dialogCtx, setLocal) => AlertDialog(
-        title: Text(dialogCtx.tr('declare_restaurant_title')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-                controller: nameController,
-                enabled: !isCreating,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                    labelText: dialogCtx.tr('name_required_label'))),
-            const SizedBox(height: 12),
-            TextField(
-                controller: addressController,
-                enabled: !isCreating,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                    labelText: dialogCtx.tr('address_required_label'))),
-            if (errorMsg != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                errorMsg!,
-                style: TextStyle(
-                  color: Theme.of(dialogCtx).colorScheme.error,
-                  fontSize: 12.5,
-                ),
-              ),
-            ],
-          ],
+    builder: (_) => _CreateDialog(
+      title: 'company_create',
+      hint: 'company_create_hint',
+      fields: const ['company_name_label'],
+      missing: 'company_name_missing',
+      onCreate: (values, _) => appConfig.createCompany(values.single),
+    ),
+  );
+}
+
+/// Crear un local de la empresa, que queda seleccionado.
+void showCreateVenueDialog(BuildContext context, AppConfigProvider appConfig) {
+  final companies = appConfig.companies;
+  if (companies.isEmpty) return;
+  showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _CreateDialog(
+      title: 'declare_restaurant_title',
+      fields: const ['name_required_label', 'address_required_label'],
+      missing: 'complete_name_address',
+      companies: companies,
+      company: appConfig.companyById(appConfig.selectedRestaurant?.companyId) ??
+          companies.first,
+      onCreate: (values, company) => appConfig.createVenue(company!.id,
+          name: values[0], address: values[1]),
+    ),
+  );
+}
+
+/// Datos obligatorios y un botón para crear. Si falla, no se pierde lo escrito.
+class _CreateDialog extends StatefulWidget {
+  static const int maxLength = 120;
+
+  final String title;
+  final String? hint;
+  final List<String> fields;
+
+  /// Aviso si queda algún campo vacío.
+  final String missing;
+  final List<Company> companies;
+  final Company? company;
+  final Future<void> Function(List<String> values, Company? company) onCreate;
+
+  const _CreateDialog({
+    required this.title,
+    this.hint,
+    required this.fields,
+    required this.missing,
+    this.companies = const [],
+    this.company,
+    required this.onCreate,
+  });
+
+  @override
+  State<_CreateDialog> createState() => _CreateDialogState();
+}
+
+class _CreateDialogState extends State<_CreateDialog> {
+  late final _controllers = [
+    for (final _ in widget.fields) TextEditingController(),
+  ];
+  late Company? _company = widget.company;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    for (final controller in _controllers) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _create() async {
+    final values = [for (final c in _controllers) c.text.trim()];
+    if (values.any((value) => value.isEmpty)) {
+      setState(() => _error = context.trRead(widget.missing));
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onCreate(values, _company);
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = context.trRead('create_error', {'error': e});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(context.tr(widget.title)),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (widget.hint case final hint?) ...[
+                  Text(context.tr(hint)),
+                  const SizedBox(height: 14),
+                ],
+                if (widget.companies.length > 1) ...[
+                  DropdownButtonFormField<Company>(
+                    value: _company,
+                    isExpanded: true,
+                    decoration:
+                        InputDecoration(labelText: context.tr('company_label')),
+                    items: [
+                      for (final company in widget.companies)
+                        DropdownMenuItem(
+                          value: company,
+                          child: Text(company.name,
+                              overflow: TextOverflow.ellipsis),
+                        ),
+                    ],
+                    onChanged: _busy
+                        ? null
+                        : (company) => setState(() => _company = company),
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                for (final (index, field) in widget.fields.indexed) ...[
+                  if (index > 0) const SizedBox(height: 12),
+                  TextField(
+                    controller: _controllers[index],
+                    enabled: !_busy,
+                    autofocus: index == 0,
+                    maxLength: _CreateDialog.maxLength,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: InputDecoration(
+                        labelText: context.tr(field), counterText: ''),
+                  ),
+                ],
+                if (_error case final error?) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    error,
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: isCreating ? null : () => Navigator.pop(dialogCtx),
-              child: Text(dialogCtx.tr('cancel'))),
+            onPressed: _busy ? null : () => Navigator.pop(context),
+            child: Text(context.tr('cancel')),
+          ),
           ElevatedButton(
-            onPressed: isCreating
-                ? null
-                : () async {
-                    final name = nameController.text.trim();
-                    final address = addressController.text.trim();
-                    if (name.isEmpty || address.isEmpty) {
-                      setLocal(() =>
-                          errorMsg = dialogCtx.trRead('complete_name_address'));
-                      return;
-                    }
-                    setLocal(() {
-                      isCreating = true;
-                      errorMsg = null;
-                    });
-                    try {
-                      final firestore = Provider.of<FirestoreService>(dialogCtx,
-                          listen: false);
-                      final currentUser = appConfig.currentUser!;
-                      final joinCode =
-                          await appConfig.generateGlobalUniqueToken();
-                      final newRes = Restaurant(
-                        id: FirebaseFirestore.instance
-                            .collection('restaurants')
-                            .doc()
-                            .id,
-                        name: name,
-                        address: address,
-                        assignedUsers: [currentUser.uid],
-                        ownerId: currentUser.uid,
-                        userRoles: {currentUser.uid: UserRole.owner.toString()},
-                        joinCode: joinCode,
-                        locationsInitialized: true,
-                      );
-                      await firestore.createRestaurant(newRes);
-                      final updatedUser = AppUser(
-                        uid: currentUser.uid,
-                        email: currentUser.email,
-                        name: currentUser.name,
-                        role: currentUser.role,
-                        assignedRestaurants: [
-                          ...currentUser.assignedRestaurants,
-                          newRes.id
-                        ],
-                      );
-                      await appConfig.updateUserProfile(updatedUser);
-                      await appConfig.setSelectedRestaurant(newRes);
-                      if (dialogCtx.mounted) {
-                        Navigator.pop(dialogCtx);
-                      }
-                    } catch (e) {
-                      setLocal(() {
-                        isCreating = false;
-                        errorMsg =
-                            dialogCtx.trRead('create_error', {'error': e});
-                      });
-                    }
-                  },
-            child: isCreating
+            onPressed: _busy ? null : _create,
+            child: _busy
                 ? const SizedBox(
                     width: 18,
                     height: 18,
                     child: CircularProgressIndicator(
                         strokeWidth: 2, color: Colors.white),
                   )
-                : Text(dialogCtx.tr('create')),
+                : Text(context.tr('create')),
           ),
         ],
-      ),
-    ),
-  ).whenComplete(() {
-    nameController.dispose();
-    addressController.dispose();
-  });
+      );
 }

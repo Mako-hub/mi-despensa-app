@@ -5,9 +5,18 @@ service firebase.storage {
       return request.auth != null && request.auth.token.email_verified == true;
     }
 
+    // Storage permite leer solo dos documentos por pedido: el local y su
+    // empresa.
+    function isCompanyAdmin(companyId) {
+      return companyId is string && companyId != ''
+        && request.auth.uid in
+          firestore.get(/databases/(default)/documents/companies/$(companyId)).data.admins;
+    }
+
     function roleIn(restaurantId) {
       let venue = firestore.get(/databases/(default)/documents/restaurants/$(restaurantId)).data;
       return venue.ownerId == request.auth.uid
+          || isCompanyAdmin(venue.get('companyId', ''))
         ? 'UserRole.owner'
         : (request.auth.uid in venue.assignedUsers
             ? venue.userRoles.get(request.auth.uid, 'UserRole.viewer')

@@ -20,23 +20,39 @@ abstract class FirestoreService {
   // Operaciones CRUD para restaurantes
   Future<void> createRestaurant(Restaurant restaurant);
   Future<Restaurant> getRestaurant(String restaurantId);
-  Future<List<Restaurant>> getRestaurantsByUser(String userId);
 
-  /// Actualiza solo los datos descriptivos; nunca miembros, roles ni código.
+  /// Locales donde [userId] es parte del equipo y todos los de [companyIds].
+  Future<List<Restaurant>> getRestaurantsByUser(String userId,
+      {Iterable<String> companyIds = const []});
+
+  /// Actualiza solo los datos descriptivos; nunca miembros ni roles.
   Future<void> updateRestaurantDetails(Restaurant restaurant);
   Future<void> deleteRestaurant(Restaurant restaurant);
-  Future<String?> getRestaurantIdByJoinCode(String joinCode);
-  Future<void> joinRestaurant(
-      AppUser user, String restaurantId, String joinCode);
-  Future<void> replaceJoinCode(Restaurant restaurant, String newCode);
 
-  /// Mantiene la ficha de [user] y, si [canManageStaff], registra el código de
-  /// locales creados antes de que existiera `joinCodes`.
-  Future<void> syncRestaurantAccess(
-    AppUser user,
-    Restaurant restaurant, {
-    required bool canManageStaff,
-  });
+  /// Mantiene al día la ficha de [user] que ve el equipo del local.
+  Future<void> syncRestaurantAccess(AppUser user, Restaurant restaurant);
+
+  // Empresas e invitaciones
+  /// Crea la empresa con [admin] como primer ADMIN.
+  Future<Company> createCompany(String name, AppUser admin);
+  Future<List<Company>> getCompaniesByAdmin(String userId);
+  Future<void> removeCompanyAdmin(String userId, String companyId);
+
+  /// Invitaciones recibidas en [email].
+  Future<List<Invite>> getInvitesForEmail(String email);
+
+  /// Invitaciones sin aceptar para entrar a un local.
+  Future<List<Invite>> getVenueInvites(String restaurantId);
+
+  /// Invitaciones sin aceptar para ser ADMIN de la empresa.
+  Future<List<Invite>> getAdminInvites(String companyId);
+
+  /// Guarda todas o ninguna.
+  Future<void> createInvites(List<Invite> invites);
+  Future<void> deleteInvite(Invite invite);
+
+  /// Da el acceso a [user] y gasta la invitación en la misma operación.
+  Future<void> acceptInvite(AppUser user, Invite invite);
 
   // Operaciones CRUD para productos
   Future<void> createProduct(Product product, String restaurantId);

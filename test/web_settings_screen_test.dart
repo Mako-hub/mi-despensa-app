@@ -105,6 +105,7 @@ void main() {
     double width = 1300,
     bool withVenue = true,
     bool settle = true,
+    bool inCompany = false,
   }) async {
     tester.view.physicalSize = Size(width, 900);
     tester.view.devicePixelRatio = 1;
@@ -130,13 +131,13 @@ void main() {
         name: 'R1',
         address: 'Calle 1',
         phoneNumber: '555',
-        ownerId: role == UserRole.owner ? 'u' : 'otro',
+        companyId: inCompany ? 'c1' : null,
+        ownerId: inCompany ? '' : (role == UserRole.owner ? 'u' : 'otro'),
         assignedUsers: ['u', 'v'],
         userRoles: {
           'u': role.toString(),
           'v': UserRole.viewer.toString(),
         },
-        joinCode: 'AAAA1111',
       );
     }
     final auth = FakeAuthService();
@@ -176,9 +177,10 @@ void main() {
     UserRole role = UserRole.owner,
     double width = 1300,
     bool withVenue = true,
+    bool inCompany = false,
   }) async {
     await pumpHome(tester, WebSettingsScreen(form: WebFormController()),
-        role: role, width: width, withVenue: withVenue);
+        role: role, width: width, withVenue: withVenue, inCompany: inCompany);
     if (tab != null) {
       await tester.tap(find.text(tab).first);
       await tester.pumpAndSettle();
@@ -244,8 +246,8 @@ void main() {
       (UserRole.owner, ['Ubicaciones', 'Personal', 'Local', 'Importar'], []),
       (
         UserRole.restaurantManager,
-        ['Ubicaciones', 'Proveedores', 'Importar'],
-        ['Personal', 'Local'],
+        ['Ubicaciones', 'Proveedores', 'Personal', 'Importar'],
+        ['Local'],
       ),
       (UserRole.employee, [], ['Ubicaciones', 'Importar', 'Personal']),
     ]) {
@@ -506,7 +508,6 @@ void main() {
           ownerId: 'u',
           assignedUsers: ['u'],
           userRoles: {'u': UserRole.owner.toString()},
-          joinCode: 'BBBBBB',
         );
         firestore.inventory['r2'] = {'Arroz': product('Arroz')};
         await pumpHome(tester, const WebDashboardScreen(), settle: false);
@@ -545,19 +546,80 @@ void main() {
         expect(config.selectedRestaurant?.id, 'r2');
       });
 
-      testWidgets('ofrece crear un local o unirse con un código',
-          (tester) async {
+      testWidgets('solo un ADMIN crea locales', (tester) async {
         await pumpTwoVenues(tester);
-        for (final (option, title) in [
-          ('Declarar nuevo establecimiento', 'Declarar establecimiento'),
-          ('Unirme con código', 'Unirse a un establecimiento'),
-        ]) {
-          await press(tester, venueMenu);
-          await press(tester, find.text(option));
-          expect(inDialog(title), findsOneWidget);
-          await press(tester, inDialog('Cancelar'));
-          expect(tester.takeException(), isNull);
-        }
+        await press(tester, venueMenu);
+        expect(find.text('Declarar nuevo establecimiento'), findsNothing);
+        expect(find.text('Crear mi empresa'), findsNothing);
+        await press(tester, venueMenu);
+
+        // Lo nombraron ADMIN desde otro equipo: aparece al abrir el menú.
+        firestore.companies['c1'] =
+            Company(id: 'c1', name: 'Grupo', admins: [config.currentUser!]);
+        await press(tester, venueMenu);
+        await press(tester, find.text('Declarar nuevo establecimiento'));
+        await tester.enterText(
+            find.descendant(of: dialog, matching: find.byType(TextField)).first,
+            'Bar');
+        await tester.enterText(
+            find.descendant(of: dialog, matching: find.byType(TextField)).last,
+            'Calle 3');
+        await press(tester, inDialog('Crear'));
+        expect(tester.takeException(), isNull);
+        expect(config.selectedRestaurant?.name, 'Bar');
+        expect(config.selectedRestaurant?.companyId, 'c1');
+      });
+
+      testWidgets('una invitación se acepta desde el menú', (tester) async {
+        await pumpTwoVenues(tester);
+        firestore.restaurants['r3'] = Restaurant(
+          id: 'r3',
+          name: 'Seeblick',
+          address: 'Calle 3',
+          companyId: 'c9',
+          ownerId: '',
+          assignedUsers: [],
+          userRoles: {},
+        );
+        await firestore.createInvites([
+          const Invite(
+            companyId: 'c9',
+            companyName: 'Otra',
+            venueId: 'r3',
+            venueName: 'Seeblick',
+            role: UserRole.employee,
+            email: 'ana@x.com',
+            invitedBy: 'z',
+          ),
+        ]);
+
+        await press(tester, venueMenu);
+        await press(tester, find.text('Te invitaron a Seeblick'));
+        expect(inDialog('Entrarás con el rol: Empleado.'), findsOneWidget);
+        await press(tester, inDialog('Aceptar'));
+
+        expect(tester.takeException(), isNull);
+        expect(config.selectedRestaurant?.id, 'r3');
+        expect(config.roleForRestaurant('r3'), UserRole.employee);
+        expect(firestore.invites, isEmpty);
+      });
+
+      testWidgets('sin local ni empresa se empieza creando la empresa',
+          (tester) async {
+        firestore.restaurants.clear();
+        await pumpHome(tester, const WebDashboardScreen(),
+            withVenue: false, settle: false);
+        expect(find.textContaining('ana@x.com'), findsWidgets);
+        await press(tester, find.text('Crear mi empresa'));
+        await press(tester, inDialog('Crear'));
+        expect(inDialog('Escribe el nombre de la empresa.'), findsOneWidget);
+        await tester.enterText(
+            find.descendant(of: dialog, matching: find.byType(TextField)),
+            'Grupo');
+        await press(tester, inDialog('Crear'));
+        expect(tester.takeException(), isNull);
+        expect(config.companies.single.name, 'Grupo');
+        expect(find.text('Declarar mi restaurante'), findsOneWidget);
       });
     });
 
@@ -654,7 +716,8 @@ void main() {
   group('personal', () {
     testWidgets('cambiar el rol y quitar el acceso', (tester) async {
       await pumpSettings(tester, tab: 'Personal');
-      expect(find.text('AAAA1111'), findsOneWidget);
+      // Los locales sin empresa no invitan.
+      expect(find.text('Invitar'), findsNothing);
       // Solo Beto: Ana es la dueña.
       await tap(tester, find.textContaining('▾'));
       await tap(tester, find.textContaining('Empleado (').last);
@@ -666,12 +729,62 @@ void main() {
       expect(find.text('Beto'), findsNothing);
     });
 
-    testWidgets('regenerar cambia el código', (tester) async {
-      await pumpSettings(tester, tab: 'Personal');
-      await tap(tester, find.text('Regenerar'));
-      await tap(tester, inDialog('Regenerar'));
-      expect(firestore.restaurants['r1']!.joinCode, isNot('AAAA1111'));
-      expect(find.text('AAAA1111'), findsNothing);
+    final emailField =
+        find.descendant(of: dialog, matching: find.byType(TextField));
+
+    testWidgets('un ADMIN invita, cancela y quita a otro ADMIN',
+        (tester) async {
+      firestore.companies['c1'] = Company(id: 'c1', name: 'Grupo', admins: [
+        for (final (uid, name) in [('u', 'Ana'), ('w', 'Caro')])
+          AppUser(
+            uid: uid,
+            name: name,
+            email: '$name@x.com',
+            role: UserRole.admin,
+            assignedRestaurants: const [],
+          ),
+      ]);
+      await pumpSettings(tester, tab: 'Personal', inCompany: true);
+      expect(find.text('Administrador · Tú'), findsOneWidget);
+
+      await tap(tester, find.text('Invitar'));
+      await tester.enterText(emailField, 'mal');
+      await tap(tester, inDialog('Invitar'));
+      expect(inDialog('Escribe un correo válido.'), findsOneWidget);
+      await tester.enterText(emailField, 'beto@x.com');
+      await tap(tester, inDialog('Invitar'));
+      expect(inDialog('beto@x.com ya tiene acceso a R1.'), findsOneWidget);
+      await tester.enterText(emailField, 'Dana@x.com');
+      await tap(tester, inDialog('Invitar'));
+      expect(
+          find.descendant(
+              of: dialog, matching: find.textContaining('dana@x.com')),
+          findsOneWidget);
+      await tap(tester, inDialog('Cerrar'));
+      expect(firestore.invites.values.single.role, UserRole.employee);
+      expect(find.text('dana@x.com · Empleado'), findsOneWidget);
+
+      await tap(tester, find.byTooltip('Cancelar invitación'));
+      expect(firestore.invites, isEmpty);
+
+      // Ordenados por nombre: Ana (yo, sin botón), Beto y Caro.
+      await tap(tester, find.byIcon(Icons.person_remove_outlined).last);
+      await tap(tester, inDialog('Quitar acceso'));
+      expect(find.text('Caro'), findsNothing);
+      expect(firestore.companies['c1']!.admins.single.uid, 'u');
+    });
+
+    testWidgets('un gerente invita pero no cambia roles', (tester) async {
+      await pumpSettings(tester,
+          tab: 'Personal', role: UserRole.restaurantManager, inCompany: true);
+      expect(find.textContaining('▾'), findsNothing);
+      expect(find.byIcon(Icons.person_remove_outlined), findsNothing);
+      await tap(tester, find.text('Invitar'));
+      expect(inDialog('R1'), findsOneWidget);
+      expect(find.textContaining('Administrador de toda'), findsNothing);
+      await tester.enterText(emailField, 'dana@x.com');
+      await tap(tester, inDialog('Invitar'));
+      expect(firestore.invites.keys, ['r1_dana@x.com']);
     });
   });
 

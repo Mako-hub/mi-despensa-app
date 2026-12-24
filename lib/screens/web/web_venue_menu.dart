@@ -4,13 +4,13 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
-import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/widgets/invite_dialogs.dart';
 import 'package:mi_despensa_app/widgets/venue_dialogs.dart';
 import 'package:provider/provider.dart';
 
 /// Local activo en la barra superior. Al tocarlo se cambia a otro, se crea uno
-/// o se entra con un código.
+/// o se responde una invitación.
 class WebVenueMenu extends StatefulWidget {
   final bool compact;
 
@@ -33,24 +33,14 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
 
   final _menu = MenuController();
 
-  /// null = todavía no se cargaron.
-  List<Restaurant>? _venues;
   Object? _error;
   bool _switching = false;
 
+  /// Otra persona pudo crear un local o mandar una invitación.
   Future<void> _load() async {
-    final uid = context.read<AppConfigProvider>().currentUser?.uid;
-    if (uid == null) return;
     try {
-      final venues =
-          await context.read<FirestoreService>().getRestaurantsByUser(uid);
-      if (!mounted) return;
-      setState(() {
-        _venues = [
-          ...venues
-        ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-        _error = null;
-      });
+      await context.read<AppConfigProvider>().refreshAccess();
+      if (mounted) setState(() => _error = null);
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -89,7 +79,8 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
     final enabled = !_switching &&
         !context.select<InventoryManagementProvider, bool>(
             (inventory) => inventory.isSavingStockCount);
-    final venues = _venues;
+    final invites = config.pendingInvites;
+    final company = config.companyById(selected?.companyId);
 
     return MenuAnchor(
       controller: _menu,
@@ -104,10 +95,13 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
             leadingIcon: const Icon(Icons.refresh_rounded, size: 17),
             onPressed: _load,
             child: Text(context.tr('retry')),
-          )
-        else if (venues == null)
-          MenuItemButton(child: Text(context.tr('loading'))),
-        for (final venue in venues ?? const <Restaurant>[])
+          ),
+        if (company != null)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.apartment_rounded, size: 17),
+            child: _buildName(company.name),
+          ),
+        for (final venue in config.venues)
           MenuItemButton(
             leadingIcon: Icon(
               venue.id == selected?.id
@@ -119,23 +113,32 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
                   : null,
             ),
             onPressed: () => _select(venue),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: _nameMaxWidth),
-              child: Text(venue.name, overflow: TextOverflow.ellipsis),
-            ),
+            child: _buildName(venue.name),
           ),
-        const Divider(height: 8),
+        if (invites.isNotEmpty) const Divider(height: 8),
+        for (final invite in invites)
+          MenuItemButton(
+            leadingIcon: Icon(Icons.mark_email_unread_outlined,
+                size: 17, color: WebPalette.primaryInk(context)),
+            onPressed: () => _open((context, config) =>
+                showInviteReplyDialog(context, config, invite)),
+            child: _buildName(
+                context.tr('invite_received', {'place': invite.place})),
+          ),
+        if (config.canCreateRestaurant || config.canCreateCompany)
+          const Divider(height: 8),
         if (config.canCreateRestaurant)
           MenuItemButton(
             leadingIcon: const Icon(Icons.add_business_outlined, size: 17),
             onPressed: () => _open(showCreateVenueDialog),
             child: Text(context.tr('declare_new_restaurant')),
           ),
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.key_rounded, size: 17),
-          onPressed: () => _open(showJoinVenueDialog),
-          child: Text(context.tr('join_with_code')),
-        ),
+        if (config.canCreateCompany)
+          MenuItemButton(
+            leadingIcon: const Icon(Icons.apartment_rounded, size: 17),
+            onPressed: () => _open(showCreateCompanyDialog),
+            child: Text(context.tr('company_create')),
+          ),
       ],
       child: Tooltip(
         message: context.tr('switch_restaurant_tooltip'),
@@ -152,6 +155,11 @@ class _WebVenueMenuState extends State<WebVenueMenu> {
       ),
     );
   }
+
+  Widget _buildName(String name) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _nameMaxWidth),
+        child: Text(name, overflow: TextOverflow.ellipsis),
+      );
 
   Widget _buildLabel(BuildContext context, String name) => Row(
         mainAxisSize: MainAxisSize.min,

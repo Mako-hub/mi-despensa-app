@@ -20,36 +20,19 @@ class DemoSeedService {
       throw Exception('Debes iniciar sesión primero.');
     }
 
-    final joinCode = await appConfig.generateGlobalUniqueToken();
-    final resId = const Uuid().v4();
-    final demoRes = Restaurant(
-      id: resId,
+    final company = appConfig.companies.firstOrNull;
+    if (company == null) throw Exception('Primero crea tu empresa.');
+    final demoRes = await appConfig.createVenue(
+      company.id,
       name: 'Bistró Alpino (Demo)',
       address: 'Bahnhofstrasse 42 · Demo',
       phoneNumber: '+41 44 555 01 23',
       managerNotes: 'Establecimiento de demostración con datos realistas.',
-      ownerId: user.uid,
-      assignedUsers: [user.uid],
-      userRoles: {user.uid: UserRole.owner.toString()},
-      joinCode: joinCode,
-      locationsInitialized: true,
     );
-
-    await firestore.createRestaurant(demoRes);
-
-    final updatedUser = AppUser(
-      uid: user.uid,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      assignedRestaurants: [...user.assignedRestaurants, demoRes.id],
-    );
-    await appConfig.updateUserProfile(updatedUser);
-    await appConfig.setSelectedRestaurant(demoRes);
 
     await populateDemoData(
       restaurantId: demoRes.id,
-      user: updatedUser,
+      user: appConfig.currentUser,
       firestore: firestore,
       inventory: inventory,
       catalog: catalog,

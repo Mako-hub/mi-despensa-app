@@ -22,9 +22,13 @@ class SettingsScreen extends StatelessWidget {
     final lang = context.langCode;
 
     final restaurantId = selectedRestaurant?.id ?? "";
-    final canManageStructure = selectedRestaurant != null && appConfig.canManageRestaurant(restaurantId);
-    final canManageStaff = selectedRestaurant != null && appConfig.canManageStaff(restaurantId);
-    final effectiveRole = selectedRestaurant != null ? appConfig.roleForRestaurant(restaurantId) : user?.role;
+    final canManageStructure = selectedRestaurant != null &&
+        appConfig.canManageRestaurant(restaurantId);
+    final canManageStaff =
+        selectedRestaurant != null && appConfig.canManageStaff(restaurantId);
+    final effectiveRole = selectedRestaurant != null
+        ? appConfig.roleForRestaurant(restaurantId)
+        : user?.role;
     final roleLabel = effectiveRole?.name;
 
     final displayName = user?.name?.trim().isNotEmpty == true
@@ -51,7 +55,8 @@ class SettingsScreen extends StatelessWidget {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: const TintedIcon(icon: Icons.kitchen_outlined),
-                  title: Text(context.tr('locations'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(context.tr('locations'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(context.tr('locations_subtitle')),
                   trailing: Icon(Icons.chevron_right_rounded, color: muted),
                   onTap: () => Navigator.pushNamed(context, '/locations'),
@@ -62,7 +67,8 @@ class SettingsScreen extends StatelessWidget {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: const TintedIcon(icon: Icons.category_outlined),
-                  title: Text(context.tr('categories'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(context.tr('categories'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(context.tr('categories_subtitle')),
                   trailing: Icon(Icons.chevron_right_rounded, color: muted),
                   onTap: () => Navigator.pushNamed(context, '/categories'),
@@ -72,8 +78,10 @@ class SettingsScreen extends StatelessWidget {
               Card(
                 margin: EdgeInsets.zero,
                 child: ListTile(
-                  leading: const TintedIcon(icon: Icons.local_shipping_outlined),
-                  title: Text(context.tr('suppliers'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  leading:
+                      const TintedIcon(icon: Icons.local_shipping_outlined),
+                  title: Text(context.tr('suppliers'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(context.tr('suppliers_subtitle')),
                   trailing: Icon(Icons.chevron_right_rounded, color: muted),
                   onTap: () => Navigator.pushNamed(context, '/suppliers'),
@@ -84,10 +92,23 @@ class SettingsScreen extends StatelessWidget {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: const TintedIcon(icon: Icons.upload_file_outlined),
-                  title: Text(context.tr('csv_import'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(context.tr('csv_import'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(context.tr('csv_import_subtitle')),
                   trailing: Icon(Icons.chevron_right_rounded, color: muted),
                   onTap: () => Navigator.pushNamed(context, '/csv_import'),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const TintedIcon(icon: Icons.groups_outlined),
+                  title: Text(context.tr('staff_mgmt'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
+                  subtitle: Text(context.tr('staff_subtitle')),
+                  trailing: Icon(Icons.chevron_right_rounded, color: muted),
+                  onTap: () => Navigator.pushNamed(context, '/user_management'),
                 ),
               ),
               if (canManageStaff) const SizedBox(height: 10),
@@ -97,21 +118,12 @@ class SettingsScreen extends StatelessWidget {
                 margin: EdgeInsets.zero,
                 child: ListTile(
                   leading: const TintedIcon(icon: Icons.storefront_outlined),
-                  title: Text(context.tr('restaurant_data'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                  title: Text(context.tr('restaurant_data'),
+                      style: const TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(context.tr('restaurant_data_subtitle')),
                   trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                  onTap: () => Navigator.pushNamed(context, '/restaurant_settings'),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Card(
-                margin: EdgeInsets.zero,
-                child: ListTile(
-                  leading: const TintedIcon(icon: Icons.groups_outlined),
-                  title: Text(context.tr('staff_mgmt'), style: const TextStyle(fontWeight: FontWeight.w600)),
-                  subtitle: Text(context.tr('staff_subtitle')),
-                  trailing: Icon(Icons.chevron_right_rounded, color: muted),
-                  onTap: () => Navigator.pushNamed(context, '/user_management'),
+                  onTap: () =>
+                      Navigator.pushNamed(context, '/restaurant_settings'),
                 ),
               ),
             ],
@@ -151,7 +163,8 @@ class SettingsScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: DropdownButtonFormField<String?>(
-                value: HospitalityPresets.stations.contains(appConfig.preferredStation)
+                value: HospitalityPresets.stations
+                        .contains(appConfig.preferredStation)
                     ? appConfig.preferredStation
                     : null,
                 decoration: InputDecoration(
@@ -159,7 +172,8 @@ class SettingsScreen extends StatelessWidget {
                   prefixIcon: const Icon(Icons.badge_outlined),
                 ),
                 items: [
-                  DropdownMenuItem<String?>(value: null, child: Text(context.tr('all_stations'))),
+                  DropdownMenuItem<String?>(
+                      value: null, child: Text(context.tr('all_stations'))),
                   ...HospitalityPresets.stations.map(
                     (s) => DropdownMenuItem<String?>(
                       value: s,
@@ -187,7 +201,8 @@ class SettingsScreen extends StatelessWidget {
                   segments: [
                     ButtonSegment<ThemeMode>(
                       value: ThemeMode.system,
-                      icon: const Icon(Icons.brightness_auto_outlined, size: 18),
+                      icon:
+                          const Icon(Icons.brightness_auto_outlined, size: 18),
                       label: Text(context.tr('theme_system')),
                     ),
                     ButtonSegment<ThemeMode>(
@@ -225,7 +240,8 @@ class SettingsScreen extends StatelessWidget {
                         height: 48,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
-                          color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                          color:
+                              theme.colorScheme.primary.withValues(alpha: 0.12),
                           shape: BoxShape.circle,
                         ),
                         child: Text(
@@ -264,9 +280,11 @@ class SettingsScreen extends StatelessWidget {
                             if (roleLabel != null) ...[
                               const SizedBox(height: 6),
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                                  color: theme.colorScheme.primary
+                                      .withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
@@ -295,7 +313,8 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: Icon(Icons.logout_rounded, color: theme.colorScheme.error),
+                  leading: Icon(Icons.logout_rounded,
+                      color: theme.colorScheme.error),
                   title: Text(
                     context.tr('exit'),
                     style: TextStyle(

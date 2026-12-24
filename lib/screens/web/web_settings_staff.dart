@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
@@ -13,10 +12,11 @@ import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/services/print_sheet.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/widgets/invite_dialogs.dart';
 import 'package:provider/provider.dart';
-import 'package:qr_flutter/qr_flutter.dart';
 
-/// Personal: quién entra al local, con qué rol, y el código para sumarse.
+/// Personal: quién entra al local, con qué rol, y las invitaciones. Un gerente
+/// invita; cambiar roles y quitar gente es de los ADMIN.
 class WebSettingsStaff extends StatefulWidget {
   const WebSettingsStaff({super.key});
 
@@ -25,14 +25,9 @@ class WebSettingsStaff extends StatefulWidget {
 }
 
 class _WebSettingsStaffState extends State<WebSettingsStaff> {
-  static const _roleOptions = {
-    UserRole.restaurantManager: 'role_opt_manager',
-    UserRole.employee: 'role_opt_employee',
-    UserRole.viewer: 'role_opt_viewer',
-  };
-
   final _table = WebTableController<AppUser>();
   List<AppUser>? _users;
+  List<Invite> _invites = const [];
   Object? _loadError;
   String _search = '';
   bool _busy = false;
@@ -45,15 +40,25 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
 
   Future<void> _load() async {
     if (!mounted) return;
-    final restaurant = context.read<AppConfigProvider>().selectedRestaurant;
+    final config = context.read<AppConfigProvider>();
+    final firestore = context.read<FirestoreService>();
+    final restaurant = config.selectedRestaurant;
     if (restaurant == null) return;
+    final companyId = restaurant.companyId;
     try {
-      final users = await context
-          .read<FirestoreService>()
-          .getRestaurantMembers(restaurant);
+      final (users, venueInvites, adminInvites) = await (
+        firestore.getRestaurantMembers(restaurant),
+        companyId == null
+            ? Future.value(const <Invite>[])
+            : firestore.getVenueInvites(restaurant.id),
+        companyId != null && config.isCompanyAdmin(companyId)
+            ? firestore.getAdminInvites(companyId)
+            : Future.value(const <Invite>[]),
+      ).wait;
       if (!mounted) return;
       setState(() {
         _users = users;
+        _invites = [...adminInvites, ...venueInvites];
         _loadError = null;
       });
     } catch (e) {
@@ -134,59 +139,37 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
     });
   }
 
-  Future<void> _regenerate(Restaurant local) async {
+  Future<void> _removeAdmin(AppUser admin, Company company) async {
     final config = context.read<AppConfigProvider>();
     final lang = context.langCodeRead;
     final confirmed = await _confirm(
-        'regenerate_code_title', 'regenerate_code_msg', 'regenerate_btn');
+      'admin_remove_title',
+      'admin_remove_msg',
+      'revoke_access_btn',
+      args: {'user': _nameOf(admin), 'company': company.name},
+    );
     if (!confirmed || !mounted) return;
-    await _run(() async => AppStrings.translate(lang, 'new_code_generated_msg',
-        {'code': await config.regenerateJoinCode(local.id)}));
+    await _run(() async {
+      await config.removeCompanyAdmin(admin.uid, company.id);
+      return AppStrings.translate(lang, 'access_revoked_msg');
+    });
   }
 
-  Future<void> _copy(String code) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final message = context.trRead('code_copied_msg');
-    await Clipboard.setData(ClipboardData(text: code));
-    messenger.showSnackBar(SnackBar(content: Text(message)));
+  Future<void> _invite() async {
+    final created =
+        await showInviteDialog(context, context.read<AppConfigProvider>());
+    if (created) await _load();
   }
 
-  void _showQr(String code) => showDialog<void>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(dialogContext.tr('invite_code_title')),
-          content: SizedBox(
-            width: 280,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(dialogContext.tr('invite_code_sub')),
-                const SizedBox(height: 14),
-                // Blanco también de noche: si no, no se puede escanear.
-                ColoredBox(
-                  color: Colors.white,
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: QrImageView(data: code, size: 220),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SelectableText(
-                  code,
-                  style: webMono(dialogContext,
-                      fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: Text(dialogContext.tr('close')),
-            ),
-          ],
-        ),
-      );
+  Future<void> _cancelInvite(Invite invite) {
+    final firestore = context.read<FirestoreService>();
+    final lang = context.langCodeRead;
+    return _run(() async {
+      await firestore.deleteInvite(invite);
+      await _load();
+      return AppStrings.translate(lang, 'invite_cancelled');
+    });
+  }
 
   String _nameOf(AppUser user) => switch (user.name?.trim()) {
         final name? when name.isNotEmpty => name,
@@ -198,7 +181,16 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
     final config = context.watch<AppConfigProvider>();
     final local = config.selectedRestaurant;
     if (local == null) return const SizedBox.shrink();
-    final users = _users;
+    final company = config.companyById(local.companyId);
+    final team = _users;
+    // Quien ya es ADMIN no se repite como parte del equipo.
+    final users = team == null
+        ? null
+        : [
+            ...?company?.admins,
+            for (final user in team)
+              if (!(company?.hasAdmin(user.uid) ?? false)) user,
+          ];
     final search = InventoryQuery.fold(_search.trim());
     final visible = [
       for (final user in users ?? const <AppUser>[])
@@ -208,13 +200,21 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
     ];
     return Column(
       children: [
-        _buildInvite(local),
+        if (_invites.isNotEmpty) _buildInvites(),
         Expanded(
           child: WebTablePage(
             toolbar: [
               WebSearchField(
                   hint: 'search',
                   onChanged: (text) => setState(() => _search = text)),
+              if (config.invitableVenues.any((venue) => venue.id == local.id))
+                WebButton(
+                  dense: true,
+                  icon: Icons.person_add_alt_1_outlined,
+                  label: context.tr('invite_btn'),
+                  enabled: !_busy,
+                  onPressed: _invite,
+                ),
               WebPrintButton(
                 enabled: visible.isNotEmpty,
                 sheet: () => PrintSheet(
@@ -238,7 +238,9 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
                                 ? context.tr('no_users_msg')
                                 : null,
                           )
-                        : _buildTable(visible, local, config.currentUser?.uid),
+                        : _buildTable(visible, local, company,
+                            myId: config.currentUser?.uid,
+                            canEdit: config.canManageStaff(local.id)),
           ),
         ),
       ],
@@ -261,62 +263,64 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
         ),
       );
 
-  Widget _buildInvite(Restaurant local) => WebSheetToolbar(
-        child: Wrap(
-          spacing: 6,
-          runSpacing: 5,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              '${context.tr('invite_code_title')}:',
-              style: webSans(context,
-                  fontSize: 12, color: WebPalette.ink2(context)),
+  Widget _buildInvites() {
+    final lang = context.langCode;
+    return WebSheetToolbar(
+      child: Wrap(
+        spacing: 14,
+        runSpacing: 5,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            '${context.tr('invites_pending')}:',
+            style:
+                webSans(context, fontSize: 12, color: WebPalette.ink2(context)),
+          ),
+          for (final invite in _invites)
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    '${invite.email} · ${AppStrings.roleLabel(lang, invite.role)}',
+                    overflow: TextOverflow.ellipsis,
+                    style: webSans(context,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: WebPalette.title(context)),
+                  ),
+                ),
+                WebRowIconButton(
+                  icon: Icons.close_rounded,
+                  tooltip: context.tr('invite_cancel'),
+                  onPressed: _busy ? null : () => _cancelInvite(invite),
+                ),
+              ],
             ),
-            SelectableText(
-              local.joinCode,
-              style: webMono(
-                context,
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: WebPalette.title(context),
-                letterSpacing: 2,
-              ),
-            ),
-            WebButton(
-              dense: true,
-              icon: Icons.copy_rounded,
-              label: context.tr('copy_code_btn'),
-              onPressed: () => _copy(local.joinCode),
-            ),
-            WebButton(
-              dense: true,
-              icon: Icons.qr_code_2_rounded,
-              label: 'QR',
-              onPressed: () => _showQr(local.joinCode),
-            ),
-            WebButton(
-              dense: true,
-              icon: Icons.refresh_rounded,
-              label: context.tr('regenerate_btn'),
-              enabled: !_busy,
-              onPressed: () => _regenerate(local),
-            ),
-          ],
-        ),
-      );
+        ],
+      ),
+    );
+  }
 
-  Widget _buildTable(List<AppUser> users, Restaurant local, String? myId) {
+  Widget _buildTable(
+    List<AppUser> users,
+    Restaurant local,
+    Company? company, {
+    required String? myId,
+    required bool canEdit,
+  }) {
     final lang = context.langCode;
     String roleOf(AppUser user) {
-      final role =
-          AppStrings.roleLabel(lang, local.roleForUser(user.uid) ?? user.role);
+      final role = AppStrings.roleLabel(lang, user.role);
       return user.uid == myId
           ? AppStrings.translate(lang, 'role_you_badge', {'role': role})
           : role;
     }
 
+    bool isAdmin(AppUser user) => company?.hasAdmin(user.uid) ?? false;
     // Nadie se cambia a sí mismo ni toca al dueño.
-    bool isFixed(AppUser user) => user.uid == myId || user.uid == local.ownerId;
+    bool isFixed(AppUser user) =>
+        !canEdit || user.uid == myId || user.uid == local.ownerId;
 
     return WebDataTable<AppUser>(
       controller: _table,
@@ -344,11 +348,11 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
           width: 190,
           sortKey: roleOf,
           text: roleOf,
-          cell: (context, user) => isFixed(user)
+          cell: (context, user) => isFixed(user) || isAdmin(user)
               ? WebCellText(roleOf(user))
               : MenuAnchor(
                   menuChildren: [
-                    for (final option in _roleOptions.entries)
+                    for (final option in inviteRoleOptions.entries)
                       MenuItemButton(
                         onPressed: () => _changeRole(user, local, option.key),
                         child: Text(context.tr(option.value)),
@@ -374,7 +378,11 @@ class _WebSettingsStaffState extends State<WebSettingsStaff> {
               : WebRowIconButton(
                   icon: Icons.person_remove_outlined,
                   tooltip: context.tr('revoke_access_btn'),
-                  onPressed: _busy ? null : () => _revoke(user, local),
+                  onPressed: _busy
+                      ? null
+                      : () => company != null && isAdmin(user)
+                          ? _removeAdmin(user, company)
+                          : _revoke(user, local),
                 ),
         ),
       ],
