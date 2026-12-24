@@ -255,6 +255,24 @@ void main() {
       expect(find.text('Idioma'), findsOneWidget);
     });
 
+    testWidgets('el globo se desliza hasta la elegida', (tester) async {
+      await pumpSettings(tester);
+      final thumb = find.byKey(const ValueKey('segment_thumb')).first;
+      double center(Finder finder) => tester.getCenter(finder).dx;
+      final target = find.text('Preferencias');
+      final start = center(thumb);
+      final end = center(target);
+      await tester.tap(target);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(center(thumb), inExclusiveRange(start, end));
+      // El contenido no espera al globo.
+      expect(find.text('Idioma'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(center(thumb), moreOrLessEquals(end, epsilon: 1));
+      expect(center(target), moreOrLessEquals(end, epsilon: 0.1));
+    });
+
     testWidgets('todas entran en una ventana angosta', (tester) async {
       await pumpSettings(tester, width: 832);
       for (final tab in [
