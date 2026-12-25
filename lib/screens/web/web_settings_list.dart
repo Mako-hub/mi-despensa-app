@@ -42,7 +42,9 @@ class WebSettingsTexts {
 class WebSettingsList<T extends Object> extends StatefulWidget {
   final String restaurantId;
   final WebFormController form;
-  final ItemGroup group;
+
+  /// Qué productos cuelgan de cada fila; null si no les pertenece ninguno.
+  final ItemGroup? group;
   final WebSettingsTexts texts;
   final List<T> rows;
   final String Function(T row) idOf;
@@ -69,7 +71,7 @@ class WebSettingsList<T extends Object> extends StatefulWidget {
     super.key,
     required this.restaurantId,
     required this.form,
-    required this.group,
+    this.group,
     required this.texts,
     required this.rows,
     required this.idOf,
@@ -124,14 +126,16 @@ class _WebSettingsListState<T extends Object>
     setState(() => _deleting = true);
     String? message;
     try {
-      final count =
-          await inventory.countItems(widget.restaurantId, widget.group, id);
+      final group = widget.group;
+      final count = group == null
+          ? 0
+          : await inventory.countItems(widget.restaurantId, group, id);
       if (!mounted) return;
       final target = await _askDelete(id, name, count);
       if (target != null) {
         // Si esto falla no se elimina: los productos quedarían sueltos.
-        if (target.id case final to?) {
-          await inventory.moveItems(widget.restaurantId, widget.group, id, to);
+        if ((group, target.id) case (final group?, final to?)) {
+          await inventory.moveItems(widget.restaurantId, group, id, to);
         }
         await widget.onDelete(row);
         message =
@@ -169,7 +173,7 @@ class _WebSettingsListState<T extends Object>
     final inventory = context.watch<InventoryManagementProvider>();
     final counts = <String, int>{};
     for (final item in inventory.inventoryItems) {
-      if (widget.group.idOf(item) case final id?) {
+      if (widget.group?.idOf(item) case final id?) {
         counts[id] = (counts[id] ?? 0) + 1;
       }
     }
@@ -257,24 +261,25 @@ class _WebSettingsListState<T extends Object>
               WebCellText(widget.nameOf(row), strong: true, tooltip: true),
         ),
         ...widget.columns,
-        WebColumn(
-          label: context.tr('web_set_products'),
-          width: 110,
-          alignEnd: true,
-          sortKey: countOf,
-          text: (row) => '${countOf(row)}',
-          cell: (context, row) => countOf(row) == 0 || openInventory == null
-              ? WebCellText('${countOf(row)}', mono: true)
-              : Tooltip(
-                  message: context.tr('web_set_view_products'),
-                  child: WebRowButton(
-                    label: '${countOf(row)}',
-                    // La consola pregunta si hay cambios sin guardar.
-                    onPressed: () =>
-                        openInventory(widget.group.query(widget.idOf(row))),
+        if (widget.group case final group?)
+          WebColumn(
+            label: context.tr('web_set_products'),
+            width: 110,
+            alignEnd: true,
+            sortKey: countOf,
+            text: (row) => '${countOf(row)}',
+            cell: (context, row) => countOf(row) == 0 || openInventory == null
+                ? WebCellText('${countOf(row)}', mono: true)
+                : Tooltip(
+                    message: context.tr('web_set_view_products'),
+                    child: WebRowButton(
+                      label: '${countOf(row)}',
+                      // La consola pregunta si hay cambios sin guardar.
+                      onPressed: () =>
+                          openInventory(group.query(widget.idOf(row))),
+                    ),
                   ),
-                ),
-        ),
+          ),
       ],
     );
   }

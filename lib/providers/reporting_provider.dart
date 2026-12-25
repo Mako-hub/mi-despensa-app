@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/reporting_service.dart';
 
@@ -33,7 +34,8 @@ class ReportingProvider with ChangeNotifier {
       _inventoryValuationReport = await _reportingService
           .generateInventoryValuationReport(restaurantId, startDate, endDate);
     } catch (e) {
-      _currentError = "Error generating report: $e";
+      _currentError = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_create_report', {'error': '$e'});
     } finally {
       _setGeneratingReport(false);
     }
@@ -47,7 +49,8 @@ class ReportingProvider with ChangeNotifier {
       _lowStockReport =
           await _reportingService.generateLowStockReport(restaurantId);
     } catch (e) {
-      _currentError = "Error generating report: $e";
+      _currentError = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_create_report', {'error': '$e'});
     } finally {
       _setGeneratingReport(false);
     }
@@ -65,7 +68,8 @@ class ReportingProvider with ChangeNotifier {
       report = await _reportingService.generateInventoryMovementReport(
           restaurantId, startDate, endDate);
     } catch (e) {
-      error = "Error generating report: $e";
+      error = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_create_report', {'error': '$e'});
     }
     // Ya se pidió otro período o local: esta respuesta no debe pisarlo.
     if (request != _movementRequest) return;
@@ -83,7 +87,8 @@ class ReportingProvider with ChangeNotifier {
       _expiryReport = await _reportingService.generateExpiryReport(
           restaurantId, daysThreshold);
     } catch (e) {
-      _currentError = "Error generating report: $e";
+      _currentError = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_create_report', {'error': '$e'});
     } finally {
       _setGeneratingReport(false);
     }

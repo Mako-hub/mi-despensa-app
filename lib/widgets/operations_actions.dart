@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:printing/printing.dart';
 import 'package:provider/provider.dart';
@@ -20,17 +22,26 @@ class OperationsActions {
 
   const OperationsActions(this.restaurantId);
 
-  /// Ejecuta [task] y avisa lo que devuelva, o el error.
-  Future<bool> _run(
+  /// Cuánto se espera al servidor antes de avisar que no hay conexión.
+  static const _slowAfter = Duration(seconds: 3);
+
+  /// Ejecuta [task] y avisa lo que devuelva, o el error. Sin conexión lo
+  /// guardado queda en cola: con [pendingKey] se avisa, o lo repetirían.
+  Future<bool> run(
     BuildContext context,
     Future<String?> Function() task, {
     String errorKey = 'error_with_detail',
+    String? pendingKey,
   }) async {
     // Se toman antes: el aviso debe salir aunque se haya cambiado de pestaña.
     final messenger = ScaffoldMessenger.of(context);
     final lang = context.langCodeRead;
     void notify(String message) =>
         messenger.showSnackBar(SnackBar(content: Text(message)));
+    final slow = pendingKey == null
+        ? null
+        : Timer(
+            _slowAfter, () => notify(AppStrings.translate(lang, pendingKey)));
     try {
       final message = await task();
       if (message != null) notify(message);
@@ -38,10 +49,12 @@ class OperationsActions {
     } catch (e) {
       notify(AppStrings.translate(lang, errorKey, {'error': e}));
       return false;
+    } finally {
+      slow?.cancel();
     }
   }
 
-  String _staffName(BuildContext context) {
+  String staffName(BuildContext context) {
     final user = context.read<AppConfigProvider>().currentUser;
     final name = user?.name ?? '';
     return name.isNotEmpty
@@ -52,11 +65,11 @@ class OperationsActions {
   // --- Conteo ---
 
   /// Guarda el conteo; un valor null confirma el stock vigente.
-  Future<bool> saveCount(BuildContext context, Map<String, double?> counts) {
+  Future<bool> saveCount(BuildContext context, Map<String, double> counts) {
     final user = context.read<AppConfigProvider>().currentUser;
     final inventory = context.read<InventoryManagementProvider>();
     final lang = context.langCodeRead;
-    return _run(context, () async {
+    return run(context, () async {
       final count = await inventory.applyStockTake(
         restaurantId: restaurantId,
         countedQuantities: counts,
@@ -78,8 +91,8 @@ class OperationsActions {
     if (measure == null || !context.mounted) return false;
     final inventory = context.read<InventoryManagementProvider>();
     final lang = context.langCodeRead;
-    final staff = _staffName(context);
-    return _run(context, () async {
+    final staff = staffName(context);
+    return run(context, () async {
       final log = await inventory.recordTemperature(
         location: location,
         temperatureCelsius: measure.celsius,
@@ -104,7 +117,7 @@ class OperationsActions {
     final restaurant =
         context.read<AppConfigProvider>().selectedRestaurant?.name ??
             AppStrings.translate(lang, 'app_name');
-    return _run(context, () async {
+    return run(context, () async {
       final logs = await inventory.temperatureLogsBetween(
           restaurantId, range.start, range.end);
       if (logs.isEmpty) {
@@ -127,7 +140,7 @@ class OperationsActions {
   Future<void> loadSuggestedTasks(BuildContext context) {
     final inventory = context.read<InventoryManagementProvider>();
     final lang = context.langCodeRead;
-    return _run(context, () async {
+    return run(context, () async {
       final added =
           await inventory.seedDefaultCleaningTasks(restaurantId, lang: lang);
       return added == 0
@@ -144,7 +157,7 @@ class OperationsActions {
     );
     if (task == null || !context.mounted) return;
     final inventory = context.read<InventoryManagementProvider>();
-    await _run(context, () async {
+    await run(context, () async {
       await inventory.saveCleaningTask(task);
       return null;
     });
@@ -152,9 +165,11 @@ class OperationsActions {
 
   Future<void> completeTask(BuildContext context, CleaningTask task) {
     final inventory = context.read<InventoryManagementProvider>();
-    final staff = _staffName(context);
-    return _run(context, () async {
-      await inventory.completeCleaningTask(task, staff);
+    final staff = staffName(context);
+    final user = context.read<AppConfigProvider>().currentUser;
+    return run(context, () async {
+      await inventory.completeCleaningTask(task, staff,
+          userEmail: user?.email, userId: user?.uid);
       return null;
     });
   }
@@ -183,7 +198,7 @@ class OperationsActions {
     );
     if (confirmed != true || !context.mounted) return;
     final inventory = context.read<InventoryManagementProvider>();
-    await _run(context, () async {
+    await run(context, () async {
       await inventory.deleteCleaningTask(task.id, restaurantId);
       return null;
     });
@@ -201,7 +216,7 @@ class OperationsActions {
     if (target == null || !context.mounted) return;
     final user = context.read<AppConfigProvider>().currentUser;
     final lang = context.langCodeRead;
-    await _run(context, () async {
+    await run(context, () async {
       await inventory.transferItem(
         item: item,
         restaurantId: restaurantId,
@@ -232,7 +247,7 @@ class OperationsActions {
     final inventory = context.read<InventoryManagementProvider>();
     final user = context.read<AppConfigProvider>().currentUser;
     final fallback = context.trRead('unknown');
-    await _run(context, () async {
+    await run(context, () async {
       await inventory.updateEquipmentStatus(
         item: item,
         restaurantId: restaurantId,
@@ -249,12 +264,13 @@ class OperationsActions {
 // Los diálogos son dueños de sus campos de texto: se liberan recién cuando
 // terminaron de cerrarse, no durante la animación.
 
-Widget _dialog(
+/// Diálogo con campos, cancelar y confirmar.
+Widget operationDialog(
   BuildContext context, {
   required String title,
   required List<Widget> fields,
   required String confirmLabel,
-  required VoidCallback onConfirm,
+  required VoidCallback? onConfirm,
 }) =>
     AlertDialog(
       title: Text(title),
@@ -314,7 +330,7 @@ class _MeasureDialogState extends State<_MeasureDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => _dialog(
+  Widget build(BuildContext context) => operationDialog(
         context,
         title: context
             .tr('temperature_modal_title', {'name': widget.location.name}),
@@ -388,7 +404,7 @@ class _CleaningTaskDialogState extends State<_CleaningTaskDialog> {
   @override
   Widget build(BuildContext context) {
     final lang = context.langCode;
-    return _dialog(
+    return operationDialog(
       context,
       title: context.tr('new_cleaning_task_title'),
       fields: [
@@ -476,7 +492,7 @@ class _TransferDialogState extends State<_TransferDialog> {
   @override
   Widget build(BuildContext context) {
     const stations = HospitalityPresets.stations;
-    return _dialog(
+    return operationDialog(
       context,
       title: context.tr('transfer_title', {'name': widget.item.productName}),
       fields: [
@@ -545,7 +561,7 @@ class _StatusDialogState extends State<_StatusDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => _dialog(
+  Widget build(BuildContext context) => operationDialog(
         context,
         title: context
             .tr('equipment_status_title', {'name': widget.item.productName}),

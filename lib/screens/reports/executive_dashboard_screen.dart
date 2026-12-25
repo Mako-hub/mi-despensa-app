@@ -8,8 +8,11 @@ import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/utils/item_costs.dart';
 
 class ExecutiveDashboardScreen extends StatefulWidget {
   final String restaurantId;
@@ -71,21 +74,30 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
           Provider.of<InventoryManagementProvider>(context, listen: false);
       final cat = Provider.of<ProductCatalogProvider>(context, listen: false);
 
+      final canSeeCosts = context.read<AppConfigProvider>().canSeeCosts;
       final now = DateTime.now();
+      final since = now.subtract(Duration(days: _days));
+      final recorded = canSeeCosts
+          ? firestore.getRecordedLosses(widget.restaurantId, since, now)
+          : Future.value(const <String, double>{});
       final results = await Future.wait([
         if (inv.inventoryItems.isEmpty)
-          inv.loadInventoryItems(widget.restaurantId),
+          inv.loadInventoryItems(widget.restaurantId,
+              withCosts: context.read<AppConfigProvider>().canSeeCosts),
         if (inv.locations.isEmpty)
           inv.loadLocationsForRestaurant(widget.restaurantId),
         if (cat.categories.isEmpty) cat.loadCategories(widget.restaurantId),
+        recorded,
         firestore.getActivityLogs(
           restaurantId: widget.restaurantId,
-          startDate: now.subtract(Duration(days: _days)),
+          startDate: since,
           endDate: now,
         ),
       ]);
 
       final logs = results.last as List<ActivityLogEntry>;
+      final losses = await recorded;
+      final itemsById = {for (final item in inv.inventoryItems) item.id: item};
       double loss = 0;
       int events = 0;
       final byReason = <String, double>{};
@@ -93,7 +105,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
       for (final log in logs) {
         if (log.eventType == 'WASTE_OR_BREAKAGE') {
           events++;
-          final est = (log.details['estimatedLoss'] as num?)?.toDouble() ?? 0.0;
+          final est = canSeeCosts ? wasteLoss(log, losses, itemsById) : 0.0;
           final rawReason = (log.details['reason'] ?? '').toString();
           final reason = rawReason.isEmpty
               ? AppStrings.translate(lang, 'other')
@@ -285,37 +297,39 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
                     ),
                     const SizedBox(height: 12),
                     _buildMetricsGrid(stats),
-                    const SizedBox(height: 18),
-                    _buildBreakdownCard(
-                      context,
-                      title: context.tr('value_by_location'),
-                      icon: Icons.place_outlined,
-                      data: stats.byLocation,
-                      total: stats.totalValue,
-                      barColor: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(height: 12),
-                    _buildBreakdownCard(
-                      context,
-                      title: context.tr('value_by_category'),
-                      icon: Icons.category_outlined,
-                      data: stats.byCategory,
-                      total: stats.totalValue,
-                      barColor: AppColors.forestMid,
-                    ),
-                    if (_wasteByReason.isNotEmpty) ...[
+                    if (context.watch<AppConfigProvider>().canSeeCosts) ...[
+                      const SizedBox(height: 18),
+                      _buildBreakdownCard(
+                        context,
+                        title: context.tr('value_by_location'),
+                        icon: Icons.place_outlined,
+                        data: stats.byLocation,
+                        total: stats.totalValue,
+                        barColor: theme.colorScheme.primary,
+                      ),
                       const SizedBox(height: 12),
                       _buildBreakdownCard(
                         context,
-                        title:
-                            '${context.tr('waste_by_reason')} (${context.tr('days_suffix', {
-                              'days': '$_days'
-                            })})',
-                        icon: Icons.trending_down_rounded,
-                        data: _wasteByReason,
-                        total: _wasteCost,
-                        barColor: AppColors.danger,
+                        title: context.tr('value_by_category'),
+                        icon: Icons.category_outlined,
+                        data: stats.byCategory,
+                        total: stats.totalValue,
+                        barColor: AppColors.forestMid,
                       ),
+                      if (_wasteByReason.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        _buildBreakdownCard(
+                          context,
+                          title:
+                              '${context.tr('waste_by_reason')} (${context.tr('days_suffix', {
+                                'days': '$_days'
+                              })})',
+                          icon: Icons.trending_down_rounded,
+                          data: _wasteByReason,
+                          total: _wasteCost,
+                          barColor: AppColors.danger,
+                        ),
+                      ],
                     ],
                   ],
                 );
@@ -341,51 +355,52 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
           _buildInventoryCta(context, shell),
           const SizedBox(height: WebColors.sectionGap),
         ],
-        LayoutBuilder(
-          builder: (context, constraints) {
-            const gap = WebColors.gap;
-            final columns = constraints.maxWidth >= 860 ? 2 : 1;
-            final width =
-                (constraints.maxWidth - gap * (columns - 1)) / columns;
-            final cards = <Widget>[
-              _buildBreakdownCard(
-                context,
-                title: context.tr('value_by_location'),
-                icon: Icons.place_outlined,
-                data: stats.byLocation,
-                total: stats.totalValue,
-                barColor: theme.colorScheme.primary,
-              ),
-              _buildBreakdownCard(
-                context,
-                title: context.tr('value_by_category'),
-                icon: Icons.category_outlined,
-                data: stats.byCategory,
-                total: stats.totalValue,
-                barColor: AppColors.forestMid,
-              ),
-              if (_wasteByReason.isNotEmpty)
+        if (context.watch<AppConfigProvider>().canSeeCosts)
+          LayoutBuilder(
+            builder: (context, constraints) {
+              const gap = WebColors.gap;
+              final columns = constraints.maxWidth >= 860 ? 2 : 1;
+              final width =
+                  (constraints.maxWidth - gap * (columns - 1)) / columns;
+              final cards = <Widget>[
                 _buildBreakdownCard(
                   context,
-                  title:
-                      '${context.tr('waste_by_reason')} (${context.tr('days_suffix', {
-                        'days': '$_days'
-                      })})',
-                  icon: Icons.trending_down_rounded,
-                  data: _wasteByReason,
-                  total: _wasteCost,
-                  barColor: AppColors.danger,
+                  title: context.tr('value_by_location'),
+                  icon: Icons.place_outlined,
+                  data: stats.byLocation,
+                  total: stats.totalValue,
+                  barColor: theme.colorScheme.primary,
                 ),
-            ];
-            return Wrap(
-              spacing: gap,
-              runSpacing: gap,
-              children: [
-                for (final card in cards) SizedBox(width: width, child: card),
-              ],
-            );
-          },
-        ),
+                _buildBreakdownCard(
+                  context,
+                  title: context.tr('value_by_category'),
+                  icon: Icons.category_outlined,
+                  data: stats.byCategory,
+                  total: stats.totalValue,
+                  barColor: AppColors.forestMid,
+                ),
+                if (_wasteByReason.isNotEmpty)
+                  _buildBreakdownCard(
+                    context,
+                    title:
+                        '${context.tr('waste_by_reason')} (${context.tr('days_suffix', {
+                          'days': '$_days'
+                        })})',
+                    icon: Icons.trending_down_rounded,
+                    data: _wasteByReason,
+                    total: _wasteCost,
+                    barColor: AppColors.danger,
+                  ),
+              ];
+              return Wrap(
+                spacing: gap,
+                runSpacing: gap,
+                children: [
+                  for (final card in cards) SizedBox(width: width, child: card),
+                ],
+              );
+            },
+          ),
       ],
     );
   }
@@ -495,13 +510,8 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 7.0;
-        final columns = constraints.maxWidth >= 1080
-            ? 5
-            : constraints.maxWidth >= 780
-                ? 3
-                : constraints.maxWidth >= 520
-                    ? 2
-                    : 1;
+        // En escritorio, siempre en una sola fila.
+        final columns = constraints.maxWidth >= 700 ? cards.length : 2;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
@@ -519,17 +529,19 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 10.0;
-        final columns = constraints.maxWidth >= 700
-            ? 3
-            : constraints.maxWidth >= 460
-                ? 2
-                : 1;
+        final columns = constraints.maxWidth >= 700 ? cards.length : 2;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        // Si sobra una, la primera ocupa toda la fila y no queda un hueco.
+        final wideFirst = cards.length % columns == 1;
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final card in cards) SizedBox(width: width, child: card),
+            for (final (index, card) in cards.indexed)
+              SizedBox(
+                width: index == 0 && wideFirst ? constraints.maxWidth : width,
+                child: card,
+              ),
           ],
         );
       },
@@ -538,24 +550,30 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
 
   List<Widget> _buildKpiCards(_DashboardStats stats) {
     final theme = Theme.of(context);
+    final canSeeCosts = context.watch<AppConfigProvider>().canSeeCosts;
     return [
-      _KpiCard(
-        title: context.tr('stock_value'),
-        value: '\$${stats.totalValue.toStringAsFixed(0)}',
-        subtitle: '${stats.itemCount} ${context.tr('items_count')}',
-        color: theme.colorScheme.primary,
-        icon: Icons.account_balance_wallet_outlined,
-        highlight: false,
-      ),
+      if (canSeeCosts)
+        _KpiCard(
+          title: context.tr('stock_value'),
+          value: withCurrency(stats.totalValue.toStringAsFixed(0)),
+          subtitle: '${stats.itemCount} ${context.tr('items_count')}',
+          color: theme.colorScheme.primary,
+          icon: Icons.account_balance_wallet_outlined,
+          highlight: false,
+        ),
       _KpiCard(
         title: '${context.tr('waste')} (${context.tr('days_suffix', {
               'days': '$_days'
             })})',
-        value: '\$${_wasteCost.toStringAsFixed(0)}',
-        subtitle: '$_wasteEvents ${context.tr('events_count')}',
+        value: canSeeCosts
+            ? withCurrency(_wasteCost.toStringAsFixed(0))
+            : '$_wasteEvents',
+        subtitle: canSeeCosts
+            ? '$_wasteEvents ${context.tr('events_count')}'
+            : context.tr('events_count'),
         color: AppColors.danger,
         icon: Icons.trending_down_rounded,
-        highlight: _wasteCost > 0,
+        highlight: canSeeCosts ? _wasteCost > 0 : _wasteEvents > 0,
       ),
       _KpiCard(
         title: context.tr('filter_low'),
@@ -591,13 +609,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
         LayoutBuilder(
           builder: (context, constraints) {
             const gap = WebColors.gap;
-            final columns = constraints.maxWidth >= 1080
-                ? 5
-                : constraints.maxWidth >= 780
-                    ? 3
-                    : constraints.maxWidth >= 520
-                        ? 2
-                        : 1;
+            final columns = constraints.maxWidth >= 700 ? 5 : 2;
             final width =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
@@ -609,21 +621,21 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
                     width: width,
                     child: const WebHoverCard(
                       lift: false,
-                      padding: EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                      padding:
+                          EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
                             children: [
-                              Expanded(child: WebSkeleton(height: 10, radius: 4)),
+                              Expanded(
+                                  child: WebSkeleton(height: 10, radius: 4)),
                               SizedBox(width: 8),
-                              WebSkeleton(width: 24, height: 24, radius: 6),
+                              WebSkeleton(width: 18, height: 18, radius: 5),
                             ],
                           ),
-                          SizedBox(height: 8),
+                          SizedBox(height: 2),
                           WebSkeleton(width: 88, height: 22, radius: 6),
-                          SizedBox(height: 6),
-                          WebSkeleton(width: 64, height: 10, radius: 4),
                         ],
                       ),
                     ),
@@ -728,7 +740,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
               if (visible.isNotEmpty) ...[
                 const SizedBox(width: 8),
                 Text(
-                  '\$${total.toStringAsFixed(0)}',
+                  withCurrency(total.toStringAsFixed(0)),
                   style: webTabular(
                     TextStyle(
                       fontSize: 12.5,
@@ -792,7 +804,7 @@ class _KpiCard extends StatelessWidget {
     final muted = webMuted(context);
 
     return WebHoverCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       lift: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -814,37 +826,47 @@ class _KpiCard extends StatelessWidget {
                 ),
               ),
               Container(
-                width: 24,
-                height: 24,
+                width: 18,
+                height: 18,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(5),
                 ),
-                child: Icon(icon, size: 14, color: color),
+                child: Icon(icon, size: 12, color: color),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: webTabular(
-              TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.03,
-                height: 1.1,
-                color: highlight ? color : theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
           const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: muted),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                maxLines: 1,
+                style: webTabular(
+                  TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.03,
+                    height: 1.1,
+                    color: highlight ? color : theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Tooltip(
+                  message: subtitle,
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: muted),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -890,7 +912,7 @@ class _BreakdownRow extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              '\$${value.toStringAsFixed(0)}',
+              withCurrency(value.toStringAsFixed(0)),
               style: webTabular(
                 const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
               ),

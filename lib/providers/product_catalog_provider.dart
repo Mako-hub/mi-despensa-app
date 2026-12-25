@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 
@@ -29,10 +31,32 @@ class ProductCatalogProvider with ChangeNotifier {
       _products = await _firestoreService.getAllProducts(restaurantId);
       _error = null;
     } catch (e) {
-      _error = 'Failed to load products: $e';
+      _error = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_load_products', {'error': '$e'});
     } finally {
       _setLoading(false);
     }
+  }
+
+  /// Producto de la empresa que ya se llama [name], sin mirar mayúsculas ni
+  /// acentos.
+  Product? productNamed(String name) {
+    final key = InventoryQuery.fold(name.trim());
+    return _products
+        .where((product) => InventoryQuery.fold(product.name.trim()) == key)
+        .firstOrNull;
+  }
+
+  /// Categoría de este local para [product]; si se creó en otro local, la que
+  /// se llame igual.
+  String? categoryIdFor(Product product) {
+    final name = product.categoryName;
+    final key = name == null ? null : InventoryQuery.fold(name.trim());
+    return (_categories.where((c) => c.id == product.categoryId).firstOrNull ??
+            _categories
+                .where((c) => InventoryQuery.fold(c.name.trim()) == key)
+                .firstOrNull)
+        ?.id;
   }
 
   Future<void> loadCategories(String restaurantId) async {
@@ -50,7 +74,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _error = null;
     } catch (e) {
       if (request != _categoriesRequest) return;
-      _error = 'Failed to load categories: $e';
+      _error = AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_load_categories', {'error': '$e'});
     } finally {
       if (request == _categoriesRequest) _setLoading(false);
     }
@@ -95,7 +120,8 @@ class ProductCatalogProvider with ChangeNotifier {
       notifyListeners();
       return newCategory;
     } catch (e) {
-      throw Exception('Failed to add category: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_add_category', {'error': '$e'}));
     }
   }
 
@@ -114,7 +140,8 @@ class ProductCatalogProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      throw Exception('Failed to update category: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_update_category', {'error': '$e'}));
     }
   }
 
@@ -146,7 +173,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _categories.removeWhere((c) => c.id == categoryId);
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to delete category: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_delete_category', {'error': '$e'}));
     }
   }
 
@@ -156,7 +184,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _products.add(product);
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to add product: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_add_product', {'error': '$e'}));
     }
   }
 
@@ -171,7 +200,8 @@ class ProductCatalogProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      throw Exception('Failed to archive product: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_archive_product', {'error': '$e'}));
     }
   }
 

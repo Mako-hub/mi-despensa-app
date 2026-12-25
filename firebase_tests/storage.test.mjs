@@ -37,3 +37,12 @@ test('rechaza archivos grandes o que no son imagen', async () => {
 test('la carpeta global anterior ya no admite escrituras', async () => {
   await assertFails(upload(photo('outsider', 'products/p1')));
 });
+
+test('el ADMIN sube fotos en todos los locales de su empresa', async () => {
+  for (const id of ['v1', 'v2']) {
+    const path = `restaurants/${id}/products/p1`;
+    await assertSucceeds(upload(photo('boss', path)));
+    await assertSucceeds(getBytes(photo('employee', path)));
+    await assertFails(upload(photo('other', path)));
+  }
+});

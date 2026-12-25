@@ -20,6 +20,9 @@ class WebFormField {
   /// Se muestra solo mientras el interruptor con este id esté prendido.
   final String? onlyWith;
 
+  /// Lista para elegir: valor y texto. Null = se escribe.
+  final Map<String, String>? options;
+
   const WebFormField(
     this.id,
     this.label, {
@@ -28,6 +31,7 @@ class WebFormField {
     this.maxLines = 1,
     this.isSwitch = false,
     this.onlyWith,
+    this.options,
   });
 }
 
@@ -36,8 +40,12 @@ class WebFormController {
   WebSettingsFormState? _form;
 
   /// Si se puede dejar el formulario: sin cambios, o descartándolos.
-  Future<bool> canLeave(BuildContext context) async {
-    if (!(_form?.hasChanges ?? false)) return true;
+  /// [otherChanges] indica que hay algo más sin guardar fuera de él.
+  Future<bool> canLeave(
+    BuildContext context, {
+    bool otherChanges = false,
+  }) async {
+    if (!otherChanges && !(_form?.hasChanges ?? false)) return true;
     final discard = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -183,7 +191,9 @@ class WebSettingsFormState extends State<WebSettingsForm> {
                         width: width,
                         child: field.isSwitch
                             ? _buildSwitch(field)
-                            : _buildText(field, first: index == 0),
+                            : field.options != null
+                                ? _buildOptions(field)
+                                : _buildText(field, first: index == 0),
                       ),
                 ],
               ),
@@ -225,6 +235,29 @@ class WebSettingsFormState extends State<WebSettingsForm> {
         ),
         onSubmitted: field.maxLines == 1 ? (_) => _save() : null,
       );
+
+  Widget _buildOptions(WebFormField field) {
+    final controller = _controllers[field.id];
+    return DropdownButtonFormField<String>(
+      key: ValueKey('field_${field.id}'),
+      value: controller?.text,
+      isExpanded: true,
+      style: webSans(context, fontSize: 12.5, color: WebPalette.ink(context)),
+      decoration: InputDecoration(
+        labelText: field.label,
+        helperText: field.hint,
+        helperMaxLines: 2,
+        errorText: _errors[field.id],
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+      ),
+      items: [
+        for (final MapEntry(key: value, value: label) in field.options!.entries)
+          DropdownMenuItem(value: value, child: Text(label)),
+      ],
+      onChanged: (value) => setState(() => controller?.text = value ?? ''),
+    );
+  }
 
   Widget _buildSwitch(WebFormField field) {
     final controller = _controllers[field.id];

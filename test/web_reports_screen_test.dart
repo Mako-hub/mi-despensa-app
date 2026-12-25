@@ -185,6 +185,7 @@ void main() {
         'EQUIPMENT_TRANSFER',
         'MAINTENANCE_REPORTED',
         'INVENTORY_UPDATED',
+        'AREA_WITHDRAWAL',
       ]) {
         final movement =
             Movement(date: null, type: type, product: 'P', user: 'u');
@@ -231,7 +232,6 @@ void main() {
         ownerId: 'u',
         assignedUsers: ['u'],
         userRoles: {},
-        joinCode: 'AAAA1111',
       );
       final config = AppConfigProvider(FakeAuthService(), firestore);
       await config.syncAfterAuth(AppUser(

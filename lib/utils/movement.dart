@@ -59,7 +59,15 @@ class Movement {
 
   /// Cuánto cambió el stock; null si el movimiento no es de stock.
   num? get stockChange => switch (type) {
-        'STOCK_CHANGE' || 'STOCK_TAKE' => details['diff'] as num?,
+        'STOCK_CHANGE' ||
+        'STOCK_TAKE' ||
+        'AREA_WITHDRAWAL' ||
+        'TRANSFER_SENT' ||
+        'TRANSFER_RECEIVED' ||
+        'TRANSFER_CANCELLED' ||
+        // Solo si al editar la ficha se cambió la cantidad.
+        'ITEM_EDITED' =>
+          details['diff'] as num?,
         'WASTE_OR_BREAKAGE' => switch (details['quantity']) {
             final num lost => -lost,
             _ => null,
@@ -76,8 +84,13 @@ class Movement {
       'STOCK_CHANGE' => 'movement_stock',
       'STOCK_TAKE' => 'movement_count',
       'WASTE_OR_BREAKAGE' => 'movement_waste',
+      'AREA_WITHDRAWAL' => 'movement_withdrawal',
       'EQUIPMENT_TRANSFER' => 'movement_transfer',
       'MAINTENANCE_REPORTED' => 'movement_maintenance',
+      'CLEANING_DONE' => 'tab_cleaning',
+      'TRANSFER_SENT' => 'movement_sent',
+      'TRANSFER_RECEIVED' => 'movement_received',
+      'TRANSFER_CANCELLED' => 'movement_send_cancelled',
       _ => null,
     };
     return key == null ? type : AppStrings.translate(lang, key);
@@ -116,6 +129,8 @@ class Movement {
               ? t('no_reason')
               : HospitalityPresets.wasteReasonLabel(reason, lang),
         });
+      case 'AREA_WITHDRAWAL':
+        return t('event_withdrawal', {'area': details['area'] ?? '-'});
       case 'EQUIPMENT_TRANSFER':
         return t('event_transfer', {
           'target': details['toLocation'] ??
@@ -127,6 +142,31 @@ class Movement {
           'status': details['status'] ?? t('maintenance_default'),
           'notes': details['notes'] ?? '',
         });
+      case 'CLEANING_DONE':
+        return t('event_cleaning', {
+          'user': details['completedBy'] ?? '-',
+          'zone':
+              HospitalityPresets.stationLabel('${details['zone'] ?? ''}', lang),
+        });
+      case 'TRANSFER_SENT':
+        return t('event_sent', {'venue': details['venue']});
+      case 'TRANSFER_RECEIVED':
+        final sent = details['sent'] as num? ?? 0;
+        final returned = details['returned'] as num? ?? 0;
+        final missing = sent - returned - (details['diff'] as num? ?? 0);
+        final text =
+            t(missing > 0 ? 'event_received_short' : 'event_received', {
+          'venue': details['venue'],
+          if (missing > 0) ...{
+            'sent': number(sent),
+            'missing': number(missing),
+          },
+        });
+        return returned > 0
+            ? '$text · ${t('transfer_returned', {'qty': number(returned)})}'
+            : text;
+      case 'TRANSFER_CANCELLED':
+        return t('event_send_cancelled', {'venue': details['venue']});
       case 'INVENTORY_UPDATED':
         return t('event_inventory_updated');
       default:

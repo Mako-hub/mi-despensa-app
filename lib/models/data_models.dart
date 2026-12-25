@@ -84,11 +84,18 @@ class Restaurant {
   final String address;
   final String? phoneNumber;
   final String? managerNotes;
+
+  /// Empresa dueña del local; null en los anteriores a que existieran.
+  final String? companyId;
+
+  /// Dueño de un local sin empresa. En los demás está vacío: mandan sus ADMIN.
   final String ownerId;
   final List<String> assignedUsers;
   final Map<String, String> userRoles; // {uid: role_string}
-  final String joinCode;
   final bool locationsInitialized;
+
+  /// Código de moneda (ej. CHF); null si todavía no se eligió.
+  final String? currency;
 
   Restaurant({
     required this.id,
@@ -96,11 +103,12 @@ class Restaurant {
     required this.address,
     this.phoneNumber,
     this.managerNotes,
+    this.companyId,
     required this.ownerId,
     required this.assignedUsers,
     required this.userRoles,
-    required this.joinCode,
     this.locationsInitialized = false,
+    this.currency,
   });
 
   Map<String, dynamic> toMap() {
@@ -110,11 +118,12 @@ class Restaurant {
       'address': address,
       'phoneNumber': phoneNumber,
       'managerNotes': managerNotes,
+      'companyId': companyId,
       'ownerId': ownerId,
       'assignedUsers': assignedUsers,
       'userRoles': userRoles,
-      'joinCode': joinCode,
       'locationsInitialized': locationsInitialized,
+      'currency': currency,
     };
   }
 
@@ -125,11 +134,12 @@ class Restaurant {
       address: map['address'] ?? '',
       phoneNumber: map['phoneNumber'],
       managerNotes: map['managerNotes'],
+      companyId: map['companyId'] as String?,
       ownerId: map['ownerId'] ?? '',
       assignedUsers: List<String>.from(map['assignedUsers'] ?? []),
       userRoles: Map<String, String>.from(map['userRoles'] ?? {}),
-      joinCode: map['joinCode'] ?? '',
       locationsInitialized: map['locationsInitialized'] ?? false,
+      currency: map['currency'] as String?,
     );
   }
 
@@ -140,7 +150,7 @@ class Restaurant {
     return AppUser.parseUserRole(raw);
   }
 
-  /// El teléfono y las notas usan funciones para poder vaciarlos.
+  /// El teléfono, las notas y la moneda usan funciones para poder vaciarlos.
   Restaurant copyWith({
     String? name,
     String? address,
@@ -149,8 +159,8 @@ class Restaurant {
     String? ownerId,
     List<String>? assignedUsers,
     Map<String, String>? userRoles,
-    String? joinCode,
     bool? locationsInitialized,
+    String? Function()? currency,
   }) {
     return Restaurant(
       id: id,
@@ -158,13 +168,100 @@ class Restaurant {
       address: address ?? this.address,
       phoneNumber: phoneNumber == null ? this.phoneNumber : phoneNumber(),
       managerNotes: managerNotes == null ? this.managerNotes : managerNotes(),
+      companyId: companyId,
       ownerId: ownerId ?? this.ownerId,
       assignedUsers: assignedUsers ?? this.assignedUsers,
       userRoles: userRoles ?? this.userRoles,
-      joinCode: joinCode ?? this.joinCode,
       locationsInitialized: locationsInitialized ?? this.locationsInitialized,
+      currency: currency == null ? this.currency : currency(),
     );
   }
+}
+
+/// Empresa: agrupa locales. Sus ADMIN mandan en todos ellos.
+class Company {
+  final String id;
+  final String name;
+  final List<AppUser> admins;
+
+  const Company({required this.id, required this.name, required this.admins});
+
+  static Company fromMap(Map<String, dynamic> map, String id) {
+    final cards = Map<String, dynamic>.from(map['adminCards'] ?? {});
+    return Company(
+      id: id,
+      name: map['name'] ?? '',
+      admins: [
+        for (final uid in List<String>.from(map['admins'] ?? []))
+          AppUser(
+            uid: uid,
+            name: cards[uid]?['name'] as String?,
+            email: cards[uid]?['email'] as String?,
+            role: UserRole.admin,
+            assignedRestaurants: const [],
+          ),
+      ],
+    );
+  }
+
+  bool hasAdmin(String uid) => admins.any((admin) => admin.uid == uid);
+}
+
+/// Invitación para un correo: a un local con un rol o, sin local, a ser ADMIN
+/// de la empresa. Se borra al aceptarla.
+class Invite {
+  static final _emailPattern = RegExp(r'^[^\s@/]+@[^\s@/]+\.[^\s@/]+$');
+
+  final String companyId;
+  final String companyName;
+  final String? venueId;
+  final String? venueName;
+  final UserRole role;
+  final String email;
+  final String invitedBy;
+
+  const Invite({
+    required this.companyId,
+    required this.companyName,
+    this.venueId,
+    this.venueName,
+    required this.role,
+    required this.email,
+    required this.invitedBy,
+  });
+
+  /// Las reglas la buscan por este id, así que hay una por correo y destino.
+  String get id => '${venueId ?? companyId}_$email';
+
+  /// Local o empresa a la que da acceso.
+  String get place => venueName ?? companyName;
+
+  /// Correo en minúsculas, como lo guarda la cuenta; null si no es válido. Sin
+  /// barras: forma parte del id del documento.
+  static String? normalizeEmail(String text) {
+    final email = text.trim().toLowerCase();
+    return _emailPattern.hasMatch(email) ? email : null;
+  }
+
+  Map<String, dynamic> toMap() => {
+        'companyId': companyId,
+        'companyName': companyName,
+        'venueId': venueId,
+        'venueName': venueName,
+        'role': role.toString(),
+        'email': email,
+        'invitedBy': invitedBy,
+      };
+
+  static Invite fromMap(Map<String, dynamic> map) => Invite(
+        companyId: map['companyId'] ?? '',
+        companyName: map['companyName'] ?? '',
+        venueId: map['venueId'] as String?,
+        venueName: map['venueName'] as String?,
+        role: AppUser.parseUserRole(map['role']?.toString()),
+        email: map['email'] ?? '',
+        invitedBy: map['invitedBy'] ?? '',
+      );
 }
 
 class Product {
@@ -179,6 +276,9 @@ class Product {
   final List<String>? tags;
   final List<String>? allergens;
   final String? categoryId;
+
+  /// Cada local tiene sus categorías: en otro se la busca por nombre.
+  final String? categoryName;
   final String unit;
   final bool isArchived;
 
@@ -194,6 +294,7 @@ class Product {
     this.tags,
     this.allergens,
     this.categoryId,
+    this.categoryName,
     required this.unit,
     required this.isArchived,
   });
@@ -211,6 +312,7 @@ class Product {
       'tags': tags,
       'allergens': allergens,
       'categoryId': categoryId,
+      'categoryName': categoryName,
       'unit': unit,
       'isArchived': isArchived,
     };
@@ -230,6 +332,7 @@ class Product {
       allergens:
           map['allergens'] != null ? List<String>.from(map['allergens']) : null,
       categoryId: map['categoryId'],
+      categoryName: map['categoryName'],
       unit: map['unit'] ?? 'Unidades',
       isArchived: map['isArchived'] ?? false,
     );
@@ -247,6 +350,7 @@ class Product {
     List<String>? tags,
     List<String>? allergens,
     String? categoryId,
+    String? categoryName,
     String? unit,
     bool? isArchived,
   }) {
@@ -262,6 +366,7 @@ class Product {
       tags: tags ?? this.tags,
       allergens: allergens ?? this.allergens,
       categoryId: categoryId ?? this.categoryId,
+      categoryName: categoryName ?? this.categoryName,
       unit: unit ?? this.unit,
       isArchived: isArchived ?? this.isArchived,
     );
@@ -327,6 +432,9 @@ class InventoryItem {
   final ItemType itemType;
   final EquipmentStatus? equipmentStatus;
   final String? technicalNotes;
+
+  /// Falla que lo tiene en el taller. Aparte de la ficha, para no pisarla.
+  final String? issueNotes;
   final bool isOutOfService86;
   final String? inventoryNotes;
   final bool onShoppingList;
@@ -357,6 +465,7 @@ class InventoryItem {
     this.itemType = ItemType.consumable,
     this.equipmentStatus,
     this.technicalNotes,
+    this.issueNotes,
     this.isOutOfService86 = false,
     this.inventoryNotes,
     required this.onShoppingList,
@@ -430,6 +539,7 @@ class InventoryItem {
       'itemType': itemType.name,
       'equipmentStatus': equipmentStatus?.name,
       'technicalNotes': technicalNotes,
+      'issueNotes': issueNotes,
       'isOutOfService86': isOutOfService86,
       'inventoryNotes': inventoryNotes,
       'onShoppingList': onShoppingList,
@@ -464,6 +574,7 @@ class InventoryItem {
       itemType: parseItemType(map['itemType']?.toString()),
       equipmentStatus: parseEquipmentStatus(map['equipmentStatus']?.toString()),
       technicalNotes: map['technicalNotes'],
+      issueNotes: map['issueNotes'],
       isOutOfService86: map['isOutOfService86'] ?? false,
       inventoryNotes: map['inventoryNotes'],
       onShoppingList: map['onShoppingList'] ?? false,
@@ -527,6 +638,7 @@ class InventoryItem {
       itemType: itemType ?? this.itemType,
       equipmentStatus: equipmentStatus ?? this.equipmentStatus,
       technicalNotes: technicalNotes ?? this.technicalNotes,
+      issueNotes: issueNotes,
       isOutOfService86: isOutOfService86 ?? this.isOutOfService86,
       inventoryNotes: inventoryNotes ?? this.inventoryNotes,
       onShoppingList: onShoppingList ?? this.onShoppingList,

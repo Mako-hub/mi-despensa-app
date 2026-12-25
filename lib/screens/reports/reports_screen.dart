@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/reports/area_usage_report_screen.dart';
 import 'package:mi_despensa_app/screens/reports/executive_dashboard_screen.dart';
 import 'package:mi_despensa_app/screens/reports/expiry_report_screen.dart';
 import 'package:mi_despensa_app/screens/reports/inventory_valuation_report.dart';
@@ -28,7 +29,8 @@ class ReportsScreen extends StatelessWidget {
     final lang = context.langCodeRead;
 
     if (inventoryProvider.inventoryItems.isEmpty && restaurantId.isNotEmpty) {
-      await inventoryProvider.loadInventoryItems(restaurantId);
+      await inventoryProvider.loadInventoryItems(restaurantId,
+          withCosts: context.read<AppConfigProvider>().canSeeCosts);
     }
 
     if (!context.mounted) return;
@@ -134,22 +136,37 @@ class ReportsScreen extends StatelessWidget {
                 );
               },
             ),
+            if (appConfig.canSeeCosts)
+              _buildReportCard(
+                context,
+                title: context.tr('report_valuation_title'),
+                description: context.tr('report_valuation_desc'),
+                icon: Icons.monetization_on_outlined,
+                accent: AppColors.forestMid,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => InventoryValuationReportScreen(
+                        restaurantId: restaurantId,
+                      ),
+                    ),
+                  );
+                },
+              ),
             _buildReportCard(
               context,
-              title: context.tr('report_valuation_title'),
-              description: context.tr('report_valuation_desc'),
-              icon: Icons.monetization_on_outlined,
+              title: context.tr('area_report_title'),
+              description: context.tr('area_report_desc'),
+              icon: Icons.move_down_rounded,
               accent: AppColors.forestMid,
-              onTap: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => InventoryValuationReportScreen(
-                      restaurantId: restaurantId,
-                    ),
-                  ),
-                );
-              },
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) =>
+                      AreaUsageReportScreen(restaurantId: restaurantId),
+                ),
+              ),
             ),
             _buildReportCard(
               context,
@@ -238,9 +255,10 @@ class ReportsScreen extends StatelessWidget {
                       children: [
                         WebSectionHeader(
                           title: context.tr('reports_available'),
-                          count: 5,
+                          count: reportCards.length - 1,
                         ),
-                        _buildWebCardGrid(reportCards.take(5).toList()),
+                        _buildWebCardGrid(
+                            reportCards.take(reportCards.length - 1).toList()),
                         const SizedBox(height: WebColors.sectionGap),
                         WebSectionHeader(
                           title: context.tr('quick_export'),
@@ -314,10 +332,12 @@ class ReportsScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 20),
                 SectionHeader(title: context.tr('reports_available')),
-                ...reportCards.take(5).map((card) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: card,
-                    )),
+                ...reportCards
+                    .take(reportCards.length - 1)
+                    .map((card) => Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: card,
+                        )),
                 const SizedBox(height: 12),
                 SectionHeader(title: context.tr('quick_export')),
                 Padding(

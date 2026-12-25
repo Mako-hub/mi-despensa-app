@@ -349,6 +349,63 @@ class _WebHoverCardState extends State<WebHoverCard> {
   }
 }
 
+/// Hace que un control de la consola se alcance con Tab y se active con Enter o
+/// Espacio, con un borde que muestra dónde está el foco. El clic lo maneja
+/// [child].
+class WebFocusable extends StatefulWidget {
+  /// null = desactivado: no recibe foco.
+  final VoidCallback? onPressed;
+  final double radius;
+  final Color? color;
+  final Widget child;
+
+  const WebFocusable({
+    super.key,
+    required this.onPressed,
+    this.radius = WebColors.radiusSm,
+    this.color,
+    required this.child,
+  });
+
+  @override
+  State<WebFocusable> createState() => _WebFocusableState();
+}
+
+class _WebFocusableState extends State<WebFocusable> {
+  bool _focused = false;
+
+  void _activate() => widget.onPressed?.call();
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        enabled: widget.onPressed != null,
+        child: FocusableActionDetector(
+          enabled: widget.onPressed != null,
+          onShowFocusHighlight: (on) => setState(() => _focused = on),
+          actions: {
+            ActivateIntent:
+                CallbackAction<ActivateIntent>(onInvoke: (_) => _activate()),
+            ButtonActivateIntent: CallbackAction<ButtonActivateIntent>(
+                onInvoke: (_) => _activate()),
+          },
+          child: DecoratedBox(
+            position: DecorationPosition.foreground,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              border: Border.all(
+                width: 2,
+                color: _focused
+                    ? widget.color ?? WebPalette.primaryInk(context)
+                    : Colors.transparent,
+              ),
+            ),
+            child: widget.child,
+          ),
+        ),
+      );
+}
+
 /// Botón secundario unificado (32px).
 class WebButton extends StatefulWidget {
   final String label;
@@ -387,50 +444,54 @@ class _WebButtonState extends State<WebButton> {
         ? (hover ? WebPalette.title(context) : WebPalette.ink(context))
         : WebPalette.muted(context).withValues(alpha: 0.55);
 
-    final button = MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: enabled ? (_) => setState(() => _hover = true) : null,
-      onExit: enabled ? (_) => setState(() => _hover = false) : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? widget.onPressed : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: widget.dense ? 26 : WebColors.controlHeight,
-          padding: EdgeInsets.symmetric(horizontal: widget.dense ? 8 : 11),
-          decoration: BoxDecoration(
-            color: enabled
-                ? (hover
-                    ? WebPalette.surface3(context)
-                    : WebPalette.surface2(context))
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(
-              widget.dense ? 4 : WebColors.radiusSm,
+    final button = WebFocusable(
+      onPressed: enabled ? widget.onPressed : null,
+      radius: widget.dense ? 4 : WebColors.radiusSm,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: enabled ? (_) => setState(() => _hover = true) : null,
+        onExit: enabled ? (_) => setState(() => _hover = false) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? widget.onPressed : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            height: widget.dense ? 26 : WebColors.controlHeight,
+            padding: EdgeInsets.symmetric(horizontal: widget.dense ? 8 : 11),
+            decoration: BoxDecoration(
+              color: enabled
+                  ? (hover
+                      ? WebPalette.surface3(context)
+                      : WebPalette.surface2(context))
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(
+                widget.dense ? 4 : WebColors.radiusSm,
+              ),
+              border: Border.all(
+                color: hover
+                    ? WebPalette.borderStrong(context)
+                    : WebPalette.border(context),
+              ),
             ),
-            border: Border.all(
-              color: hover
-                  ? WebPalette.borderStrong(context)
-                  : WebPalette.border(context),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.icon != null) ...[
-                Icon(widget.icon, size: widget.dense ? 13 : 15, color: color),
-                if (!widget.iconOnly) const SizedBox(width: 6),
-              ],
-              if (!widget.iconOnly)
-                Text(
-                  widget.label,
-                  style: webSans(
-                    context,
-                    fontSize: widget.dense ? 11.5 : 12.5,
-                    fontWeight: FontWeight.w600,
-                    color: color,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(widget.icon, size: widget.dense ? 13 : 15, color: color),
+                  if (!widget.iconOnly) const SizedBox(width: 6),
+                ],
+                if (!widget.iconOnly)
+                  Text(
+                    widget.label,
+                    style: webSans(
+                      context,
+                      fontSize: widget.dense ? 11.5 : 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: color,
+                    ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -475,47 +536,52 @@ class _WebPrimaryButtonState extends State<WebPrimaryButton> {
         ? WebPalette.onPrimary(context)
         : WebPalette.muted(context).withValues(alpha: 0.6);
 
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      onEnter: enabled ? (_) => setState(() => _hover = true) : null,
-      onExit: enabled ? (_) => setState(() => _hover = false) : null,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: enabled ? widget.onPressed : null,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 120),
-          height: widget.dense ? 26 : WebColors.controlHeight,
-          padding: EdgeInsets.symmetric(horizontal: widget.dense ? 8 : 12),
-          decoration: BoxDecoration(
-            color: enabled
-                ? (hover
-                    ? WebPalette.primaryStrong(context)
-                    : WebPalette.primary(context))
-                : WebPalette.surface3(context),
-            borderRadius: BorderRadius.circular(
-              widget.dense ? 4 : WebColors.radiusSm,
-            ),
-            border: Border.all(
-              color: enabled ? Colors.transparent : WebPalette.border(context),
-            ),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (widget.icon != null) ...[
-                Icon(widget.icon, size: widget.dense ? 13 : 15, color: fg),
-                const SizedBox(width: 6),
-              ],
-              Text(
-                widget.label,
-                style: webSans(
-                  context,
-                  fontSize: widget.dense ? 11.5 : 12.5,
-                  fontWeight: FontWeight.w600,
-                  color: fg,
-                ),
+    return WebFocusable(
+      onPressed: enabled ? widget.onPressed : null,
+      radius: widget.dense ? 4 : WebColors.radiusSm,
+      child: MouseRegion(
+        cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        onEnter: enabled ? (_) => setState(() => _hover = true) : null,
+        onExit: enabled ? (_) => setState(() => _hover = false) : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? widget.onPressed : null,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            height: widget.dense ? 26 : WebColors.controlHeight,
+            padding: EdgeInsets.symmetric(horizontal: widget.dense ? 8 : 12),
+            decoration: BoxDecoration(
+              color: enabled
+                  ? (hover
+                      ? WebPalette.primaryStrong(context)
+                      : WebPalette.primary(context))
+                  : WebPalette.surface3(context),
+              borderRadius: BorderRadius.circular(
+                widget.dense ? 4 : WebColors.radiusSm,
               ),
-            ],
+              border: Border.all(
+                color:
+                    enabled ? Colors.transparent : WebPalette.border(context),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (widget.icon != null) ...[
+                  Icon(widget.icon, size: widget.dense ? 13 : 15, color: fg),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  widget.label,
+                  style: webSans(
+                    context,
+                    fontSize: widget.dense ? 11.5 : 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: fg,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -623,14 +689,17 @@ class _WebIconButtonState extends State<WebIconButton> {
     return Tooltip(
       message: widget.tooltip,
       waitDuration: const Duration(milliseconds: 350),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onPressed,
-          child: inner,
+      child: WebFocusable(
+        onPressed: widget.onPressed,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: widget.onPressed,
+            child: inner,
+          ),
         ),
       ),
     );
@@ -841,28 +910,32 @@ class _SegmentButtonState<T> extends State<_SegmentButton<T>> {
   @override
   Widget build(BuildContext context) {
     final tooltip = widget.segment.tooltip;
-    final child = MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: _hover && !widget.active
-                ? WebPalette.surface2(context)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(WebColors.radiusXs),
-          ),
-          child: AnimatedDefaultTextStyle(
-            duration: widget.duration,
-            curve: widget.curve,
-            style: DefaultTextStyle.of(context).style.merge(widget.style),
-            maxLines: 1,
-            softWrap: false,
-            child: Text(widget.segment.label),
+    final child = WebFocusable(
+      onPressed: widget.onTap,
+      radius: WebColors.radiusXs,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: Container(
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: _hover && !widget.active
+                  ? WebPalette.surface2(context)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(WebColors.radiusXs),
+            ),
+            child: AnimatedDefaultTextStyle(
+              duration: widget.duration,
+              curve: widget.curve,
+              style: DefaultTextStyle.of(context).style.merge(widget.style),
+              maxLines: 1,
+              softWrap: false,
+              child: Text(widget.segment.label),
+            ),
           ),
         ),
       ),

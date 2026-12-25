@@ -20,11 +20,20 @@ service cloud.firestore {
             .data.get('role', '') in ['UserRole.admin', 'UserRole.globalManager'];
     }
 
+    // Los ADMIN de una empresa son dueños de todos sus locales. Se leen de la
+    // empresa: así quitar a uno le corta el acceso a todos a la vez.
+    function isCompanyAdmin(companyId) {
+      return companyId is string && companyId != ''
+        && request.auth.uid in
+          get(/databases/$(database)/documents/companies/$(companyId)).data.admins;
+    }
+
     // Rol según un documento de restaurante ya leído. Los permisos se evalúan
     // siempre sobre el estado PREVIO a la escritura: con getAfter() alguien
     // podría nombrarse dueño y autorizarse en la misma operación.
     function roleIn(venue) {
       return venue.get('ownerId', '') == request.auth.uid
+          || isCompanyAdmin(venue.get('companyId', ''))
         ? 'UserRole.owner'
         : (request.auth.uid in venue.get('assignedUsers', [])
             ? venue.get('userRoles', {}).get(request.auth.uid, 'UserRole.viewer')
@@ -66,6 +75,17 @@ service cloud.firestore {
       );
     }
 
+    // Los precios viven aparte, en itemCosts y logCosts: acá los leería todo
+    // el equipo.
+    function hasItemCosts(data) {
+      return data.keys().hasAny(['averageCostPrice', 'lastPurchasePrice']);
+    }
+
+    function changesItemCosts(before, after) {
+      return hasItemCosts(after) && after.diff(before).affectedKeys()
+        .hasAny(['averageCostPrice', 'lastPurchasePrice']);
+    }
+
     // Perfil privado. Los datos visibles para el equipo viven en
     // restaurants/{id}/members. El rol global solo lo cambia un admin.
     match /users/{userId} {
@@ -80,72 +100,336 @@ service cloud.firestore {
       allow update: if isGlobalAdmin() || (
         isSelf()
         && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'email', 'assignedRestaurants', 'lastJoinCode'])
+            .hasOnly(['name', 'email', 'assignedRestaurants'])
         && isOwnEmail(request.resource.data.email)
       );
       allow delete: if isGlobalAdmin();
     }
 
-    // Índice código → local. Se consulta por código exacto, nunca en lista.
-    match /joinCodes/{code} {
-      allow get: if isVerified();
+    function ownEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    // La empresa agrupa los locales. Ninguna ve a las demás.
+    match /companies/{companyId} {
+      // Aceptar la invitación de ADMIN: agrega solo a quien la recibió y la
+      // gasta en la misma operación.
+      function isAcceptingAdminInvite() {
+        let data = request.resource.data;
+        let uid = request.auth.uid;
+        let invite = /databases/$(database)/documents/invites/$(companyId + '_' + ownEmail());
+        return !(uid in resource.data.admins)
+          && data.diff(resource.data).affectedKeys().hasOnly(['admins', 'adminCards'])
+          && data.admins == resource.data.admins.concat([uid])
+          && isOwnCard(data.adminCards, resource.data.adminCards)
+          && get(invite).data.role == 'UserRole.admin'
+          && !existsAfter(invite);
+      }
+
+      function isOwnCard(after, before) {
+        return after.diff(before).affectedKeys().hasOnly([request.auth.uid])
+          && isOwnEmail(after[request.auth.uid].email);
+      }
+
+      // Un ADMIN quita a otros, pero nadie entra sin invitación y siempre
+      // queda al menos uno.
+      function isValidAdminUpdate() {
+        let data = request.resource.data;
+        return data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'admins', 'adminCards'])
+          && isValidName(data.name)
+          && data.admins.size() > 0
+          && resource.data.admins.hasAll(data.admins)
+          && data.admins.toSet().hasAll(data.adminCards.keys());
+      }
+
+      function isValidName(name) {
+        return name is string && name.size() > 0 && name.size() <= 120;
+      }
+
+      allow read: if isVerified()
+        && (request.auth.uid in resource.data.admins || isGlobalAdmin());
       allow create: if isVerified()
-        && code.size() >= 6
-        && request.resource.data.keys().hasOnly(['restaurantId'])
-        && venueDataAfter(request.resource.data.restaurantId).joinCode == code
-        && (
-          roleIn(venueDataAfter(request.resource.data.restaurantId)) == 'UserRole.owner'
-          || isGlobalAdmin()
-        );
-      allow delete: if isVerified()
-        && (resource == null || canManageStaff(resource.data.restaurantId));
+        && request.resource.data.keys().hasOnly(['id', 'name', 'admins', 'adminCards'])
+        && isValidName(request.resource.data.name)
+        && request.resource.data.admins == [request.auth.uid]
+        && isOwnCard(request.resource.data.adminCards, {});
+      allow update: if isVerified() && (
+        isAcceptingAdminInvite()
+        || (request.auth.uid in resource.data.admins && isValidAdminUpdate())
+      );
+    }
+
+    // Rol en la empresa según un local donde trabaja. Ese local lo anota cada
+    // persona en su ficha de `staff`, que por sí sola no da permisos: acá se
+    // comprueba que el local sea de la empresa y qué rol tiene en él.
+    function staffRole(companyId) {
+      let venue = venueData(get(/databases/$(database)/documents/companies/$(companyId)/staff/$(request.auth.uid)).data.venueId);
+      return venue.get('companyId', '') == companyId ? roleIn(venue) : '';
+    }
+
+    match /companies/{companyId}/staff/{userId} {
+      allow read, delete: if isVerified() && request.auth.uid == userId;
+      allow create, update: if isVerified() && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['venueId'])
+        && request.resource.data.venueId is string;
+    }
+
+    // Un gerente ve las cantidades de los demás locales de su empresa, para
+    // pedirles stock. Los precios no: van aparte, en itemCosts.
+    function isCompanyManager(companyId) {
+      return companyId != '' && staffRole(companyId) == 'UserRole.restaurantManager';
+    }
+
+    // Catálogo de la empresa: un producto se crea una vez y lo usan todos sus
+    // locales. El stock y la ubicación son de cada local.
+    match /companies/{companyId}/products/{productId} {
+      allow read: if isVerified()
+        && (isCompanyAdmin(companyId) || staffRole(companyId) != '');
+      allow create, update: if isVerified() && (
+        isCompanyAdmin(companyId)
+        || staffRole(companyId) == 'UserRole.restaurantManager'
+      );
+      allow delete: if isVerified() && isCompanyAdmin(companyId);
+    }
+
+    // Nombre de cada local, para elegir a cuál mandar stock: la ficha completa
+    // solo la lee su equipo.
+    match /companies/{companyId}/venues/{venueId} {
+      allow read: if isVerified()
+        && (isCompanyAdmin(companyId) || staffRole(companyId) != '');
+      allow create, update: if isVerified() && isCompanyAdmin(companyId)
+        && request.resource.data.keys().hasOnly(['name', 'currency', 'companyName']);
+      allow delete: if isVerified() && isCompanyAdmin(companyId);
+    }
+
+    // Stock que va de un local a otro de la misma empresa. Sale del origen al
+    // enviarlo y entra al destino cuando alguien lo cuenta.
+    match /companies/{companyId}/transfers/{transferId} {
+      function isValidNewTransfer(fields) {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['fromVenueId', 'fromVenueName',
+              'toVenueId', 'toVenueName', 'venueIds', 'itemId', 'productId',
+              'productName', 'unit', 'quantity', 'item', 'categoryName', 'note',
+              'status', 'sentBy', 'sentByName', 'sentAt'].concat(fields))
+          && data.status == 'sent'
+          && data.quantity is number && data.quantity > 0
+          && data.sentBy == request.auth.uid
+          && data.fromVenueId != data.toVenueId
+          && data.venueIds == [data.fromVenueId, data.toVenueId]
+          && !hasItemCosts(data.item)
+          && venueData(data.fromVenueId).companyId == companyId
+          && venueData(data.toVenueId).companyId == companyId
+          // Su id será el del artículo nuevo: no puede ser el de otro.
+          && !exists(/databases/$(database)/documents/restaurants/$(data.toVenueId)/inventoryItems/$(transferId));
+      }
+
+      function closesAs(status, fields) {
+        let data = request.resource.data;
+        return resource.data.status == 'sent'
+          && data.status == status
+          && data.closedBy == request.auth.uid
+          && data.diff(resource.data).affectedKeys().hasOnly(
+            ['status', 'closedBy', 'closedByName', 'closedAt'].concat(fields));
+      }
+
+      // Lo que llegó y no hace falta vuelve en otro envío, creado en la misma
+      // operación. Los dos se controlan entre sí.
+      function isReturningRest() {
+        let data = request.resource.data;
+        return !data.keys().hasAny(['returnedQuantity', 'returnId'])
+          || (data.returnedQuantity is number
+            && data.returnedQuantity > 0
+            && data.returnedQuantity <= data.receivedQuantity
+            && !('returnOf' in resource.data)
+            && getAfter(/databases/$(database)/documents/companies/$(companyId)/transfers/$(data.returnId)).data.returnOf == transferId);
+      }
+
+      function isReturn() {
+        let data = request.resource.data;
+        let path = /databases/$(database)/documents/companies/$(companyId)/transfers/$(data.returnOf);
+        let after = getAfter(path).data;
+        return get(path).data.status == 'sent'
+          && after.status == 'received'
+          && after.returnId == transferId
+          && after.returnedQuantity == data.quantity
+          && after.toVenueId == data.fromVenueId
+          && after.fromVenueId == data.toVenueId
+          && after.productId == data.productId
+          && after.unit == data.unit
+          && canAdjustStock(data.fromVenueId);
+      }
+
+      function isReceiving() {
+        let received = request.resource.data.receivedQuantity;
+        return closesAs('received', ['receivedQuantity', 'returnedQuantity', 'returnId'])
+          && isReturningRest()
+          && received is number
+          && received >= 0 && received <= resource.data.quantity
+          && canAdjustStock(resource.data.toVenueId);
+      }
+
+      allow read: if isVerified()
+        && (isCompanyAdmin(companyId) || staffRole(companyId) != '');
+      allow create: if (isValidNewTransfer([])
+          && canManageRestaurant(request.resource.data.fromVenueId))
+        || (isValidNewTransfer(['returnOf']) && isReturn());
+      allow update: if isReceiving()
+        || (closesAs('cancelled', [])
+          && canManageRestaurant(resource.data.fromVenueId));
+    }
+
+    // Un local le pide stock a otro de la empresa. "from" es el que lo tiene y
+    // "to" el que lo necesita. Pedir no mueve nada: aceptar crea el envío.
+    match /companies/{companyId}/requests/{requestId} {
+      function isValidNewRequest() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['fromVenueId', 'fromVenueName',
+              'toVenueId', 'toVenueName', 'venueIds', 'productId',
+              'productName', 'unit', 'quantity', 'note', 'status',
+              'requestedBy', 'requestedByName', 'requestedAt'])
+          && data.status == 'open'
+          && data.quantity is number && data.quantity > 0
+          && data.requestedBy == request.auth.uid
+          && data.fromVenueId != data.toVenueId
+          && data.venueIds == [data.fromVenueId, data.toVenueId]
+          && venueData(data.fromVenueId).companyId == companyId
+          && venueData(data.toVenueId).companyId == companyId;
+      }
+
+      function answersAs(status, fields) {
+        let data = request.resource.data;
+        return resource.data.status == 'open'
+          && data.status == status
+          && data.closedBy == request.auth.uid
+          && data.diff(resource.data).affectedKeys().hasOnly(
+            ['status', 'closedBy', 'closedByName', 'closedAt'].concat(fields));
+      }
+
+      // Aceptado es con el envío de ese producto, en la misma operación.
+      function isAccepting() {
+        let path = /databases/$(database)/documents/companies/$(companyId)/transfers/$(request.resource.data.transferId);
+        let sent = getAfter(path).data;
+        return answersAs('accepted', ['transferId'])
+          && !exists(path)
+          && sent.fromVenueId == resource.data.fromVenueId
+          && sent.toVenueId == resource.data.toVenueId
+          && sent.productId == resource.data.productId;
+      }
+
+      allow read: if isVerified()
+        && (isCompanyAdmin(companyId) || staffRole(companyId) != '');
+      allow create: if isValidNewRequest()
+        && canManageRestaurant(request.resource.data.toVenueId);
+      allow update: if (answersAs('cancelled', [])
+          && canManageRestaurant(resource.data.toVenueId))
+        || ((answersAs('declined', []) || isAccepting())
+          && canManageRestaurant(resource.data.fromVenueId));
+    }
+
+    // Invitación para un correo: a un local con un rol, o a ser ADMIN. Una por
+    // correo y destino: el id es {local o empresa}_{correo}.
+    match /invites/{inviteId} {
+      function canInvite(data) {
+        return data.role == 'UserRole.admin'
+          ? isCompanyAdmin(data.companyId)
+          : canManageRestaurant(data.venueId);
+      }
+
+      function isValidInvite() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['companyId', 'companyName', 'venueId',
+              'venueName', 'role', 'email', 'invitedBy', 'createdAt'])
+          && data.email is string
+          && data.email == data.email.lower()
+          && data.invitedBy == request.auth.uid
+          && data.companyName is string
+          && (data.role == 'UserRole.admin'
+            ? data.venueId == null && inviteId == data.companyId + '_' + data.email
+            : data.role in ['UserRole.restaurantManager', 'UserRole.employee', 'UserRole.viewer']
+              && inviteId == data.venueId + '_' + data.email
+              && venueData(data.venueId).companyId == data.companyId);
+      }
+
+      // Cada condición mira un solo dato: las listas se piden por correo, por
+      // local o por empresa.
+      allow read, delete: if isVerified() && (
+        resource.data.email == ownEmail()
+        || canManageRestaurant(resource.data.venueId)
+        || isCompanyAdmin(resource.data.companyId)
+      );
+      allow create: if isVerified()
+        && isValidInvite() && canInvite(request.resource.data);
+      allow update: if isVerified()
+        && canInvite(resource.data)
+        && isValidInvite() && canInvite(request.resource.data);
     }
 
     match /restaurants/{restaurantId} {
+      // Los locales nacen dentro de una empresa y sin personal: sus ADMIN ya
+      // tienen acceso y el resto entra invitado.
       function isValidNewVenue() {
         let data = request.resource.data;
-        return data.ownerId == request.auth.uid
-          && data.assignedUsers == [request.auth.uid]
-          && data.userRoles.keys().hasOnly([request.auth.uid])
-          && data.userRoles[request.auth.uid] == 'UserRole.owner'
-          && joinCodePointsHere(data.joinCode);
+        return isCompanyAdmin(data.companyId)
+          && data.ownerId == ''
+          && data.assignedUsers == []
+          && data.userRoles.size() == 0;
       }
 
-      function joinCodePointsHere(code) {
-        return getAfter(/databases/$(database)/documents/joinCodes/$(code))
-          .data.restaurantId == restaurantId;
-      }
-
+      // Se cambian roles o se quita gente; sumar es solo con invitación.
       function isValidStaffUpdate() {
         let data = request.resource.data;
         return data.ownerId == resource.data.ownerId
-          && data.ownerId in data.assignedUsers
-          && (data.joinCode == resource.data.joinCode || joinCodePointsHere(data.joinCode));
+          && data.get('companyId', '') == resource.data.get('companyId', '')
+          && (data.ownerId == '' || data.ownerId in data.assignedUsers)
+          && resource.data.assignedUsers.hasAll(data.assignedUsers)
+          && data.assignedUsers.toSet().hasAll(data.userRoles.keys());
       }
 
-      // Alta propia como observador. El código se demuestra escribiéndolo en
-      // el perfil privado (lastJoinCode) dentro del mismo batch.
-      function isJoiningWithCode() {
+      // Alta propia con el rol de la invitación, que se gasta en la misma
+      // operación.
+      function isAcceptingInvite() {
         let data = request.resource.data;
         let uid = request.auth.uid;
+        let path = /databases/$(database)/documents/invites/$(restaurantId + '_' + ownEmail());
+        let invite = get(path).data;
         return !(uid in resource.data.assignedUsers)
           && data.diff(resource.data).affectedKeys().hasOnly(['assignedUsers', 'userRoles'])
           && data.assignedUsers == resource.data.assignedUsers.concat([uid])
           && data.userRoles.diff(resource.data.userRoles).affectedKeys().hasOnly([uid])
-          && data.userRoles[uid] == 'UserRole.viewer'
-          && resource.data.joinCode.size() >= 6
-          && getAfter(/databases/$(database)/documents/users/$(uid))
-              .data.get('lastJoinCode', '') == resource.data.joinCode;
+          && data.userRoles[uid] == invite.role
+          && invite.companyId == resource.data.companyId
+          && !existsAfter(path);
+      }
+
+      // El dueño de un local sin empresa lo pasa a una de la que es ADMIN,
+      // incluso en la misma operación que la crea. No toca al resto del equipo.
+      function isMovingIntoCompany() {
+        let data = request.resource.data;
+        let uid = request.auth.uid;
+        return resource.data.ownerId == uid
+          && resource.data.get('companyId', '') == ''
+          && data.companyId is string && data.companyId != ''
+          && uid in getAfter(/databases/$(database)/documents/companies/$(data.companyId)).data.admins
+          && data.diff(resource.data).affectedKeys()
+            .hasOnly(['companyId', 'ownerId', 'assignedUsers', 'userRoles', 'joinCode'])
+          && !('joinCode' in data)
+          && data.ownerId == ''
+          && data.assignedUsers == resource.data.assignedUsers.removeAll([uid])
+          && data.userRoles.diff(resource.data.userRoles).affectedKeys().hasOnly([uid])
+          && !(uid in data.userRoles);
       }
 
       allow read: if isVerified() && (
         request.auth.uid in resource.data.assignedUsers
         || resource.data.ownerId == request.auth.uid
+        || isCompanyAdmin(resource.data.get('companyId', ''))
         || isGlobalAdmin()
       );
       allow create: if isVerified() && isValidNewVenue();
       allow update: if isVerified() && (
-        isJoiningWithCode()
+        isAcceptingInvite()
+        || isMovingIntoCompany()
         || (
           (roleIn(resource.data) == 'UserRole.owner' || isGlobalAdmin())
           && isValidStaffUpdate()
@@ -183,10 +467,63 @@ service cloud.firestore {
         allow create, update, delete: if canManageRestaurant(restaurantId);
       }
 
+      function transferPath(transferId) {
+        return /databases/$(database)/documents/companies/$(venueData(restaurantId).companyId)/transfers/$(transferId);
+      }
+
+      // Lo que llega de otro local entra como artículo nuevo con el id del
+      // envío, en la misma operación que lo da por recibido.
+      function isReceivedStock(itemId, data) {
+        let before = get(transferPath(itemId)).data;
+        let after = getAfter(transferPath(itemId)).data;
+        return before.status == 'sent' && after.status == 'received'
+          && after.toVenueId == restaurantId
+          && data.productId == after.productId
+          && data.quantity == after.receivedQuantity - after.get('returnedQuantity', 0);
+      }
+
+      // Quien envía pasa el costo sin poder ver los del otro local.
+      function isSendingCost(itemId) {
+        let transfer = getAfter(transferPath(itemId)).data;
+        return !exists(transferPath(itemId))
+          && transfer.toVenueId == restaurantId
+          && canManageRestaurant(transfer.fromVenueId);
+      }
+
+      function isCancellingCost(itemId) {
+        let before = get(transferPath(itemId)).data;
+        return before.status == 'sent'
+          && getAfter(transferPath(itemId)).data.status == 'cancelled'
+          && before.toVenueId == restaurantId
+          && canManageRestaurant(before.fromVenueId);
+      }
+
       match /inventoryItems/{itemId} {
-        allow read: if isRestaurantMember(restaurantId);
-        allow create, delete: if canManageRestaurant(restaurantId);
-        allow update: if canAdjustStock(restaurantId);
+        allow read: if isRestaurantMember(restaurantId)
+          || (isVerified()
+            && isCompanyManager(venueData(restaurantId).get('companyId', '')));
+        allow create: if !hasItemCosts(request.resource.data) && (
+          canManageRestaurant(restaurantId)
+          || (canAdjustStock(restaurantId)
+            && isReceivedStock(itemId, request.resource.data))
+        );
+        allow update: if canAdjustStock(restaurantId)
+          && !changesItemCosts(resource.data, request.resource.data);
+        allow delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /itemCosts/{itemId} {
+        allow read, update: if canManageRestaurant(restaurantId);
+        allow create: if canManageRestaurant(restaurantId)
+          || isSendingCost(itemId);
+        allow delete: if canManageRestaurant(restaurantId)
+          || isCancellingCost(itemId);
+      }
+
+      match /logCosts/{logId} {
+        allow read, create: if canManageRestaurant(restaurantId);
+        allow update: if false;
+        allow delete: if canManageStaff(restaurantId);
       }
 
       match /locations/{locationId} {
@@ -201,6 +538,86 @@ service cloud.firestore {
       match /categories/{categoryId} {
         allow read: if isRestaurantMember(restaurantId);
         allow create, update, delete: if canManageRestaurant(restaurantId);
+      }
+
+      match /areas/{areaId} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update: if canManageRestaurant(restaurantId)
+          && request.resource.data.keys().hasOnly(['name'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() > 0
+          && request.resource.data.name.size() <= 60;
+        allow delete: if canManageRestaurant(restaurantId);
+      }
+
+      // Cierre de un mes, ej. "2026-03". Su plata va aparte, en closureCosts.
+      match /monthlyClosures/{month} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update: if canManageRestaurant(restaurantId)
+          && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && request.resource.data.keys().hasOnly(['lines', 'areas',
+               'closedAt', 'closedBy', 'closedByName'])
+          && request.resource.data.lines is list
+          && request.resource.data.areas is list
+          && request.resource.data.closedAt is timestamp
+          && request.resource.data.closedBy == request.auth.uid;
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      match /closureCosts/{month} {
+        allow read, create, update: if canManageRestaurant(restaurantId);
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      // Pedido a un proveedor. Lo hace y lo cancela quien administra; recibirlo
+      // puede todo el que mueve stock.
+      match /purchaseOrders/{orderId} {
+        function isValidNewOrder() {
+          let data = request.resource.data;
+          return data.keys().hasOnly(['number', 'supplierId', 'supplierName',
+                'status', 'lines', 'createdAt', 'createdBy', 'createdByName',
+                'expectedAt', 'note'])
+            && data.status == 'sent'
+            && data.number is int
+            && data.createdBy == request.auth.uid
+            && data.lines is map && data.lines.size() > 0;
+        }
+
+        function changesOnly(fields) {
+          return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(fields);
+        }
+
+        function closesOrder() {
+          return request.resource.data.closedBy == request.auth.uid
+            && changesOnly(['status', 'lines', 'closedAt', 'closedBy', 'closedByName']);
+        }
+
+        function isReceivingOrder() {
+          let data = request.resource.data;
+          return data.lines.keys().toSet() == resource.data.lines.keys().toSet()
+            && (changesOnly(['lines'])
+              || (data.status == 'received' && closesOrder()));
+        }
+
+        function isCancellingOrder() {
+          return request.resource.data.status == 'cancelled'
+            && request.resource.data.lines == resource.data.lines
+            && closesOrder();
+        }
+
+        allow read: if isRestaurantMember(restaurantId);
+        allow create: if canManageRestaurant(restaurantId) && isValidNewOrder();
+        allow update: if resource.data.status == 'sent' && (
+          (isReceivingOrder() && canAdjustStock(restaurantId))
+          || (isCancellingOrder() && canManageRestaurant(restaurantId))
+        );
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      match /orderCosts/{orderId} {
+        allow read, create, update: if canManageRestaurant(restaurantId);
+        allow delete: if canManageStaff(restaurantId);
       }
 
       match /suppliers/{supplierId} {
@@ -234,6 +651,8 @@ service cloud.firestore {
         && isRestaurantMember(resource.data.restaurantId);
       allow create: if isVerified()
         && request.resource.data.userId == request.auth.uid
+        && !request.resource.data.get('details', {}).keys()
+          .hasAny(['unitCost', 'estimatedLoss', 'purchasePrice'])
         && canAdjustStock(request.resource.data.restaurantId);
       allow update, delete: if false;
     }

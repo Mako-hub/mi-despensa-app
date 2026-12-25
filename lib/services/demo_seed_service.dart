@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
@@ -17,39 +18,26 @@ class DemoSeedService {
   }) async {
     final user = appConfig.currentUser;
     if (user == null) {
-      throw Exception('Debes iniciar sesión primero.');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_debes_iniciar_sesion_primero'));
     }
 
-    final joinCode = await appConfig.generateGlobalUniqueToken();
-    final resId = const Uuid().v4();
-    final demoRes = Restaurant(
-      id: resId,
+    final company = appConfig.companies.firstOrNull;
+    if (company == null) {
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_primero_crea_tu_empresa'));
+    }
+    final demoRes = await appConfig.createVenue(
+      company.id,
       name: 'Bistró Alpino (Demo)',
       address: 'Bahnhofstrasse 42 · Demo',
       phoneNumber: '+41 44 555 01 23',
       managerNotes: 'Establecimiento de demostración con datos realistas.',
-      ownerId: user.uid,
-      assignedUsers: [user.uid],
-      userRoles: {user.uid: UserRole.owner.toString()},
-      joinCode: joinCode,
-      locationsInitialized: true,
     );
-
-    await firestore.createRestaurant(demoRes);
-
-    final updatedUser = AppUser(
-      uid: user.uid,
-      email: user.email,
-      name: user.name,
-      role: user.role,
-      assignedRestaurants: [...user.assignedRestaurants, demoRes.id],
-    );
-    await appConfig.updateUserProfile(updatedUser);
-    await appConfig.setSelectedRestaurant(demoRes);
 
     await populateDemoData(
       restaurantId: demoRes.id,
-      user: updatedUser,
+      user: appConfig.currentUser,
       firestore: firestore,
       inventory: inventory,
       catalog: catalog,
@@ -322,16 +310,8 @@ class DemoSeedService {
     ];
 
     for (final item in samples) {
-      await firestore.createProduct(
-          Product(
-            id: item.productId,
-            name: item.productName,
-            categoryId: item.categoryId,
-            supplierId: item.supplierId,
-            unit: item.inventoryUnit,
-            isArchived: false,
-          ),
-          restaurantId);
+      // Sin ficha en el catálogo: los ejemplos no se mezclan con los productos
+      // que comparte la empresa.
       await inventory.addInventoryItem(
         item,
         restaurantId,
@@ -346,6 +326,8 @@ class DemoSeedService {
       await inventory.completeCleaningTask(
         inventory.cleaningTasks.first,
         user?.name ?? 'Equipo Limpieza',
+        userEmail: user?.email,
+        userId: user?.uid,
       );
     }
 

@@ -19,7 +19,7 @@ enum StockStatus {
   }
 }
 
-enum StockFilter { all, low, out, expiring }
+enum StockFilter { all, inStock, low, out, expiring }
 
 enum InventorySort {
   product,
@@ -183,6 +183,8 @@ class InventoryQuery {
 
   bool _matchesStock(InventoryItem item, DateTime now) => switch (stock) {
         StockFilter.all => true,
+        // Lo contrario de agotado: entre los dos suman el total.
+        StockFilter.inStock => item.quantity > 0 && !item.isOutOfService86,
         StockFilter.low =>
           item.quantity > 0 && item.quantity < item.minimumStockLevel,
         StockFilter.out => item.quantity <= 0 || item.isOutOfService86,

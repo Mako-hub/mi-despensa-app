@@ -159,6 +159,18 @@ class HospitalityPresets {
     }
   }
 
+  /// La falla reportada, si está en el taller, y la ficha técnica.
+  static String? equipmentNotes(InventoryItem item, [String? lang]) {
+    final issue = item.issueNotes?.trim() ?? '';
+    final notes = [
+      if (issue.isNotEmpty)
+        AppStrings.translate(lang ?? AppStrings.currentLocaleCode,
+            'reported_issue_line', {'issue': issue}),
+      item.technicalNotes?.trim() ?? '',
+    ].where((line) => line.isNotEmpty).join('\n');
+    return notes.isEmpty ? null : notes;
+  }
+
   static const cleaningFrequencies = ['shift', 'daily', 'weekly', 'monthly'];
 
   static String cleaningFrequencyLabel(String frequency, [String? lang]) {

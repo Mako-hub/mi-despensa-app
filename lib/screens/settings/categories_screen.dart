@@ -41,7 +41,8 @@ class _CategoriesScreenState extends State<CategoriesScreen> {
       await Future.wait([
         catalog.loadCategories(restaurantId),
         if (inventory.inventoryItems.isEmpty)
-          inventory.loadInventoryItems(restaurantId),
+          inventory.loadInventoryItems(restaurantId,
+              withCosts: context.read<AppConfigProvider>().canSeeCosts),
       ]);
     } catch (e) {
       if (mounted) {

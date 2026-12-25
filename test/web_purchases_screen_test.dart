@@ -90,7 +90,6 @@ void main() {
         ownerId: 'o',
         assignedUsers: ['o', 'u'],
         userRoles: {'u': role.toString()},
-        joinCode: 'AAAA1111',
       );
       await config.syncAfterAuth(AppUser(
           uid: 'u', role: UserRole.viewer, assignedRestaurants: ['r1']));
@@ -171,7 +170,7 @@ void main() {
 
     testWidgets('recibe solo el pedido de un proveedor', (tester) async {
       await pumpScreen(tester);
-      await tester.tap(find.text('Recibir pedido').first);
+      await tester.tap(find.text('Recibir sin pedido').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Confirmar'));
       await tester.pumpAndSettle();
@@ -235,6 +234,10 @@ void main() {
       addTearDown(() => tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, null));
       await pumpScreen(tester);
+      // Con el pedido por proveedor se copia al hacerlo.
+      expect(find.text('Copiar'), findsNothing);
+      await tester.tap(find.text('Lista única'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Copiar').last);
       await tester.pumpAndSettle();
       expect(copied, contains('• Vino: 3 × 12 kg'));

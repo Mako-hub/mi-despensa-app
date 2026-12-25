@@ -9,6 +9,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/pdf_service.dart';
 import 'package:mi_despensa_app/services/print_sheet.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/utils/movement.dart';
 
@@ -169,7 +170,8 @@ class SharingServiceImpl implements SharingService {
         ),
       );
     } catch (e) {
-      throw Exception('Error sharing PDF: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_compartir_pdf', {'error': '$e'}));
     }
   }
 
@@ -205,7 +207,8 @@ class SharingServiceImpl implements SharingService {
         ),
       );
     } catch (e) {
-      throw Exception('Error sharing CSV: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_compartir_csv', {'error': '$e'}));
     }
   }
 
@@ -235,7 +238,8 @@ class SharingServiceImpl implements SharingService {
         name: title,
       );
     } catch (e) {
-      throw Exception('Error printing document: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_imprimir_documento', {'error': '$e'}));
     }
   }
 
@@ -295,8 +299,8 @@ class SharingServiceImpl implements SharingService {
           _t(lang, 'pdf_col_product'),
           _t(lang, 'pdf_col_qty'),
           _t(lang, 'pdf_col_unit'),
-          _t(lang, 'pdf_col_unit_cost'),
-          _t(lang, 'pdf_col_total_value'),
+          labelWithCurrency(_t(lang, 'pdf_col_unit_cost')),
+          labelWithCurrency(_t(lang, 'pdf_col_total_value')),
         ]);
         final items = valuationData['items'] as List<InventoryItem>? ?? [];
         for (final item in items) {

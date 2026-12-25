@@ -4,11 +4,14 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/validators.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
 class InventoryItemCard extends StatelessWidget {
   final InventoryItem item;
@@ -91,10 +94,9 @@ class InventoryItemCard extends StatelessWidget {
                                         : ctx.tr('bottle_1_4'),
                           ),
                           onPressed: () {
-                            final whole = item.quantity.floorToDouble();
-                            final target =
-                                whole > 0 && f < 1.0 ? (whole - 1) + f : f;
-                            qtyCtrl.text = target.toString();
+                            qtyCtrl.text = InventoryItemActions.formatQuantity(
+                                InventoryItemActions.withOpenBottleAt(
+                                    item.quantity, f));
                           },
                         ),
                     ]
@@ -289,8 +291,8 @@ class InventoryItemCard extends StatelessWidget {
                     value:
                         DateFormat.yMd(lang).format(item.expiryDate!.toDate()),
                   ),
-                if (item.technicalNotes != null &&
-                    item.technicalNotes!.isNotEmpty) ...[
+                if (HospitalityPresets.equipmentNotes(item, lang)
+                    case final notes?) ...[
                   const SizedBox(height: 10),
                   Container(
                     width: double.infinity,
@@ -316,7 +318,7 @@ class InventoryItemCard extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          item.technicalNotes!,
+                          notes,
                           style: const TextStyle(fontSize: 13, height: 1.35),
                         ),
                       ],
@@ -332,6 +334,21 @@ class InventoryItemCard extends StatelessWidget {
                     value: item.inventoryNotes!,
                   ),
                 const SizedBox(height: 18),
+                if (AreaActions.isWithdrawable(item) &&
+                    AreaActions.canWithdraw(sheetCtx, restaurantId)) ...[
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      icon: const Icon(Icons.move_down_rounded, size: 18),
+                      label: Text(sheetCtx.tr('withdraw_btn')),
+                      onPressed: () {
+                        Navigator.pop(sheetCtx);
+                        AreaActions(restaurantId).withdraw(context, item: item);
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -470,9 +487,7 @@ class InventoryItemCard extends StatelessWidget {
     } else if (is86) {
       bgColor = isDark ? const Color(0xFF3E1A1B) : const Color(0xFFFEE2E2);
       textColor = isDark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
-      label = item.isOutOfService86 && item.quantity > 0
-          ? '86'
-          : context.tr('status_out_of_stock');
+      label = context.tr('status_out_of_stock');
     } else if (isLowStock) {
       bgColor = isDark ? const Color(0xFF382C13) : const Color(0xFFFEF3C7);
       textColor = isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
@@ -557,11 +572,14 @@ class InventoryItemCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final appConfig = Provider.of<AppConfigProvider>(context);
     final bool canAdjust = appConfig.canAdjustStock(restaurantId);
+    final canSend = TransferActions.canSend(context, restaurantId);
     final bool canManage = appConfig.canManageRestaurant(restaurantId);
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
     final embedded = WebShellScope.isEmbedded(context);
     final expiryPill = _buildExpiryPill(context, isDark);
+    final arriving = context.select<InventoryManagementProvider, double>(
+        (inventory) => inventory.onTheWay(item.id));
     final lang = context.langCode;
 
     final locatorParts = <String>[
@@ -622,6 +640,19 @@ class InventoryItemCard extends StatelessWidget {
                                 color: isDark ? Colors.white60 : Colors.black54,
                               ),
                             ),
+                            if (arriving > 0)
+                              Text(
+                                context.tr('item_on_the_way', {
+                                  'quantity':
+                                      '${InventoryItemActions.formatQuantity(arriving)} '
+                                          '${item.inventoryUnit}',
+                                }),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.colorScheme.primary,
+                                ),
+                              ),
                           ],
                         ),
                         if (!embedded && locatorParts.isNotEmpty) ...[
@@ -651,6 +682,9 @@ class InventoryItemCard extends StatelessWidget {
                       if (value == 'details') _showDetails(context);
                       if (value == 'adjust') _showQuickAdjustSheet(context);
                       if (value == 'waste') _actions.recordWaste(context);
+                      if (value == 'send') {
+                        TransferActions(restaurantId).send(context, [item]);
+                      }
                       if (value == 'qr') _actions.printQr(context);
                       if (value == 'toggle86') {
                         _actions.toggle86(context);
@@ -676,6 +710,10 @@ class InventoryItemCard extends StatelessWidget {
                               : menuCtx.tr('action_mark_86')),
                         ),
                       ],
+                      if (canSend && item.quantity > 0)
+                        PopupMenuItem(
+                            value: 'send',
+                            child: Text(menuCtx.trRead('transfer_send'))),
                       PopupMenuItem(
                           value: 'qr',
                           child: Text(menuCtx.tr('action_print_qr'))),

@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
@@ -8,15 +7,19 @@ import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/screens/inventory/add_edit_product_screen.dart';
+import 'package:mi_despensa_app/screens/inventory/company_stock_screen.dart';
 import 'package:mi_despensa_app/screens/inventory/shopping_list_screen.dart';
 import 'package:mi_despensa_app/screens/operations/operations_hub_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/services/demo_seed_service.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_card.dart';
 import 'package:mi_despensa_app/widgets/simple_scanner_screen.dart';
 import 'package:mi_despensa_app/widgets/ui_kit.dart';
+import 'package:mi_despensa_app/widgets/invite_dialogs.dart';
+import 'package:mi_despensa_app/widgets/venue_dialogs.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 
 enum _StockStatusFilter { all, lowStock, outOfStock, expiringSoon }
@@ -61,7 +64,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     final restaurantId = appConfig.selectedRestaurant?.id;
     if (restaurantId != null) {
       _loadedRestaurantId = restaurantId;
-      inventoryProvider.startWatchingInventory(restaurantId);
+      inventoryProvider.startWatchingInventory(restaurantId,
+          withCosts: context.read<AppConfigProvider>().canSeeCosts);
       await Future.wait([
         inventoryProvider.loadLocationsForRestaurant(restaurantId),
         inventoryProvider.loadSuppliers(restaurantId),
@@ -79,7 +83,8 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
     final restaurantId = appConfig.selectedRestaurant?.id;
     if (restaurantId != null) {
       await Future.wait([
-        inventoryProvider.loadInventoryItems(restaurantId),
+        inventoryProvider.loadInventoryItems(restaurantId,
+            withCosts: context.read<AppConfigProvider>().canSeeCosts),
         inventoryProvider.loadLocationsForRestaurant(restaurantId),
         inventoryProvider.loadSuppliers(restaurantId),
         catalogProvider.loadCategories(restaurantId),
@@ -407,7 +412,12 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         final allItems = inventoryProvider.inventoryItems;
         final items = _applyFilters(allItems, appConfig.preferredStation);
         final canManage = appConfig.canManageRestaurant(restaurant?.id ?? '');
+        final canWithdraw =
+            AreaActions.canWithdraw(context, restaurant?.id ?? '');
 
+        final companyName =
+            appConfig.companyById(restaurant?.companyId)?.name ??
+                inventoryProvider.companyName;
         final embedded = WebShellScope.isEmbedded(context);
         final bodyContent = restaurant == null
             ? _buildNoRestaurantSelected(appConfig)
@@ -452,7 +462,42 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                       onChanged: (value) => setState(() => _filter = value),
                     ),
                   ),
-                  _buildShiftSummaryStrip(allItems),
+                  if (canWithdraw && !embedded)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 52,
+                        child: FilledButton.icon(
+                          icon: const Icon(Icons.move_down_rounded),
+                          label: Text(
+                            context.tr('withdraw_btn'),
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w700),
+                          ),
+                          onPressed: () =>
+                              AreaActions(restaurant.id).withdraw(this.context),
+                        ),
+                      ),
+                    ),
+                  if (canManage && inventoryProvider.otherVenues.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          icon: const Icon(Icons.domain_rounded, size: 18),
+                          label: Text(context.tr('inventory_scope_company')),
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => CompanyStockScreen(
+                                    restaurantId: restaurant.id)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  _buildShiftSummaryStrip(allItems, canManage),
                   _buildFilterBar(
                     inventoryProvider.locations,
                     catalogProvider.categories,
@@ -668,7 +713,12 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                 ),
                 if (restaurant != null)
                   Text(
-                    restaurant.name,
+                    [
+                      restaurant.name,
+                      if (companyName != null) companyName,
+                    ].join(' · '),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -727,7 +777,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
   }
 
   /// Barra compacta de resumen de turno tocable: alertas críticas al instante.
-  Widget _buildShiftSummaryStrip(List<InventoryItem> allItems) {
+  Widget _buildShiftSummaryStrip(List<InventoryItem> allItems, bool canManage) {
     final now = DateTime.now();
     final soonThreshold = now.add(const Duration(days: 7));
     final count86 =
@@ -744,7 +794,17 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         .where((i) => i.equipmentStatus == EquipmentStatus.maintenance)
         .length;
 
-    if (count86 == 0 && countLow == 0 && countExp == 0 && countMaint == 0) {
+    final inventory = context.watch<InventoryManagementProvider>();
+    final countIncoming = inventory.incomingTransfers.length;
+    // Los responde un gerente: al resto no le sirve el aviso.
+    final countRequests = canManage ? inventory.incomingRequests.length : 0;
+
+    if (count86 == 0 &&
+        countLow == 0 &&
+        countExp == 0 &&
+        countMaint == 0 &&
+        countIncoming == 0 &&
+        countRequests == 0) {
       return const SizedBox.shrink();
     }
 
@@ -754,6 +814,40 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         scrollDirection: Axis.horizontal,
         child: Row(
           children: [
+            if (countRequests > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const OperationsHubScreen(initialTab: 5)),
+                ),
+                child: StatusPill(
+                  label: context
+                      .tr('alert_requests_count', {'count': countRequests}),
+                  color: AppColors.amber,
+                  icon: Icons.move_to_inbox_outlined,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
+            if (countIncoming > 0) ...[
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => const OperationsHubScreen(initialTab: 5)),
+                ),
+                child: StatusPill(
+                  label: context
+                      .tr('alert_incoming_count', {'count': countIncoming}),
+                  color: AppColors.amber,
+                  icon: Icons.local_shipping_outlined,
+                ),
+              ),
+              const SizedBox(width: 6),
+            ],
             if (count86 > 0) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(20),
@@ -1176,7 +1270,9 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           : context.tr('no_restaurants_title'),
       message: hasRestaurants
           ? context.tr('select_restaurant_msg')
-          : context.tr('no_restaurants_msg'),
+          : appConfig.canCreateRestaurant
+              ? context.tr('first_venue_msg')
+              : context.tr('no_restaurants_msg', {'email': user?.email ?? ''}),
       action: hasRestaurants
           ? ElevatedButton.icon(
               icon: const Icon(Icons.storefront_outlined, size: 19),
@@ -1186,13 +1282,24 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
           : Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                for (final invite in appConfig.pendingInvites) ...[
+                  ElevatedButton.icon(
+                    icon:
+                        const Icon(Icons.mark_email_unread_outlined, size: 19),
+                    label: Text(
+                        context.tr('invite_received', {'place': invite.place})),
+                    onPressed: () =>
+                        showInviteReplyDialog(context, appConfig, invite),
+                  ),
+                  const SizedBox(height: 10),
+                ],
                 if (appConfig.canCreateRestaurant) ...[
                   ElevatedButton.icon(
                     icon: const Icon(Icons.add_business_outlined, size: 19),
                     label: Text(context.tr('declare_restaurant')),
                     onPressed: _isSeedingDemo
                         ? null
-                        : () => _showCreateRestaurantDialog(appConfig),
+                        : () => showCreateVenueDialog(context, appConfig),
                   ),
                   const SizedBox(height: 10),
                   FilledButton.tonalIcon(
@@ -1209,17 +1316,40 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                         : () => _createDemoRestaurant(appConfig),
                   ),
                 ],
-                const SizedBox(height: 10),
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
-                  label: Text(context.tr('join_with_code')),
-                  onPressed: _isSeedingDemo
-                      ? null
-                      : () => _showJoinByCodeDialog(appConfig),
-                ),
+                if (appConfig.canCreateCompany) ...[
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.refresh_rounded, size: 19),
+                    label: Text(context.tr('invite_check')),
+                    onPressed: () => _checkInvites(appConfig),
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.apartment_rounded, size: 19),
+                    label: Text(context.tr('company_create')),
+                    onPressed: () =>
+                        showCreateCompanyDialog(context, appConfig),
+                  ),
+                ],
               ],
             ),
     );
+  }
+
+  Future<void> _checkInvites(AppConfigProvider appConfig) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final lang = context.langCodeRead;
+    String? message;
+    try {
+      await appConfig.refreshAccess();
+      if (appConfig.pendingInvites.isEmpty && appConfig.venues.isEmpty) {
+        message = AppStrings.translate(lang, 'invite_none');
+      }
+    } catch (e) {
+      message = AppStrings.translate(lang, 'error_with_detail', {'error': e});
+    }
+    if (message != null) {
+      messenger.showSnackBar(SnackBar(content: Text(message)));
+    }
   }
 
   void _showRestaurantSelector(AppConfigProvider appConfig) {
@@ -1262,8 +1392,7 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                                 style: TextStyle(
                                     fontWeight:
                                         isSelected ? FontWeight.bold : null)),
-                            subtitle: Text(context.tr(
-                                'token_label', {'code': restaurant.joinCode})),
+                            subtitle: Text(restaurant.address),
                             trailing: isSelected
                                 ? Icon(Icons.check_circle_rounded,
                                     size: 18,
@@ -1297,209 +1426,43 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                   title: Text(dialogCtx.tr('declare_new_restaurant')),
                   onTap: () {
                     Navigator.pop(dialogCtx);
-                    _showCreateRestaurantDialog(appConfig);
+                    showCreateVenueDialog(context, appConfig);
                   },
                 ),
-              ListTile(
-                leading: TintedIcon(
-                  icon: Icons.qr_code_scanner_rounded,
-                  color: Theme.of(dialogCtx).colorScheme.primary,
-                  size: 38,
-                  iconSize: 19,
+              if (appConfig.canCreateCompany)
+                ListTile(
+                  leading: TintedIcon(
+                    icon: Icons.apartment_rounded,
+                    color: Theme.of(dialogCtx).colorScheme.primary,
+                    size: 38,
+                    iconSize: 19,
+                  ),
+                  title: Text(dialogCtx.tr('company_create')),
+                  onTap: () {
+                    Navigator.pop(dialogCtx);
+                    showCreateCompanyDialog(context, appConfig);
+                  },
                 ),
-                title: Text(dialogCtx.tr('join_with_code')),
-                onTap: () {
-                  Navigator.pop(dialogCtx);
-                  _showJoinByCodeDialog(appConfig);
-                },
-              ),
+              for (final invite in appConfig.pendingInvites)
+                ListTile(
+                  leading: TintedIcon(
+                    icon: Icons.mark_email_unread_outlined,
+                    color: Theme.of(dialogCtx).colorScheme.primary,
+                    size: 38,
+                    iconSize: 19,
+                  ),
+                  title: Text(
+                      dialogCtx.tr('invite_received', {'place': invite.place})),
+                  onTap: () {
+                    Navigator.pop(dialogCtx);
+                    showInviteReplyDialog(context, appConfig, invite);
+                  },
+                ),
             ],
           ),
         ),
       ),
     );
-  }
-
-  void _showJoinByCodeDialog(AppConfigProvider appConfig) {
-    final codeController = TextEditingController();
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text(dialogCtx.tr('join_restaurant_title')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: codeController,
-              decoration: InputDecoration(
-                labelText: dialogCtx.tr('join_token_label'),
-                suffixIcon: kIsWeb
-                    ? null
-                    : IconButton(
-                        icon: const Icon(Icons.camera_alt),
-                        onPressed: () async {
-                          if (!mounted) return;
-                          final result = await Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                                builder: (context) =>
-                                    const SimpleScannerScreen()),
-                          );
-                          if (result != null) {
-                            codeController.text = result.toString();
-                          }
-                        },
-                      ),
-              ),
-              textCapitalization: TextCapitalization.characters,
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(dialogCtx),
-              child: Text(dialogCtx.tr('cancel'))),
-          ElevatedButton(
-            onPressed: () async {
-              if (codeController.text.trim().isNotEmpty) {
-                final navigator = Navigator.of(dialogCtx);
-                final messenger = ScaffoldMessenger.of(context);
-                try {
-                  await appConfig
-                      .joinRestaurantByCode(codeController.text.trim());
-                  navigator.pop();
-                } catch (e) {
-                  messenger.showSnackBar(SnackBar(content: Text(e.toString())));
-                }
-              }
-            },
-            child: Text(dialogCtx.tr('join_btn')),
-          ),
-        ],
-      ),
-    ).whenComplete(codeController.dispose);
-  }
-
-  void _showCreateRestaurantDialog(AppConfigProvider appConfig) {
-    final nameController = TextEditingController();
-    final addressController = TextEditingController();
-    bool isCreating = false;
-    String? errorMsg;
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => StatefulBuilder(
-        builder: (dialogCtx, setLocal) => AlertDialog(
-          title: Text(dialogCtx.tr('declare_restaurant_title')),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                  controller: nameController,
-                  enabled: !isCreating,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: InputDecoration(
-                      labelText: dialogCtx.tr('name_required_label'))),
-              const SizedBox(height: 12),
-              TextField(
-                  controller: addressController,
-                  enabled: !isCreating,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                      labelText: dialogCtx.tr('address_required_label'))),
-              if (errorMsg != null) ...[
-                const SizedBox(height: 12),
-                Text(
-                  errorMsg!,
-                  style: TextStyle(
-                    color: Theme.of(dialogCtx).colorScheme.error,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: isCreating ? null : () => Navigator.pop(dialogCtx),
-                child: Text(dialogCtx.tr('cancel'))),
-            ElevatedButton(
-              onPressed: isCreating
-                  ? null
-                  : () async {
-                      final name = nameController.text.trim();
-                      final address = addressController.text.trim();
-                      if (name.isEmpty || address.isEmpty) {
-                        setLocal(() => errorMsg =
-                            dialogCtx.trRead('complete_name_address'));
-                        return;
-                      }
-                      setLocal(() {
-                        isCreating = true;
-                        errorMsg = null;
-                      });
-                      try {
-                        final firestore = Provider.of<FirestoreService>(context,
-                            listen: false);
-                        final currentUser = appConfig.currentUser!;
-                        final joinCode =
-                            await appConfig.generateGlobalUniqueToken();
-                        final newRes = Restaurant(
-                          id: FirebaseFirestore.instance
-                              .collection('restaurants')
-                              .doc()
-                              .id,
-                          name: name,
-                          address: address,
-                          assignedUsers: [currentUser.uid],
-                          ownerId: currentUser.uid,
-                          userRoles: {
-                            currentUser.uid: UserRole.owner.toString()
-                          },
-                          joinCode: joinCode,
-                          locationsInitialized: true,
-                        );
-                        await firestore.createRestaurant(newRes);
-                        final updatedUser = AppUser(
-                          uid: currentUser.uid,
-                          email: currentUser.email,
-                          name: currentUser.name,
-                          role: currentUser.role,
-                          assignedRestaurants: [
-                            ...currentUser.assignedRestaurants,
-                            newRes.id
-                          ],
-                        );
-                        await appConfig.updateUserProfile(updatedUser);
-                        await appConfig.setSelectedRestaurant(newRes);
-                        if (dialogCtx.mounted) {
-                          Navigator.pop(dialogCtx);
-                        }
-                      } catch (e) {
-                        setLocal(() {
-                          isCreating = false;
-                          errorMsg =
-                              dialogCtx.trRead('create_error', {'error': e});
-                        });
-                      }
-                    },
-              child: isCreating
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: Colors.white),
-                    )
-                  : Text(dialogCtx.tr('create')),
-            ),
-          ],
-        ),
-      ),
-    ).whenComplete(() {
-      nameController.dispose();
-      addressController.dispose();
-    });
   }
 
   void _addNewItem(String restaurantId) {

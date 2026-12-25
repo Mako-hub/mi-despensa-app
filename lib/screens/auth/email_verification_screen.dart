@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/utils/session.dart';
-import 'package:mi_despensa_app/widgets/ui_kit.dart';
+import 'package:mi_despensa_app/widgets/auth_layout.dart';
 
 class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({super.key});
@@ -88,101 +88,91 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final appConfig = Provider.of<AppConfigProvider>(context);
-    final email = appConfig.currentUser?.email ?? '';
-    final theme = Theme.of(context);
-    final muted = theme.colorScheme.onSurface.withValues(alpha: 0.6);
+    final email = context.watch<AppConfigProvider>().currentUser?.email ?? '';
 
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 430),
-              child: Card(
-                margin: EdgeInsets.zero,
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(22, 28, 22, 22),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Center(
-                        child: TintedIcon(
-                          icon: Icons.mark_email_unread_outlined,
-                          size: 72,
-                          iconSize: 34,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        context.tr('verify_title'),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        context.tr('verify_sent_to'),
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 13, color: muted),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        email,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w700,
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text(
-                        context.tr('verify_hint'),
-                        textAlign: TextAlign.center,
-                        style:
-                            TextStyle(fontSize: 13, color: muted, height: 1.45),
-                      ),
-                      const SizedBox(height: 24),
-                      ElevatedButton.icon(
-                        onPressed: _isChecking ? null : _checkNow,
-                        icon: _isChecking
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                    strokeWidth: 2, color: Colors.white),
-                              )
-                            : const Icon(Icons.verified_outlined, size: 20),
-                        label: Text(context.tr('verify_check_btn')),
-                      ),
-                      const SizedBox(height: 10),
-                      OutlinedButton.icon(
-                        onPressed: (_isResending || _cooldownSeconds > 0)
-                            ? null
-                            : _resendEmail,
-                        icon: const Icon(Icons.send_outlined, size: 18),
-                        label: Text(
-                          _cooldownSeconds > 0
-                              ? context.tr('verify_resend_wait',
-                                  {'seconds': _cooldownSeconds})
-                              : context.tr('verify_resend_btn'),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      TextButton(
-                        onPressed: () => closeSession(context),
-                        child: Text(context.tr('verify_logout_btn')),
-                      ),
-                    ],
+    return AuthLayout(
+      title: context.tr('verify_title'),
+      subtitle: context.tr('verify_sent_to'),
+      children: [
+        _SentTo(email),
+        const SizedBox(height: 22),
+        AuthPrimaryButton(
+          label: context.tr('verify_check_btn'),
+          busy: _isChecking,
+          onPressed: _checkNow,
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton(
+          style: authButtonStyle,
+          onPressed: _isResending || _cooldownSeconds > 0 ? null : _resendEmail,
+          child: Text(
+            _cooldownSeconds > 0
+                ? context.tr(
+                    'verify_resend_wait',
+                    {'seconds': _cooldownSeconds},
+                  )
+                : context.tr('verify_resend_btn'),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextButton(
+          onPressed: () => closeSession(context),
+          child: Text(context.tr('verify_logout_btn')),
+        ),
+      ],
+    );
+  }
+}
+
+/// A qué correo se envió el enlace y qué hacer con él.
+class _SentTo extends StatelessWidget {
+  final String email;
+
+  const _SentTo(this.email);
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: colors.primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.mark_email_unread_outlined,
+                size: 20,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  email,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
-      ),
+        const SizedBox(height: 14),
+        Text(
+          context.tr('verify_hint'),
+          style: TextStyle(
+            fontSize: 13,
+            height: 1.45,
+            color: colors.onSurface.withValues(alpha: 0.65),
+          ),
+        ),
+      ],
     );
   }
 }

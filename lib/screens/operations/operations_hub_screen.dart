@@ -5,6 +5,7 @@ import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:mi_despensa_app/screens/operations/transfers_tab.dart';
 import 'package:mi_despensa_app/theme/app_theme.dart';
 import 'package:mi_despensa_app/utils/date_ranges.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
@@ -24,6 +25,9 @@ class OperationsHubScreen extends StatefulWidget {
 
 class _OperationsHubScreenState extends State<OperationsHubScreen>
     with SingleTickerProviderStateMixin {
+  /// Ancho desde el que entran dos tarjetas legibles por fila.
+  static const double _twoColumnMinWidth = 640;
+
   late final TabController _tabController;
 
   // Estado del conteo guiado (Stock-take)
@@ -52,9 +56,9 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
   void initState() {
     super.initState();
     _tabController = TabController(
-      length: 5,
+      length: 6,
       vsync: this,
-      initialIndex: widget.initialTab.clamp(0, 4),
+      initialIndex: widget.initialTab.clamp(0, 5),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAll());
   }
@@ -105,6 +109,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
       (Icons.thermostat_outlined, 'tab_haccp'),
       (Icons.cleaning_services_outlined, 'tab_cleaning'),
       (Icons.build_outlined, 'tab_equipment'),
+      (Icons.local_shipping_outlined, 'tab_transfers'),
     ];
 
     final body = Consumer<InventoryManagementProvider>(
@@ -117,6 +122,12 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             _buildHaccpTab(inv, restaurant, canAdjust),
             _buildCleaningTab(inv, restaurant, canAdjust, canManage),
             _buildEquipmentTab(inv, restaurant, canAdjust),
+            TransfersTab(
+              inventory: inv,
+              restaurantId: restaurant.id,
+              canReceive: canAdjust,
+              canManage: canManage,
+            ),
           ],
         );
       },
@@ -178,102 +189,46 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             title: context.tr('out_86_section', {'count': items86.length}),
             subtitle: context.tr('out_86_subtitle'),
           ),
-          ...[
-            for (int i = 0; i < items86.length; i += 2)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Card(
-                        margin: EdgeInsets.zero,
-                        child: ListTile(
-                          leading: const TintedIcon(
-                            icon: Icons.block_rounded,
-                            color: AppColors.danger,
-                          ),
-                          title: Text(
-                            items86[i].productName,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            [
-                              context.tr('stock_prefix', {
-                                'qty': items86[i].quantity,
-                                'unit': items86[i].inventoryUnit
-                              }),
-                              if (items86[i].station != null)
-                                HospitalityPresets.stationLabel(
-                                    items86[i].station!, lang),
-                            ].join(' · '),
-                            style: TextStyle(fontSize: 12, color: muted),
-                          ),
-                          trailing: canAdjust &&
-                                  items86[i].isOutOfService86 &&
-                                  items86[i].quantity > 0
-                              ? TextButton(
-                                  onPressed: () => inv.toggleOutOfService86(
-                                    item: items86[i],
-                                    restaurantId: restaurant.id,
-                                    is86: false,
-                                  ),
-                                  child: Text(context.tr('remove_86_btn')),
-                                )
-                              : const StatusPill(
-                                  label: '86', color: AppColors.danger),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (i + 1 < items86.length)
-                      Expanded(
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          child: ListTile(
-                            leading: const TintedIcon(
-                              icon: Icons.block_rounded,
-                              color: AppColors.danger,
-                            ),
-                            title: Text(
-                              items86[i + 1].productName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            subtitle: Text(
-                              [
-                                context.tr('stock_prefix', {
-                                  'qty': items86[i + 1].quantity,
-                                  'unit': items86[i + 1].inventoryUnit
-                                }),
-                                if (items86[i + 1].station != null)
-                                  HospitalityPresets.stationLabel(
-                                      items86[i + 1].station!, lang),
-                              ].join(' · '),
-                              style: TextStyle(fontSize: 12, color: muted),
-                            ),
-                            trailing: canAdjust &&
-                                    items86[i + 1].isOutOfService86 &&
-                                    items86[i + 1].quantity > 0
-                                ? TextButton(
-                                    onPressed: () => inv.toggleOutOfService86(
-                                      item: items86[i + 1],
-                                      restaurantId: restaurant.id,
-                                      is86: false,
-                                    ),
-                                    child: Text(context.tr('remove_86_btn')),
-                                  )
-                                : const StatusPill(
-                                    label: '86', color: AppColors.danger),
-                          ),
-                        ),
-                      )
-                    else
-                      const Expanded(child: SizedBox()),
-                  ],
+          _boardCards([
+            for (final item in items86)
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const TintedIcon(
+                    icon: Icons.block_rounded,
+                    color: AppColors.danger,
+                  ),
+                  title: Text(
+                    item.productName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    [
+                      context.tr('stock_prefix', {
+                        'qty': item.quantity,
+                        'unit': item.inventoryUnit,
+                      }),
+                      if (item.station != null)
+                        HospitalityPresets.stationLabel(item.station!, lang),
+                    ].join(' · '),
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  trailing:
+                      canAdjust && item.isOutOfService86 && item.quantity > 0
+                          ? TextButton(
+                              onPressed: () => inv.toggleOutOfService86(
+                                item: item,
+                                restaurantId: restaurant.id,
+                                is86: false,
+                              ),
+                              child: Text(context.tr('remove_86_btn')),
+                            )
+                          : StatusPill(
+                              label: context.tr('status_out_of_stock'),
+                              color: AppColors.danger),
                 ),
               ),
-          ],
+          ]),
           const SizedBox(height: 16),
         ],
         if (lowItems.isNotEmpty) ...[
@@ -281,91 +236,72 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
             title: context.tr('low_units_section', {'count': lowItems.length}),
             subtitle: context.tr('low_units_subtitle'),
           ),
-          ...[
-            for (int i = 0; i < lowItems.length; i += 2)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Card(
-                        margin: EdgeInsets.zero,
-                        child: ListTile(
-                          leading: const TintedIcon(
-                            icon: Icons.warning_amber_rounded,
-                            color: AppColors.amber,
+          _boardCards([
+            for (final item in lowItems)
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const TintedIcon(
+                    icon: Icons.warning_amber_rounded,
+                    color: AppColors.amber,
+                  ),
+                  title: Text(
+                    item.productName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    context.tr('remaining_stock_line', {
+                      'qty': item.quantity,
+                      'unit': item.inventoryUnit,
+                      'min': item.minimumStockLevel,
+                    }),
+                    style: TextStyle(fontSize: 12, color: muted),
+                  ),
+                  trailing: canAdjust
+                      ? OutlinedButton(
+                          onPressed: () => inv.toggleOutOfService86(
+                            item: item,
+                            restaurantId: restaurant.id,
+                            is86: true,
                           ),
-                          title: Text(
-                            lowItems[i].productName,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                          subtitle: Text(
-                            context.tr('remaining_stock_line', {
-                              'qty': lowItems[i].quantity,
-                              'unit': lowItems[i].inventoryUnit,
-                              'min': lowItems[i].minimumStockLevel,
-                            }),
-                            style: TextStyle(fontSize: 12, color: muted),
-                          ),
-                          trailing: canAdjust
-                              ? OutlinedButton(
-                                  onPressed: () => inv.toggleOutOfService86(
-                                    item: lowItems[i],
-                                    restaurantId: restaurant.id,
-                                    is86: true,
-                                  ),
-                                  child: Text(context.tr('mark_86_btn')),
-                                )
-                              : null,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    if (i + 1 < lowItems.length)
-                      Expanded(
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          child: ListTile(
-                            leading: const TintedIcon(
-                              icon: Icons.warning_amber_rounded,
-                              color: AppColors.amber,
-                            ),
-                            title: Text(
-                              lowItems[i + 1].productName,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700),
-                            ),
-                            subtitle: Text(
-                              context.tr('remaining_stock_line', {
-                                'qty': lowItems[i + 1].quantity,
-                                'unit': lowItems[i + 1].inventoryUnit,
-                                'min': lowItems[i + 1].minimumStockLevel,
-                              }),
-                              style: TextStyle(fontSize: 12, color: muted),
-                            ),
-                            trailing: canAdjust
-                                ? OutlinedButton(
-                                    onPressed: () => inv.toggleOutOfService86(
-                                      item: lowItems[i + 1],
-                                      restaurantId: restaurant.id,
-                                      is86: true,
-                                    ),
-                                    child: Text(context.tr('mark_86_btn')),
-                                  )
-                                : null,
-                          ),
-                        ),
-                      )
-                    else
-                      const Expanded(child: SizedBox()),
-                  ],
+                          child: Text(context.tr('mark_86_btn')),
+                        )
+                      : null,
                 ),
               ),
-          ],
+          ]),
         ],
       ],
     );
+  }
+
+  /// Tarjetas del tablero: una por fila en celulares, dos en pantallas anchas.
+  Widget _boardCards(List<Widget> cards) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final perRow = constraints.maxWidth < _twoColumnMinWidth ? 1 : 2;
+      return Column(
+        children: [
+          for (int i = 0; i < cards.length; i += perRow)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: cards[i]),
+                  if (perRow == 2) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: i + 1 < cards.length
+                          ? cards[i + 1]
+                          : const SizedBox(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    });
   }
 
   // ==================== TAB 2: CONTEO GUIADO ====================
@@ -385,6 +321,7 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     for (final item in filtered) {
       _countControllers.putIfAbsent(item.id, TextEditingController.new);
     }
+    final countedCount = _countedIn(filtered).length;
 
     return Column(
       children: [
@@ -516,8 +453,9 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size.fromHeight(50),
                 ),
-                onPressed:
-                    _savingStockTake ? null : () => _submitStockTake(filtered),
+                onPressed: _savingStockTake || countedCount == 0
+                    ? null
+                    : () => _submitStockTake(filtered),
                 icon: _savingStockTake
                     ? const SizedBox(
                         width: 18,
@@ -526,8 +464,8 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                             strokeWidth: 2, color: Colors.white),
                       )
                     : const Icon(Icons.check_circle_outline_rounded),
-                label: Text(
-                    context.tr('save_count_btn', {'count': filtered.length})),
+                label:
+                    Text(context.tr('save_count_btn', {'count': countedCount})),
               ),
             ),
           ),
@@ -535,15 +473,17 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
     );
   }
 
-  Future<void> _submitStockTake(List<InventoryItem> items) async {
-    // Vacío (null) confirma el stock vigente sin escribirlo.
-    final counts = <String, double?>{};
-    for (final item in items) {
-      final text = _countControllers[item.id]?.text.trim() ?? '';
-      final parsed = FormValidators.parseLocalizedDouble(text);
-      if (text.isEmpty || parsed != null) counts[item.id] = parsed;
-    }
+  /// Lo escrito en [items]. Lo que quedó vacío no se contó.
+  Map<String, double> _countedIn(List<InventoryItem> items) => {
+        for (final item in items)
+          if (FormValidators.parseLocalizedDouble(
+                  _countControllers[item.id]?.text ?? '')
+              case final counted?)
+            item.id: counted,
+      };
 
+  Future<void> _submitStockTake(List<InventoryItem> items) async {
+    final counts = _countedIn(items);
     setState(() => _savingStockTake = true);
     final saved = await _actions.saveCount(context, counts);
     if (!mounted) return;
@@ -908,11 +848,11 @@ class _OperationsHubScreenState extends State<OperationsHubScreen>
                     ),
                   ],
                 ),
-                if (item.technicalNotes != null &&
-                    item.technicalNotes!.isNotEmpty) ...[
+                if (HospitalityPresets.equipmentNotes(item, lang)
+                    case final notes?) ...[
                   const SizedBox(height: 8),
                   Text(
-                    item.technicalNotes!,
+                    notes,
                     style: TextStyle(fontSize: 12, color: muted),
                   ),
                 ],

@@ -181,7 +181,6 @@ void main() {
         ownerId: 'o',
         assignedUsers: ['o', 'u'],
         userRoles: {'u': role.toString()},
-        joinCode: 'AAAA1111',
       );
       final config = AppConfigProvider(FakeAuthService(), firestore);
       await config.syncAfterAuth(AppUser(
@@ -236,6 +235,30 @@ void main() {
       firestore = FakeFirestoreService();
     });
 
+    testWidgets('app: el tablero 86 pone una tarjeta por fila en el celular',
+        (tester) async {
+      // El primero es el nombre; después viene la etiqueta "Agotado".
+      double topOf(String name) => tester.getTopLeft(find.text(name).first).dy;
+
+      await pumpScreen(tester,
+          size: const Size(400, 900), home: const OperationsHubScreen());
+      expect(tester.takeException(), isNull);
+      expect((topOf('Agotado') - topOf('Marcado')).abs(), greaterThan(50));
+      // El nombre entra en un solo renglón.
+      expect(tester.getSize(find.text('Agotado').first).height, lessThan(30));
+    });
+
+    testWidgets('app: el tablero 86 pone dos tarjetas por fila en tablets',
+        (tester) async {
+      // El primero es el nombre; después viene la etiqueta "Agotado".
+      double topOf(String name) => tester.getTopLeft(find.text(name).first).dy;
+
+      await pumpScreen(tester,
+          size: const Size(900, 900), home: const OperationsHubScreen());
+      // El botón de una de ellas corre apenas el nombre.
+      expect(topOf('Agotado'), closeTo(topOf('Marcado'), 12));
+    });
+
     testWidgets('tablero: marca 86 y manda lo elegido a Compras',
         (tester) async {
       await pumpScreen(tester);
@@ -244,7 +267,7 @@ void main() {
       await tester.tap(inRow('Bajo', find.byType(Checkbox)));
       await tester.pumpAndSettle();
       expect(find.text('1 seleccionado'), findsOneWidget);
-      await tester.tap(find.text('AGOTADOS / 86'));
+      await tester.tap(find.text('AGOTADOS'));
       await tester.pumpAndSettle();
       // Lo que se deja de ver no queda marcado.
       expect(find.text('1 seleccionado'), findsNothing);
@@ -253,10 +276,10 @@ void main() {
       await tester.tap(find.text('TOTAL'));
       await tester.pumpAndSettle();
 
-      await tester.tap(inRow('Bajo', find.text('Marcar 86')));
+      await tester.tap(inRow('Bajo', find.text('Marcar agotado')));
       await tester.pumpAndSettle();
       expect(stored('Bajo').isOutOfService86, isTrue);
-      await tester.tap(inRow('Marcado', find.text('Quitar 86')));
+      await tester.tap(inRow('Marcado', find.text('Ya hay')));
       await tester.pumpAndSettle();
       expect(stored('Marcado').isOutOfService86, isFalse);
       expect(find.text('Marcado'), findsNothing);
@@ -480,7 +503,7 @@ void main() {
       await tester.tap(find.text('Guardar'));
       await tester.pumpAndSettle();
       expect(stored('Batidora').equipmentStatus, EquipmentStatus.maintenance);
-      expect(stored('Batidora').technicalNotes, 'No enciende');
+      expect(stored('Batidora').issueNotes, 'No enciende');
       expect(find.text('Marcar OK'), findsOneWidget);
 
       // Llevarlo al taller no lo da por reparado.
@@ -497,7 +520,7 @@ void main() {
       firestore.cleaningTasks['r1'] = {'Pisos': task('Pisos', 'daily')};
       await pumpScreen(tester, role: UserRole.viewer);
       expect(find.byType(Checkbox), findsNothing);
-      expect(find.text('Marcar 86'), findsNothing);
+      expect(find.text('Marcar agotado'), findsNothing);
       for (final (tab, action) in [
         ('Frío HACCP', 'Medir'),
         ('Limpieza', 'Marcar hecha'),

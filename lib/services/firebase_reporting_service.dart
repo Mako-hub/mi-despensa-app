@@ -49,7 +49,8 @@ class FirebaseReportingService implements ReportingService {
         'dateRange': {'start': startDate, 'end': endDate},
       };
     } catch (e) {
-      throw Exception('Failed to generate inventory valuation report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_valoracion', {'error': '$e'}));
     }
   }
 
@@ -57,8 +58,8 @@ class FirebaseReportingService implements ReportingService {
   Future<List<InventoryItem>> generateLowStockReport(
       String restaurantId) async {
     try {
-      final List<InventoryItem> items =
-          await _firestoreService.getInventoryItemsByRestaurant(restaurantId);
+      final List<InventoryItem> items = await _firestoreService
+          .getInventoryItemsByRestaurant(restaurantId, withCosts: false);
       final lowStock =
           items.where((item) => item.quantity < item.minimumStockLevel).toList()
             ..sort((a, b) {
@@ -68,7 +69,8 @@ class FirebaseReportingService implements ReportingService {
             });
       return lowStock;
     } catch (e) {
-      throw Exception('Failed to generate low stock report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_stock_bajo', {'error': '$e'}));
     }
   }
 
@@ -93,8 +95,13 @@ class FirebaseReportingService implements ReportingService {
               log.eventType == 'STOCK_CHANGE' ||
               log.eventType == 'STOCK_TAKE' ||
               log.eventType == 'WASTE_OR_BREAKAGE' ||
+              log.eventType == 'AREA_WITHDRAWAL' ||
               log.eventType == 'EQUIPMENT_TRANSFER' ||
-              log.eventType == 'MAINTENANCE_REPORTED')
+              log.eventType == 'MAINTENANCE_REPORTED' ||
+              log.eventType == 'CLEANING_DONE' ||
+              log.eventType == 'TRANSFER_SENT' ||
+              log.eventType == 'TRANSFER_RECEIVED' ||
+              log.eventType == 'TRANSFER_CANCELLED')
           .toList();
 
       final Map<String, List<Map<String, dynamic>>> movementData = {};
@@ -124,7 +131,8 @@ class FirebaseReportingService implements ReportingService {
         'generatedAt': DateTime.now(),
       };
     } catch (e) {
-      throw Exception('Failed to generate inventory movement report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_movimientos', {'error': '$e'}));
     }
   }
 
@@ -132,8 +140,8 @@ class FirebaseReportingService implements ReportingService {
   Future<List<InventoryItem>> generateExpiryReport(
       String restaurantId, int daysThreshold) async {
     try {
-      final List<InventoryItem> items =
-          await _firestoreService.getInventoryItemsByRestaurant(restaurantId);
+      final List<InventoryItem> items = await _firestoreService
+          .getInventoryItemsByRestaurant(restaurantId, withCosts: false);
       final DateTime thresholdDate =
           DateTime.now().add(Duration(days: daysThreshold));
 
@@ -147,7 +155,8 @@ class FirebaseReportingService implements ReportingService {
 
       return expiring;
     } catch (e) {
-      throw Exception('Failed to generate expiry report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_vencimientos', {'error': '$e'}));
     }
   }
 }

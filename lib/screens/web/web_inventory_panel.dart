@@ -5,11 +5,17 @@ import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_table.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
+import 'package:mi_despensa_app/screens/web/web_product_form.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
 import 'package:mi_despensa_app/utils/hospitality_presets.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
+import 'package:mi_despensa_app/widgets/area_actions.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
+import 'package:mi_despensa_app/providers/app_config_provider.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
+import 'package:provider/provider.dart';
 
 /// Ficha completa de un ítem, al costado de la tabla.
 class WebInventoryPanel extends StatelessWidget {
@@ -20,6 +26,7 @@ class WebInventoryPanel extends StatelessWidget {
   final DateTime now;
   final bool canAdjust;
   final bool canManage;
+  final bool canSend;
   final InventoryItemActions actions;
   final VoidCallback onClose;
 
@@ -30,6 +37,7 @@ class WebInventoryPanel extends StatelessWidget {
     required this.now,
     required this.canAdjust,
     required this.canManage,
+    this.canSend = false,
     required this.actions,
     required this.onClose,
   });
@@ -136,8 +144,11 @@ class WebInventoryPanel extends StatelessWidget {
     final expiry = item.expiryDate?.toDate();
     final station = item.station ?? '';
     final status = item.equipmentStatus;
+    final arriving =
+        context.watch<InventoryManagementProvider>().onTheWay(item.id);
 
     final rows = <(String, String?)>[
+      if (arriving > 0) ('orders_tab_open', quantity(arriving)),
       ('min_stock', quantity(item.minimumStockLevel)),
       if (item.maximumStockLevel case final max?) ('max_stock', quantity(max)),
       ('where_stored', names.location(item)),
@@ -145,7 +156,8 @@ class WebInventoryPanel extends StatelessWidget {
         ('station_sector', HospitalityPresets.stationLabel(station, lang)),
       ('category_label', names.category(item)),
       ('web_inv_col_supplier', names.supplier(item)),
-      ('stock_value', value == null ? null : webMoney(context, value)),
+      if (context.watch<AppConfigProvider>().canSeeCosts)
+        ('stock_value', value == null ? null : webMoney(context, value)),
       if (status != null)
         (
           'technical_status',
@@ -162,7 +174,7 @@ class WebInventoryPanel extends StatelessWidget {
         expiry == null ? null : DateFormat.yMd(lang).format(expiry),
         color: webExpiryColor(context, item, now),
       ),
-      if (item.technicalNotes?.isNotEmpty ?? false)
+      if (HospitalityPresets.equipmentNotes(item, lang) case final notes?)
         _note(
           context,
           item.itemType == ItemType.cleaning
@@ -170,7 +182,7 @@ class WebInventoryPanel extends StatelessWidget {
               : item.isAsset
                   ? 'technical_sheet_label'
                   : 'allergens_label',
-          item.technicalNotes!,
+          notes,
         ),
       if (item.inventoryNotes?.isNotEmpty ?? false)
         _note(context, 'notes', item.inventoryNotes!),
@@ -237,7 +249,22 @@ class WebInventoryPanel extends StatelessWidget {
             WebPrimaryButton(
               icon: Icons.edit_outlined,
               label: context.tr('edit'),
-              onPressed: () => actions.edit(context),
+              onPressed: () async {
+                await showWebProductForm(
+                  context,
+                  restaurantId: actions.restaurantId,
+                  existingItem: item,
+                );
+                actions.onUpdate?.call();
+              },
+            ),
+          if (AreaActions.isWithdrawable(item) &&
+              AreaActions.canWithdraw(context, actions.restaurantId))
+            WebButton(
+              icon: Icons.move_down_rounded,
+              label: context.tr('withdraw_btn'),
+              onPressed: () => AreaActions(actions.restaurantId)
+                  .withdraw(context, item: item),
             ),
           if (canAdjust) ...[
             WebButton(
@@ -255,6 +282,13 @@ class WebInventoryPanel extends StatelessWidget {
               onPressed: () => actions.recordWaste(context),
             ),
           ],
+          if (canSend && item.quantity > 0)
+            WebButton(
+              icon: Icons.local_shipping_outlined,
+              label: context.tr('transfer_send'),
+              onPressed: () =>
+                  TransferActions(actions.restaurantId).send(context, [item]),
+            ),
           WebButton(
             icon: Icons.qr_code_2_rounded,
             label: 'QR',

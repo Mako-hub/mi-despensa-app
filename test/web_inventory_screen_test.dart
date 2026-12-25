@@ -40,7 +40,6 @@ void main() {
       ownerId: 'o',
       assignedUsers: ['o', 'u'],
       userRoles: {'u': role.toString()},
-      joinCode: 'AAAA1111',
     );
     await config.syncAfterAuth(
         AppUser(uid: 'u', role: UserRole.viewer, assignedRestaurants: ['r1']));
@@ -94,7 +93,7 @@ void main() {
     expect(find.text('1 artículo'), findsOneWidget);
     expect(find.text('Lomo'), findsNothing);
 
-    await tester.tap(find.text('AGOTADOS / 86'));
+    await tester.tap(find.text('AGOTADOS'));
     await tester.pumpAndSettle();
     expect(find.text('Sin resultados'), findsOneWidget);
 
@@ -136,14 +135,14 @@ void main() {
         );
     expect(tile('TOTAL', '5'), findsOneWidget);
     expect(tile('STOCK BAJO', '2'), findsOneWidget);
-    expect(tile('AGOTADOS / 86', '2'), findsOneWidget);
+    expect(tile('AGOTADOS', '2'), findsOneWidget);
     expect(tile('POR VENCER', '1'), findsOneWidget);
 
-    await tester.tap(tile('AGOTADOS / 86', '2'));
+    await tester.tap(tile('AGOTADOS', '2'));
     await tester.pumpAndSettle();
     expect(find.text('2 artículos'), findsOneWidget);
     expect(inRow('Salmón', find.text('AGOTADO')), findsOneWidget);
-    expect(inRow('Vino', find.text('86')), findsOneWidget);
+    expect(inRow('Vino', find.text('AGOTADO')), findsOneWidget);
 
     await tester.tap(tile('TOTAL', '5'));
     await tester.pumpAndSettle();
@@ -189,12 +188,17 @@ void main() {
       (tester) async {
     await pumpScreen(tester, home: const OperationsHubScreen(initialTab: 1));
     await firestore.patchInventoryItem('Arroz', 'r1', {'quantity': 25.0});
+    expect(find.text('Guardar conteo (0 ítems)'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(1), '4');
     await tester.pumpAndSettle();
+    expect(find.text('Guardar conteo (1 ítems)'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.check_circle_outline_rounded));
     await tester.pumpAndSettle();
     expect(stored('Lomo').quantity, 4);
     expect(stored('Arroz').quantity, 25);
+    expect(stored('Lomo').lastStockTakeDate, isNotNull);
+    // Lo que nadie contó no figura como contado.
+    expect(stored('Arroz').lastStockTakeDate, isNull);
     expect(find.widgetWithText(TextField, '4'), findsOneWidget); // la guía
     expect(
         tester.widget<TextField>(find.byType(TextField).at(1)).controller?.text,

@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
 import 'package:mi_despensa_app/screens/web/web_print.dart';
+import 'package:mi_despensa_app/screens/web/web_product_form.dart';
 import 'package:mi_despensa_app/screens/web/web_sheet.dart';
 import 'package:mi_despensa_app/screens/web/web_stock_stepper.dart';
 import 'package:mi_despensa_app/screens/web/web_ui.dart';
 import 'package:mi_despensa_app/theme/web_theme.dart';
+import 'package:mi_despensa_app/utils/currency.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
 import 'package:mi_despensa_app/widgets/inventory_item_actions.dart';
+import 'package:mi_despensa_app/widgets/transfer_actions.dart';
 
 String stockStatusLabel(String lang, StockStatus status) => switch (status) {
-      StockStatus.outOfService86 => '86',
       StockStatus.maintenance =>
         AppStrings.translate(lang, 'status_in_maintenance'),
-      StockStatus.outOfStock =>
+      StockStatus.outOfStock ||
+      StockStatus.outOfService86 =>
         AppStrings.translate(lang, 'status_out_of_stock'),
       StockStatus.low => AppStrings.translate(lang, 'status_low_stock'),
       StockStatus.ok => AppStrings.translate(lang, 'web_inv_status_ok'),
@@ -60,7 +65,7 @@ Color webExpiryColor(BuildContext context, InventoryItem item, DateTime now) {
 }
 
 String moneyText(String lang, double value) =>
-    '\$${NumberFormat('#,##0', lang).format(value)}';
+    withCurrency(NumberFormat('#,##0', lang).format(value));
 
 String webMoney(BuildContext context, double value) =>
     moneyText(context.langCode, value);
@@ -123,6 +128,8 @@ class WebInventoryTable extends StatelessWidget {
   final String? openItemId;
   final bool canAdjust;
   final bool canManage;
+  final bool canSend;
+  final bool canSeeCosts;
   final InventoryItemActions Function(InventoryItem item) actionsFor;
   final ValueChanged<InventorySort> onSort;
   final ValueChanged<String> onToggle;
@@ -139,6 +146,8 @@ class WebInventoryTable extends StatelessWidget {
     required this.openItemId,
     required this.canAdjust,
     required this.canManage,
+    this.canSend = false,
+    required this.canSeeCosts,
     required this.actionsFor,
     required this.onSort,
     required this.onToggle,
@@ -153,9 +162,10 @@ class WebInventoryTable extends StatelessWidget {
           builder: (context, constraints) {
             final columns = [
               for (final column in _columns)
-                if (constraints.maxWidth >= _allColumnsMinWidth ||
-                    (column.sort != InventorySort.category &&
-                        column.sort != InventorySort.supplier))
+                if ((canSeeCosts || column.sort != InventorySort.value) &&
+                    (constraints.maxWidth >= _allColumnsMinWidth ||
+                        (column.sort != InventorySort.category &&
+                            column.sort != InventorySort.supplier)))
                   column,
             ];
             return Column(
@@ -240,6 +250,7 @@ class WebInventoryTable extends StatelessWidget {
                 actions: actionsFor(item),
                 canAdjust: canAdjust,
                 canManage: canManage,
+                canSend: canSend,
               ),
             ),
           ],
@@ -306,6 +317,17 @@ class WebInventoryTable extends StatelessWidget {
                 size: 13, color: WebPalette.primary(context)),
           ),
         ],
+        if (context.watch<InventoryManagementProvider>().onTheWay(item.id)
+            case final arriving when arriving > 0) ...[
+          const SizedBox(width: 6),
+          Tooltip(
+            message: context.tr('item_on_the_way', {
+              'quantity': '${formatQuantity(arriving)} ${item.inventoryUnit}',
+            }),
+            child: Icon(Icons.local_shipping_outlined,
+                size: 13, color: WebPalette.info(context)),
+          ),
+        ],
       ],
     );
   }
@@ -343,12 +365,14 @@ class _RowMenu extends StatelessWidget {
   final InventoryItemActions actions;
   final bool canAdjust;
   final bool canManage;
+  final bool canSend;
 
   const _RowMenu({
     required this.item,
     required this.actions,
     required this.canAdjust,
     required this.canManage,
+    this.canSend = false,
   });
 
   @override
@@ -381,9 +405,16 @@ class _RowMenu extends StatelessWidget {
           entry(item.isOutOfService86 ? 'action_unmark_86' : 'action_mark_86',
               actions.toggle86),
         ],
+        if (canSend && item.quantity > 0)
+          entry('transfer_send',
+              (c) => TransferActions(actions.restaurantId).send(c, [item])),
         entry('action_print_qr', (c) => printQrLabels(c, [actions])),
         if (canManage) ...[
-          entry('action_edit_item', actions.edit),
+          entry('action_edit_item', (c) async {
+            await showWebProductForm(c,
+                restaurantId: actions.restaurantId, existingItem: item);
+            actions.onUpdate?.call();
+          }),
           entry('action_delete_item', actions.delete,
               color: WebPalette.danger(context)),
         ],

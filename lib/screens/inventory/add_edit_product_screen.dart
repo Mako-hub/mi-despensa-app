@@ -4,13 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
-import 'package:uuid/uuid.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
-import 'package:mi_despensa_app/services/firestore_service.dart';
+import 'package:mi_despensa_app/screens/inventory/product_form_logic.dart';
 import 'package:mi_despensa_app/services/image_labeling_service.dart';
-import 'package:mi_despensa_app/services/product_lookup_service.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
 import 'package:mi_despensa_app/providers/product_catalog_provider.dart';
 import 'package:mi_despensa_app/providers/inventory_management_provider.dart';
@@ -24,15 +21,13 @@ import 'package:printing/printing.dart';
 
 enum ProductEntryMode { manual, barcode, aiImage }
 
-class AddEditProductScreen extends StatefulWidget {
-  final InventoryItem? existingItem;
-  final String restaurantId;
+class AddEditProductScreen extends ProductFormWidget {
   final String? initialBarcode;
 
   const AddEditProductScreen({
     super.key,
-    this.existingItem,
-    required this.restaurantId,
+    super.existingItem,
+    required super.restaurantId,
     this.initialBarcode,
   });
 
@@ -40,183 +35,34 @@ class AddEditProductScreen extends StatefulWidget {
   State<AddEditProductScreen> createState() => _AddEditProductScreenState();
 }
 
-class _AddEditProductScreenState extends State<AddEditProductScreen> {
+class _AddEditProductScreenState extends State<AddEditProductScreen>
+    with ProductFormLogic {
   final _formKey = GlobalKey<FormState>();
 
-  final _productNameController = TextEditingController();
-  final _descriptionController = TextEditingController();
-  final _skuController = TextEditingController();
-  final _barcodeController = TextEditingController();
-  final _brandController = TextEditingController();
-  final _quantityController = TextEditingController();
-  final _unitController = TextEditingController(text: 'Unidades');
-  final _minStockController = TextEditingController();
-  final _maxStockController = TextEditingController();
-  final _costPriceController = TextEditingController();
-  final _purchasePriceController = TextEditingController();
-  final _conversionFactorController = TextEditingController();
-  final _subLocationController = TextEditingController();
-  final _technicalNotesController = TextEditingController();
-  final _quantityToBuyController = TextEditingController();
-  final _inventoryNotesController = TextEditingController();
-
-  final ProductLookupService _lookupService = ProductLookupService();
   ImageLabelingService? _imageLabelingService;
-
-  String? _selectedCategoryId;
-  String? _selectedLocationId;
-  String? _selectedSupplierId;
-  String? _selectedStation;
-  ItemType _itemType = ItemType.consumable;
-  EquipmentStatus _equipmentStatus = EquipmentStatus.available;
-  DateTime? _expiryDate;
-  XFile? _productImage;
-  Uint8List? _productImageBytes;
-  String? _existingImageUrl;
-  bool _onShoppingList = false;
-
-  bool _isLoading = false;
-  bool _isAnalyzing = false;
-  bool _isExistingProduct = false;
-  Product? _selectedExistingProduct;
-  bool _catalogDetailsLoaded = false;
-  String? _persistentProductId;
-  String? _persistentInventoryItemId;
-
   ProductEntryMode _entryMode = ProductEntryMode.manual;
   List<String> _aiDetectedTexts = [];
   List<String> _aiDetectedLabels = [];
-  String? _lookupMessage;
 
   bool get _supportsMlKit => !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   @override
-  void initState() {
-    super.initState();
-    _unitController.text =
-        AppStrings.translate(AppStrings.currentLocaleCode, 'unit_default');
-    _loadInitialData().then((_) {
-      if (!mounted) return;
-      if (widget.existingItem == null &&
-          widget.initialBarcode != null &&
-          widget.initialBarcode!.trim().isNotEmpty) {
-        _entryMode = ProductEntryMode.barcode;
-        _handleScannedBarcode(widget.initialBarcode!.trim());
-      }
-    });
-    if (widget.existingItem != null) {
-      _populateFormWithExistingData();
-    }
+  void onInitialDataLoaded() {
+    final barcode = widget.initialBarcode?.trim() ?? '';
+    if (widget.existingItem != null || barcode.isEmpty) return;
+    _entryMode = ProductEntryMode.barcode;
+    handleScannedBarcode(barcode);
   }
 
   @override
   void dispose() {
-    _productNameController.dispose();
-    _descriptionController.dispose();
-    _skuController.dispose();
-    _barcodeController.dispose();
-    _brandController.dispose();
-    _quantityController.dispose();
-    _unitController.dispose();
-    _minStockController.dispose();
-    _maxStockController.dispose();
-    _costPriceController.dispose();
-    _purchasePriceController.dispose();
-    _conversionFactorController.dispose();
-    _subLocationController.dispose();
-    _technicalNotesController.dispose();
-    _quantityToBuyController.dispose();
-    _inventoryNotesController.dispose();
     _imageLabelingService?.dispose();
     super.dispose();
   }
 
-  Future<void> _loadInitialData() async {
-    setState(() => _isLoading = true);
-    try {
-      final catalog =
-          Provider.of<ProductCatalogProvider>(context, listen: false);
-      final inventory =
-          Provider.of<InventoryManagementProvider>(context, listen: false);
-
-      await Future.wait([
-        catalog.loadCategories(widget.restaurantId),
-        catalog.loadProducts(widget.restaurantId),
-        inventory.loadLocationsForRestaurant(widget.restaurantId),
-        inventory.loadSuppliers(widget.restaurantId),
-        _loadCatalogDetails(),
-      ]);
-    } catch (e) {
-      debugPrint('Error al cargar datos: $e');
-    } finally {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  void _populateFormWithExistingData() {
-    final item = widget.existingItem!;
-    _productNameController.text = item.productName;
-    _quantityController.text = _formatNum(item.quantity);
-    _minStockController.text = _formatNum(item.minimumStockLevel);
-    _maxStockController.text = item.maximumStockLevel != null
-        ? _formatNum(item.maximumStockLevel!)
-        : '';
-    _costPriceController.text =
-        item.averageCostPrice != null ? _formatNum(item.averageCostPrice!) : '';
-    _purchasePriceController.text = item.lastPurchasePrice != null
-        ? _formatNum(item.lastPurchasePrice!)
-        : '';
-    _inventoryNotesController.text = item.inventoryNotes ?? '';
-    _unitController.text = item.inventoryUnit;
-    _barcodeController.text = item.productBarcode ?? '';
-    _expiryDate = item.expiryDate?.toDate();
-    _onShoppingList = item.onShoppingList;
-    _quantityToBuyController.text =
-        item.quantityToBuy != null ? _formatNum(item.quantityToBuy!) : '';
-    _selectedLocationId = item.locationId;
-    _selectedCategoryId = item.categoryId;
-    _selectedSupplierId = item.supplierId;
-    _selectedStation = item.station;
-    _subLocationController.text = item.subLocation ?? '';
-    _technicalNotesController.text = item.technicalNotes ?? '';
-    _conversionFactorController.text =
-        item.conversionFactorToProductUnit != null
-            ? _formatNum(item.conversionFactorToProductUnit!)
-            : '';
-    _itemType = item.itemType;
-    _equipmentStatus = item.equipmentStatus ?? EquipmentStatus.available;
-    _existingImageUrl = item.productImageUrl;
-    _persistentProductId = item.productId;
-    _persistentInventoryItemId = item.id;
-  }
-
-  /// Completa los datos que solo viven en el catálogo. Guardar sin haberlos
-  /// leído los borraría, por eso [_saveProduct] reintenta si esto falló.
-  Future<void> _loadCatalogDetails() async {
-    final item = widget.existingItem;
-    if (item == null || _catalogDetailsLoaded) return;
-    final product = await Provider.of<FirestoreService>(context, listen: false)
-        .getProduct(item.productId, widget.restaurantId);
-    if (!mounted) return;
-    void fillIfEmpty(TextEditingController controller, String? value) {
-      if (controller.text.isEmpty) controller.text = value ?? '';
-    }
-
-    setState(() {
-      _catalogDetailsLoaded = true;
-      fillIfEmpty(_brandController, product?.brand);
-      fillIfEmpty(_descriptionController, product?.description);
-      fillIfEmpty(_skuController, product?.sku);
-      fillIfEmpty(_barcodeController, product?.barcode);
-      _existingImageUrl ??= product?.imageUrl;
-    });
-  }
-
-  String _formatNum(double value) {
-    if (value.truncateToDouble() == value) {
-      return value.toInt().toString();
-    }
-    return value.toString();
+  Future<void> _pickAndAnalyze(ImageSource source) async {
+    final picked = await pickImage(source);
+    if (picked != null) await _analyzeImageWithAi(File(picked.path));
   }
 
   InputDecoration _buildDecoration(String label, {Widget? suffix}) {
@@ -224,27 +70,6 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       labelText: label,
       suffixIcon: suffix,
     );
-  }
-
-  Future<void> _pickImage(ImageSource source, {bool runAi = false}) async {
-    final picker = ImagePicker();
-    final pickedFile = await picker.pickImage(
-      source: source,
-      imageQuality: 85,
-      maxWidth: 1600,
-    );
-    if (pickedFile == null) return;
-
-    final imageBytes = await pickedFile.readAsBytes();
-    if (!mounted) return;
-    setState(() {
-      _productImage = pickedFile;
-      _productImageBytes = imageBytes;
-    });
-
-    if (runAi) {
-      await _analyzeImageWithAi(File(pickedFile.path));
-    }
   }
 
   Future<void> _scanBarcodeAndLookup() async {
@@ -285,7 +110,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       );
       controller.dispose();
       if (scanned != null && scanned.trim().isNotEmpty && mounted) {
-        await _handleScannedBarcode(scanned.trim());
+        await handleScannedBarcode(scanned.trim());
       }
       return;
     }
@@ -295,109 +120,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       MaterialPageRoute(builder: (context) => const SimpleScannerScreen()),
     );
     if (scanned != null && scanned.trim().isNotEmpty && mounted) {
-      await _handleScannedBarcode(scanned.trim());
-    }
-  }
-
-  Future<void> _handleScannedBarcode(String barcode) async {
-    setState(() {
-      _barcodeController.text = barcode;
-      _isAnalyzing = true;
-      _lookupMessage =
-          context.trRead('searching_product_msg', {'code': barcode});
-    });
-
-    try {
-      final catalog =
-          Provider.of<ProductCatalogProvider>(context, listen: false);
-
-      // 1. Buscar primero en el catálogo global propio
-      Product? catalogMatch;
-      for (final p in catalog.products) {
-        if (p.barcode != null && p.barcode!.trim() == barcode) {
-          catalogMatch = p;
-          break;
-        }
-      }
-
-      if (catalogMatch != null) {
-        if (!mounted) return;
-        setState(() {
-          _isExistingProduct = true;
-          _selectedExistingProduct = catalogMatch;
-          _persistentProductId = catalogMatch!.id;
-          _productNameController.text = catalogMatch.name;
-          _brandController.text = catalogMatch.brand ?? '';
-          _descriptionController.text = catalogMatch.description ?? '';
-          _skuController.text = catalogMatch.sku ?? '';
-          _unitController.text = catalogMatch.unit;
-          _existingImageUrl = catalogMatch.imageUrl;
-          if (catalog.categories.any((c) => c.id == catalogMatch!.categoryId)) {
-            _selectedCategoryId = catalogMatch.categoryId;
-          }
-          _lookupMessage = context
-              .trRead('found_in_catalog_msg', {'name': catalogMatch.name});
-        });
-        return;
-      }
-
-      // 2. Consultar en Open Food Facts
-      final external = await _lookupService.lookupByBarcode(barcode);
-      if (!mounted) return;
-
-      if (external != null) {
-        final fallbackUnknown = context.trRead('unknown_product_fallback');
-        setState(() {
-          _isExistingProduct = false;
-          _selectedExistingProduct = null;
-          if (_productNameController.text.trim().isEmpty ||
-              _productNameController.text == 'Producto Desconocido' ||
-              _productNameController.text == fallbackUnknown) {
-            _productNameController.text = external.name;
-          }
-          if (external.brand != null && _brandController.text.trim().isEmpty) {
-            _brandController.text = external.brand!;
-          }
-          if (external.quantity != null &&
-              _descriptionController.text.trim().isEmpty) {
-            _descriptionController.text =
-                context.trRead('presentation_note', {'qty': external.quantity});
-          }
-          if (external.allergens.isNotEmpty &&
-              _technicalNotesController.text.trim().isEmpty) {
-            _technicalNotesController.text = context.trRead(
-                'allergens_note', {'list': external.allergens.join(', ')});
-          }
-          if (external.imageUrl != null && _productImage == null) {
-            _existingImageUrl = external.imageUrl;
-          }
-          // Intentar empatar categoría existente por coincidencia de nombre
-          if (external.category != null && _selectedCategoryId == null) {
-            final lowerCat = external.category!.toLowerCase();
-            for (final cat in catalog.categories) {
-              if (lowerCat.contains(cat.name.toLowerCase()) ||
-                  cat.name.toLowerCase().contains(lowerCat)) {
-                _selectedCategoryId = cat.id;
-                break;
-              }
-            }
-          }
-          _lookupMessage =
-              context.trRead('loaded_from_off_msg', {'name': external.name});
-        });
-      } else {
-        setState(() {
-          _lookupMessage =
-              context.trRead('barcode_not_found_msg', {'code': barcode});
-        });
-      }
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _lookupMessage = context.trRead('barcode_lookup_error', {'error': e});
-      });
-    } finally {
-      if (mounted) setState(() => _isAnalyzing = false);
+      await handleScannedBarcode(scanned.trim());
     }
   }
 
@@ -410,10 +133,10 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
     }
 
     setState(() {
-      _isAnalyzing = true;
+      isAnalyzing = true;
       _aiDetectedTexts = [];
       _aiDetectedLabels = [];
-      _lookupMessage = context.trRead('ai_analyzing_msg');
+      lookupMessage = context.trRead('ai_analyzing_msg');
     });
 
     try {
@@ -441,26 +164,26 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
       });
 
       if (barcodes.isNotEmpty) {
-        await _handleScannedBarcode(barcodes.first);
+        await handleScannedBarcode(barcodes.first);
         return;
       }
 
       if (mounted) {
         setState(() {
           if (texts.isEmpty && labels.isEmpty) {
-            _lookupMessage = context.trRead('ai_nothing_detected_msg');
+            lookupMessage = context.trRead('ai_nothing_detected_msg');
           } else {
-            _lookupMessage = context.trRead('ai_suggestions_hint');
+            lookupMessage = context.trRead('ai_suggestions_hint');
           }
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _lookupMessage = context.trRead('ai_analysis_error', {'error': e});
+        lookupMessage = context.trRead('ai_analysis_error', {'error': e});
       });
     } finally {
-      if (mounted) setState(() => _isAnalyzing = false);
+      if (mounted) setState(() => isAnalyzing = false);
     }
   }
 
@@ -486,7 +209,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 leading: const TintedIcon(icon: Icons.title_rounded),
                 title: Text(ctx.tr('product_name_label')),
                 onTap: () {
-                  setState(() => _productNameController.text = text);
+                  setState(() => productNameController.text = text);
                   Navigator.pop(ctx);
                 },
               ),
@@ -494,7 +217,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 leading: const TintedIcon(icon: Icons.sell_outlined),
                 title: Text(ctx.tr('brand_label')),
                 onTap: () {
-                  setState(() => _brandController.text = text);
+                  setState(() => brandController.text = text);
                   Navigator.pop(ctx);
                 },
               ),
@@ -502,9 +225,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 leading: const TintedIcon(icon: Icons.notes_outlined),
                 title: Text(ctx.tr('append_to_description')),
                 onTap: () {
-                  final current = _descriptionController.text.trim();
+                  final current = descriptionController.text.trim();
                   setState(() {
-                    _descriptionController.text =
+                    descriptionController.text =
                         current.isEmpty ? text : '$current · $text';
                   });
                   Navigator.pop(ctx);
@@ -585,7 +308,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
     if (confirm != true || !mounted) return;
 
-    setState(() => _isLoading = true);
+    setState(() => isLoading = true);
     try {
       final inventory =
           Provider.of<InventoryManagementProvider>(context, listen: false);
@@ -615,148 +338,28 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
   Future<void> _saveProduct() async {
     final appConfig = Provider.of<AppConfigProvider>(context, listen: false);
     if (!appConfig.canManageRestaurant(widget.restaurantId)) return;
-
     if (!_formKey.currentState!.validate()) return;
-    final defaultUnit = context.trRead('unit_default');
 
-    final quantity =
-        FormValidators.parseLocalizedDouble(_quantityController.text);
-    final minStock =
-        FormValidators.parseLocalizedDouble(_minStockController.text);
-    if (quantity == null || minStock == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.trRead('check_stock_numbers_msg'))),
-      );
-      return;
-    }
-
-    setState(() => _isLoading = true);
+    setState(() => isLoading = true);
     try {
-      await _loadCatalogDetails();
-      if (!mounted) return;
-      final firestore = Provider.of<FirestoreService>(context, listen: false);
-      final inventory =
-          Provider.of<InventoryManagementProvider>(context, listen: false);
-      final user = appConfig.currentUser;
-
-      _persistentProductId ??=
-          widget.existingItem?.productId ?? const Uuid().v4();
-      _persistentInventoryItemId ??=
-          widget.existingItem?.id ?? const Uuid().v4();
-
-      String? imageUrl =
-          _existingImageUrl ?? _selectedExistingProduct?.imageUrl;
-      if (_productImage != null) {
-        final imageBytes =
-            _productImageBytes ?? await _productImage!.readAsBytes();
-        imageUrl = await firestore.uploadImage(
-          imageBytes,
-          'restaurants/${widget.restaurantId}/products/$_persistentProductId',
-          contentType: _productImage!.mimeType ?? 'image/jpeg',
-        );
-      }
-
-      final unitText = _unitController.text.trim().isEmpty
-          ? defaultUnit
-          : _unitController.text.trim();
-
-      final product = Product(
-        id: _persistentProductId!,
-        name: _productNameController.text.trim(),
-        brand: _brandController.text.trim().isNotEmpty
-            ? _brandController.text.trim()
-            : null,
-        description: _descriptionController.text.trim().isNotEmpty
-            ? _descriptionController.text.trim()
-            : null,
-        barcode: _barcodeController.text.trim().isNotEmpty
-            ? _barcodeController.text.trim()
-            : null,
-        sku: _skuController.text.trim().isNotEmpty
-            ? _skuController.text.trim()
-            : null,
-        categoryId: _selectedCategoryId,
-        unit: unitText,
-        imageUrl: imageUrl,
-        isArchived: false,
-      );
-
-      await firestore.createProduct(product, widget.restaurantId);
-
-      final inventoryItem = InventoryItem(
-        id: _persistentInventoryItemId!,
-        productId: product.id,
-        productName: product.name,
-        productImageUrl: product.imageUrl,
-        productBarcode: product.barcode,
-        productUnit: product.unit,
-        quantity: quantity,
-        inventoryUnit: unitText,
-        conversionFactorToProductUnit: FormValidators.parseLocalizedDouble(
-            _conversionFactorController.text),
-        minimumStockLevel: minStock,
-        maximumStockLevel:
-            FormValidators.parseLocalizedDouble(_maxStockController.text),
-        averageCostPrice:
-            FormValidators.parseLocalizedDouble(_costPriceController.text),
-        lastPurchasePrice:
-            FormValidators.parseLocalizedDouble(_purchasePriceController.text),
-        locationId: _selectedLocationId,
-        subLocation: _subLocationController.text.trim().isNotEmpty
-            ? _subLocationController.text.trim()
-            : null,
-        station: _selectedStation,
-        categoryId: _selectedCategoryId,
-        supplierId: _selectedSupplierId,
-        itemType: _itemType,
-        equipmentStatus:
-            (_itemType == ItemType.equipment || _itemType == ItemType.utensil)
-                ? _equipmentStatus
-                : null,
-        technicalNotes: _technicalNotesController.text.trim().isNotEmpty
-            ? _technicalNotesController.text.trim()
-            : null,
-        isOutOfService86: widget.existingItem?.isOutOfService86 ?? false,
-        expiryDate:
-            _expiryDate != null ? Timestamp.fromDate(_expiryDate!) : null,
-        inventoryNotes: _inventoryNotesController.text.trim(),
-        onShoppingList: _onShoppingList,
-        quantityToBuy: _onShoppingList
-            ? FormValidators.parseLocalizedDouble(_quantityToBuyController.text)
-            : 0,
-        lastStockTakeDate: widget.existingItem?.lastStockTakeDate,
-        lastUpdated: Timestamp.now(),
-      );
-
-      if (widget.existingItem != null) {
-        await inventory.updateInventoryItem(
-          inventoryItem,
-          widget.restaurantId,
-          original: widget.existingItem!,
-          userEmail: user?.email,
-          userId: user?.uid,
-        );
-      } else {
-        await inventory.addInventoryItem(
-          inventoryItem,
-          widget.restaurantId,
-          userEmail: user?.email,
-          userId: user?.uid,
-        );
-      }
-
+      await persistProduct();
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(context.trRead('product_saved_msg'))),
         );
+      }
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } catch (e) {
       if (mounted) {
@@ -767,7 +370,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         );
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      if (mounted) setState(() => isLoading = false);
     }
   }
 
@@ -802,7 +405,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 userEmail: user?.email,
                 userId: user?.uid,
               );
-              if (mounted) setState(() => _selectedCategoryId = newCat.id);
+              if (mounted) setState(() => selectedCategoryId = newCat.id);
             },
             child: Text(ctx.tr('create')),
           )
@@ -844,8 +447,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                             userEmail: user?.email,
                             userId: user?.uid,
                           );
-                          if (mounted && _selectedCategoryId == cat.id) {
-                            setState(() => _selectedCategoryId = null);
+                          if (mounted && selectedCategoryId == cat.id) {
+                            setState(() => selectedCategoryId = null);
                           }
                         }),
                   );
@@ -886,7 +489,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       listen: false)
                   .addLocation(
                       nameController.text.trim(), widget.restaurantId, null);
-              if (mounted) setState(() => _selectedLocationId = newLoc.id);
+              if (mounted) setState(() => selectedLocationId = newLoc.id);
             },
             child: Text(ctx.tr('create')),
           )
@@ -937,8 +540,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                             color: AppColors.danger),
                         onPressed: () async {
                           await inv.deleteLocation(loc.id, widget.restaurantId);
-                          if (mounted && _selectedLocationId == loc.id) {
-                            setState(() => _selectedLocationId = null);
+                          if (mounted && selectedLocationId == loc.id) {
+                            setState(() => selectedLocationId = null);
                           }
                         }),
                   );
@@ -996,18 +599,18 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             IconButton(
               icon: const Icon(Icons.qr_code_2_rounded),
               tooltip: context.tr('action_print_qr'),
-              onPressed: _isLoading ? null : _printItemQrLabel,
+              onPressed: isLoading ? null : _printItemQrLabel,
             ),
           if (widget.existingItem != null && canManage)
             IconButton(
               icon: const Icon(Icons.delete_outline_rounded,
                   color: AppColors.danger),
               tooltip: context.tr('action_delete_item'),
-              onPressed: _isLoading ? null : _deleteCurrentItem,
+              onPressed: isLoading ? null : _deleteCurrentItem,
             ),
         ],
       ),
-      body: _isLoading
+      body: isLoading
           ? const Center(child: CircularProgressIndicator())
           : Form(
               key: _formKey,
@@ -1027,7 +630,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                         padding: const EdgeInsets.all(14),
                         child: Column(
                           children: [
-                            if (_isExistingProduct) ...[
+                            if (isExistingProduct) ...[
                               _buildExistingProductSelector(),
                               const SizedBox(height: 12),
                             ],
@@ -1093,7 +696,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             if (_entryMode == ProductEntryMode.barcode && canManage) ...[
               const SizedBox(height: 12),
               ElevatedButton.icon(
-                onPressed: _isAnalyzing ? null : _scanBarcodeAndLookup,
+                onPressed: isAnalyzing ? null : _scanBarcodeAndLookup,
                 icon: const Icon(Icons.qr_code_scanner_rounded, size: 19),
                 label: Text(kIsWeb
                     ? context.tr('enter_code_title')
@@ -1108,9 +711,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 children: [
                   Expanded(
                     child: ElevatedButton.icon(
-                      onPressed: _isAnalyzing
+                      onPressed: isAnalyzing
                           ? null
-                          : () => _pickImage(ImageSource.camera, runAi: true),
+                          : () => _pickAndAnalyze(ImageSource.camera),
                       icon: const Icon(Icons.auto_awesome_outlined, size: 18),
                       label: Text(context.tr('ai_photo_btn')),
                     ),
@@ -1118,9 +721,9 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _isAnalyzing
+                      onPressed: isAnalyzing
                           ? null
-                          : () => _pickImage(ImageSource.gallery, runAi: true),
+                          : () => _pickAndAnalyze(ImageSource.gallery),
                       icon: const Icon(Icons.photo_library_outlined, size: 18),
                       label: Text(context.tr('ai_gallery_btn')),
                     ),
@@ -1128,11 +731,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 ],
               ),
             ],
-            if (_isAnalyzing) ...[
+            if (isAnalyzing) ...[
               const SizedBox(height: 12),
               const LinearProgressIndicator(),
             ],
-            if (_lookupMessage != null) ...[
+            if (lookupMessage != null) ...[
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(10),
@@ -1147,7 +750,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        _lookupMessage!,
+                        lookupMessage!,
                         style: const TextStyle(fontSize: 12, height: 1.3),
                       ),
                     ),
@@ -1236,19 +839,19 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         const Spacer(),
         ChoiceChip(
             label: Text(context.tr('chip_new')),
-            selected: !_isExistingProduct,
+            selected: !isExistingProduct,
             onSelected: (val) => setState(() {
-                  _isExistingProduct = !val;
-                  if (!_isExistingProduct) {
-                    _selectedExistingProduct = null;
-                    _persistentProductId = null;
+                  isExistingProduct = !val;
+                  if (!isExistingProduct) {
+                    selectedExistingProduct = null;
+                    persistentProductId = null;
                   }
                 })),
         const SizedBox(width: 8),
         ChoiceChip(
             label: Text(context.tr('chip_existing')),
-            selected: _isExistingProduct,
-            onSelected: (val) => setState(() => _isExistingProduct = val)),
+            selected: isExistingProduct,
+            onSelected: (val) => setState(() => isExistingProduct = val)),
       ],
     );
   }
@@ -1256,25 +859,23 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   Widget _buildExistingProductSelector() {
     return Consumer<ProductCatalogProvider>(
       builder: (context, catalog, _) => DropdownButtonFormField<Product>(
-        value: _selectedExistingProduct,
+        value: selectedExistingProduct,
         decoration: _buildDecoration(context.tr('select_product_label')),
         items: catalog.products
             .map((p) => DropdownMenuItem(value: p, child: Text(p.name)))
             .toList(),
         onChanged: (p) => setState(() {
-          _selectedExistingProduct = p;
+          selectedExistingProduct = p;
           if (p != null) {
-            _persistentProductId = p.id;
-            _productNameController.text = p.name;
-            _brandController.text = p.brand ?? '';
-            _descriptionController.text = p.description ?? '';
-            _skuController.text = p.sku ?? '';
-            _barcodeController.text = p.barcode ?? '';
-            _existingImageUrl = p.imageUrl;
-            if (catalog.categories.any((c) => c.id == p.categoryId)) {
-              _selectedCategoryId = p.categoryId;
-            }
-            _unitController.text = p.unit;
+            persistentProductId = p.id;
+            productNameController.text = p.name;
+            brandController.text = p.brand ?? '';
+            descriptionController.text = p.description ?? '';
+            skuController.text = p.sku ?? '';
+            barcodeController.text = p.barcode ?? '';
+            existingImageUrl = p.imageUrl;
+            selectedCategoryId = catalog.categoryIdFor(p) ?? selectedCategoryId;
+            unitController.text = p.unit;
           }
         }),
       ),
@@ -1282,11 +883,11 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
   }
 
   Widget _buildProductFields(bool canManage) {
-    final bool productEditable = canManage && !_isExistingProduct;
+    final bool productEditable = canManage && !isExistingProduct;
     return Column(
       children: [
         TextFormField(
-          controller: _productNameController,
+          controller: productNameController,
           decoration: _buildDecoration(context.tr('name_required_label')),
           enabled: productEditable,
           validator: (v) => FormValidators.validateRequired(
@@ -1302,8 +903,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               child: Consumer<ProductCatalogProvider>(
                 builder: (context, catalog, _) {
                   final validCategoryId =
-                      catalog.categories.any((c) => c.id == _selectedCategoryId)
-                          ? _selectedCategoryId
+                      catalog.categories.any((c) => c.id == selectedCategoryId)
+                          ? selectedCategoryId
                           : null;
                   return DropdownButtonFormField<String>(
                     value: validCategoryId,
@@ -1313,7 +914,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                             DropdownMenuItem(value: c.id, child: Text(c.name)))
                         .toList(),
                     onChanged: productEditable
-                        ? (v) => setState(() => _selectedCategoryId = v)
+                        ? (v) => setState(() => selectedCategoryId = v)
                         : null,
                   );
                 },
@@ -1338,12 +939,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ),
         const SizedBox(height: 12),
         TextFormField(
-            controller: _brandController,
+            controller: brandController,
             decoration: _buildDecoration(context.tr('brand_label')),
             enabled: productEditable),
         const SizedBox(height: 12),
         TextFormField(
-            controller: _descriptionController,
+            controller: descriptionController,
             decoration: _buildDecoration(context.tr('description_label')),
             enabled: productEditable,
             maxLines: 2),
@@ -1352,28 +953,27 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           children: [
             Expanded(
                 child: TextFormField(
-                    controller: _skuController,
+                    controller: skuController,
                     decoration: _buildDecoration('SKU'),
                     enabled: productEditable)),
             const SizedBox(width: 12),
             Expanded(
               child: TextFormField(
-                controller: _barcodeController,
+                controller: barcodeController,
                 decoration: _buildDecoration(
                   context.tr('code_label'),
                   suffix: productEditable
                       ? IconButton(
                           tooltip: context.tr('scan_code_tooltip'),
                           icon: const Icon(Icons.qr_code_scanner_rounded),
-                          onPressed:
-                              _isAnalyzing ? null : _scanBarcodeAndLookup,
+                          onPressed: isAnalyzing ? null : _scanBarcodeAndLookup,
                         )
                       : const Icon(Icons.qr_code_scanner_rounded),
                 ),
                 enabled: productEditable,
                 onFieldSubmitted: (value) {
                   if (value.trim().isNotEmpty && productEditable) {
-                    _handleScannedBarcode(value.trim());
+                    handleScannedBarcode(value.trim());
                   }
                 },
               ),
@@ -1388,21 +988,21 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   Widget _buildImagePicker() {
     Widget? preview;
-    if (_productImage != null && _productImageBytes != null) {
+    if (productImage != null && productImageBytes != null) {
       preview = ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Image.memory(
-          _productImageBytes!,
+          productImageBytes!,
           height: 52,
           width: 52,
           fit: BoxFit.cover,
         ),
       );
-    } else if (_existingImageUrl != null && _existingImageUrl!.isNotEmpty) {
+    } else if (existingImageUrl != null && existingImageUrl!.isNotEmpty) {
       preview = ClipRRect(
         borderRadius: BorderRadius.circular(12),
         child: Image.network(
-          _existingImageUrl!,
+          existingImageUrl!,
           height: 52,
           width: 52,
           fit: BoxFit.cover,
@@ -1423,7 +1023,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         if (!kIsWeb) ...[
           Expanded(
             child: OutlinedButton.icon(
-                onPressed: () => _pickImage(ImageSource.camera),
+                onPressed: () => pickImage(ImageSource.camera),
                 icon: const Icon(Icons.photo_camera_outlined, size: 18),
                 label: Text(context.tr('camera_btn'))),
           ),
@@ -1431,7 +1031,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ],
         Expanded(
           child: OutlinedButton.icon(
-              onPressed: () => _pickImage(ImageSource.gallery),
+              onPressed: () => pickImage(ImageSource.gallery),
               icon: const Icon(Icons.photo_library_outlined, size: 18),
               label: Text(kIsWeb
                   ? context.tr('upload_image_btn')
@@ -1443,12 +1043,12 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
 
   Widget _buildInventoryFields(bool canManage) {
     final isAsset =
-        _itemType == ItemType.equipment || _itemType == ItemType.utensil;
+        itemType == ItemType.equipment || itemType == ItemType.utensil;
     final lang = context.langCode;
     return Column(
       children: [
         DropdownButtonFormField<ItemType>(
-          value: _itemType,
+          value: itemType,
           decoration: _buildDecoration(context.tr('item_type_label')),
           items: ItemType.values
               .map((t) => DropdownMenuItem(
@@ -1457,13 +1057,13 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                   ))
               .toList(),
           onChanged: canManage
-              ? (v) => setState(() => _itemType = v ?? ItemType.consumable)
+              ? (v) => setState(() => itemType = v ?? ItemType.consumable)
               : null,
         ),
         const SizedBox(height: 12),
         if (isAsset) ...[
           DropdownButtonFormField<EquipmentStatus>(
-            value: _equipmentStatus,
+            value: equipmentStatus,
             decoration: _buildDecoration(context.tr('asset_status_label')),
             items: EquipmentStatus.values
                 .map((s) => DropdownMenuItem(
@@ -1474,7 +1074,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                 .toList(),
             onChanged: canManage
                 ? (v) => setState(
-                    () => _equipmentStatus = v ?? EquipmentStatus.available)
+                    () => equipmentStatus = v ?? EquipmentStatus.available)
                 : null,
           ),
           const SizedBox(height: 12),
@@ -1483,7 +1083,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           children: [
             Expanded(
               child: TextFormField(
-                controller: _quantityController,
+                controller: quantityController,
                 decoration:
                     _buildDecoration(context.tr('current_stock_required')),
                 keyboardType:
@@ -1499,7 +1099,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: TextFormField(
-                controller: _unitController,
+                controller: unitController,
                 decoration: _buildDecoration(context.tr('unit_label')),
                 enabled: canManage,
                 validator: (v) => FormValidators.validateRequired(
@@ -1516,7 +1116,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           children: [
             Expanded(
               child: TextFormField(
-                controller: _minStockController,
+                controller: minStockController,
                 decoration: _buildDecoration(context.tr('min_stock_required')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
@@ -1531,14 +1131,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: TextFormField(
-                controller: _maxStockController,
+                controller: maxStockController,
                 decoration: _buildDecoration(context.tr('max_stock_label')),
                 keyboardType:
                     const TextInputType.numberWithOptions(decimal: true),
                 enabled: canManage,
                 validator: (v) => FormValidators.validateMaxGreaterThanMin(
                   v,
-                  _minStockController.text,
+                  minStockController.text,
                   maxFieldName: context.trRead('max_stock_label'),
                   minFieldName: context.trRead('min_stock'),
                   lang: context.langCodeRead,
@@ -1547,46 +1147,50 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: TextFormField(
-                controller: _costPriceController,
-                decoration: _buildDecoration(context.tr('average_cost_label')),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                enabled: canManage,
-                validator: (v) =>
-                    FormValidators.validateOptionalNonNegativeNumber(
-                  v,
-                  fieldName: context.trRead('average_cost_label'),
-                  lang: context.langCodeRead,
+        if (context.watch<AppConfigProvider>().canSeeCosts) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: TextFormField(
+                  controller: costPriceController,
+                  decoration:
+                      _buildDecoration(context.tr('average_cost_label')),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  enabled: canManage,
+                  validator: (v) =>
+                      FormValidators.validateOptionalNonNegativeNumber(
+                    v,
+                    fieldName: context.trRead('average_cost_label'),
+                    lang: context.langCodeRead,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _purchasePriceController,
-                decoration: _buildDecoration(context.tr('last_purchase_label')),
-                keyboardType:
-                    const TextInputType.numberWithOptions(decimal: true),
-                enabled: canManage,
-                validator: (v) =>
-                    FormValidators.validateOptionalNonNegativeNumber(
-                  v,
-                  fieldName: context.trRead('last_purchase_label'),
-                  lang: context.langCodeRead,
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextFormField(
+                  controller: purchasePriceController,
+                  decoration:
+                      _buildDecoration(context.tr('last_purchase_label')),
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  enabled: canManage,
+                  validator: (v) =>
+                      FormValidators.validateOptionalNonNegativeNumber(
+                    v,
+                    fieldName: context.trRead('last_purchase_label'),
+                    lang: context.langCodeRead,
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
+        ],
         if (!isAsset) ...[
           const SizedBox(height: 12),
           TextFormField(
-            controller: _conversionFactorController,
+            controller: conversionFactorController,
             decoration: _buildDecoration(context.tr('conversion_factor_label')),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             enabled: canManage,
@@ -1604,8 +1208,8 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               child: Consumer<InventoryManagementProvider>(
                 builder: (context, inv, _) {
                   final validLocationId =
-                      inv.locations.any((l) => l.id == _selectedLocationId)
-                          ? _selectedLocationId
+                      inv.locations.any((l) => l.id == selectedLocationId)
+                          ? selectedLocationId
                           : null;
                   return DropdownButtonFormField<String>(
                     value: validLocationId,
@@ -1615,7 +1219,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                             DropdownMenuItem(value: l.id, child: Text(l.name)))
                         .toList(),
                     onChanged: canManage
-                        ? (v) => setState(() => _selectedLocationId = v)
+                        ? (v) => setState(() => selectedLocationId = v)
                         : null,
                   );
                 },
@@ -1640,14 +1244,14 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         ),
         const SizedBox(height: 12),
         TextFormField(
-          controller: _subLocationController,
+          controller: subLocationController,
           decoration: _buildDecoration(context.tr('sub_location_label')),
           enabled: canManage,
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String?>(
-          value: HospitalityPresets.stations.contains(_selectedStation)
-              ? _selectedStation
+          value: HospitalityPresets.stations.contains(selectedStation)
+              ? selectedStation
               : null,
           decoration: _buildDecoration(context.tr('assigned_station_label')),
           items: [
@@ -1661,15 +1265,15 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
             ),
           ],
           onChanged:
-              canManage ? (v) => setState(() => _selectedStation = v) : null,
+              canManage ? (v) => setState(() => selectedStation = v) : null,
         ),
         const SizedBox(height: 12),
         Consumer<InventoryManagementProvider>(
           builder: (context, inv, _) {
             if (inv.suppliers.isEmpty) return const SizedBox.shrink();
             final validSupId =
-                inv.suppliers.any((s) => s.id == _selectedSupplierId)
-                    ? _selectedSupplierId
+                inv.suppliers.any((s) => s.id == selectedSupplierId)
+                    ? selectedSupplierId
                     : null;
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -1687,16 +1291,16 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
                       )),
                 ],
                 onChanged: canManage
-                    ? (v) => setState(() => _selectedSupplierId = v)
+                    ? (v) => setState(() => selectedSupplierId = v)
                     : null,
               ),
             );
           },
         ),
         TextFormField(
-          controller: _technicalNotesController,
+          controller: technicalNotesController,
           decoration: _buildDecoration(
-            _itemType == ItemType.cleaning
+            itemType == ItemType.cleaning
                 ? context.tr('chemical_safety_label')
                 : isAsset
                     ? context.tr('technical_sheet_label')
@@ -1746,17 +1350,17 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
         const SizedBox(height: 12),
         ListTile(
           title: Text(context.tr('expiry_date_label')),
-          subtitle: Text(_expiryDate == null
+          subtitle: Text(expiryDate == null
               ? context.tr('not_defined')
-              : DateFormat.yMd(lang).format(_expiryDate!)),
+              : DateFormat.yMd(lang).format(expiryDate!)),
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (_expiryDate != null && canManage)
+              if (expiryDate != null && canManage)
                 IconButton(
                   tooltip: context.tr('clear_expiry_tooltip'),
                   icon: const Icon(Icons.close_rounded, size: 18),
-                  onPressed: () => setState(() => _expiryDate = null),
+                  onPressed: () => setState(() => expiryDate = null),
                 ),
               const Icon(Icons.calendar_today),
             ],
@@ -1765,23 +1369,23 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
               ? () async {
                   final date = await showDatePicker(
                       context: context,
-                      initialDate: _expiryDate ??
+                      initialDate: expiryDate ??
                           DateTime.now().add(const Duration(days: 30)),
                       firstDate: DateTime(2020),
                       lastDate: DateTime(2100));
-                  if (date != null) setState(() => _expiryDate = date);
+                  if (date != null) setState(() => expiryDate = date);
                 }
               : null,
         ),
         CheckboxListTile(
           title: Text(context.tr('on_shopping_list_check')),
-          value: _onShoppingList,
+          value: onShoppingList,
           onChanged:
-              canManage ? (v) => setState(() => _onShoppingList = v!) : null,
+              canManage ? (v) => setState(() => onShoppingList = v!) : null,
         ),
-        if (_onShoppingList)
+        if (onShoppingList)
           TextFormField(
-            controller: _quantityToBuyController,
+            controller: quantityToBuyController,
             decoration: _buildDecoration(context.tr('quantity_to_buy_label')),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             enabled: canManage,
@@ -1793,7 +1397,7 @@ class _AddEditProductScreenState extends State<AddEditProductScreen> {
           ),
         const SizedBox(height: 12),
         TextFormField(
-            controller: _inventoryNotesController,
+            controller: inventoryNotesController,
             decoration: _buildDecoration(context.tr('internal_notes_label')),
             maxLines: 2,
             enabled: canManage),
