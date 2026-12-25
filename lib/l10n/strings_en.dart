@@ -270,9 +270,9 @@ const Map<String, String> stringsEn = {
   'filter_location': 'Location',
   'filter_category': 'Category',
   'clear_filters': 'Clear filters',
-  'operations': 'Operations',
+  'operations': 'Management',
   'operations_tooltip':
-      'Operations (out of stock, stock-take, HACCP, cleaning, equipment)',
+      'Management (out of stock, stock-take, HACCP, cleaning, equipment)',
   'reports_tooltip': 'Reports & Executive Dashboard',
   'switch_restaurant_tooltip': 'Switch venue',
   'scan_qr_tooltip': 'Scan zone, equipment or barcode QR',

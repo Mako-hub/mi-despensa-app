@@ -275,9 +275,9 @@ const Map<String, String> stringsDe = {
   'filter_location': 'Lagerort',
   'filter_category': 'Kategorie',
   'clear_filters': 'Filter zurücksetzen',
-  'operations': 'Betrieb',
+  'operations': 'Verwaltung',
   'operations_tooltip':
-      'Betrieb (Ausverkauft, Inventur, HACCP, Reinigung, Geräte)',
+      'Verwaltung (Ausverkauft, Inventur, HACCP, Reinigung, Geräte)',
   'reports_tooltip': 'Berichte & Management-Dashboard',
   'switch_restaurant_tooltip': 'Betrieb wechseln',
   'scan_qr_tooltip': 'QR-Code für Bereich, Gerät oder Artikel scannen',

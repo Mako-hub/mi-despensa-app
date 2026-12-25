@@ -273,9 +273,9 @@ const Map<String, String> stringsEs = {
   'filter_location': 'Ubicación',
   'filter_category': 'Categoría',
   'clear_filters': 'Limpiar filtros',
-  'operations': 'Operaciones',
+  'operations': 'Gestión',
   'operations_tooltip':
-      'Operaciones (agotados, conteo, HACCP, limpieza, equipos)',
+      'Gestión (agotados, conteo, HACCP, limpieza, equipos)',
   'reports_tooltip': 'Reportes y Panel Ejecutivo',
   'switch_restaurant_tooltip': 'Cambiar local',
   'scan_qr_tooltip': 'Escanear QR de zona, equipo o barras',

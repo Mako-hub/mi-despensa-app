@@ -272,9 +272,9 @@ const Map<String, String> stringsIt = {
   'filter_location': 'Posizione',
   'filter_category': 'Categoria',
   'clear_filters': 'Pulisci filtri',
-  'operations': 'Operazioni',
+  'operations': 'Gestione',
   'operations_tooltip':
-      'Operazioni (esauriti, inventario, HACCP, pulizia, attrezzature)',
+      'Gestione (esauriti, inventario, HACCP, pulizia, attrezzature)',
   'reports_tooltip': 'Report e Pannello direzionale',
   'switch_restaurant_tooltip': 'Cambia locale',
   'scan_qr_tooltip': 'Scansiona QR di zona, attrezzatura o codice a barre',
