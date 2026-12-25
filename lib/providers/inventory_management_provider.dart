@@ -165,7 +165,8 @@ class InventoryManagementProvider with ChangeNotifier {
         notifyListeners();
       },
       onError: (e) {
-        _error = 'Error sincronizando inventario: $e';
+        _error = AppStrings.translate(AppStrings.currentLocaleCode,
+            'error_load_inventory', {'error': '$e'});
         // El stream terminó: sin esto los cambios propios no se verían.
         _inventorySubscription = null;
         _isLoading = false;
@@ -295,7 +296,8 @@ class InventoryManagementProvider with ChangeNotifier {
           .getInventoryItemsByRestaurant(restaurantId, withCosts: withCosts);
       _error = null;
     } catch (e) {
-      _error = 'Failed to load inventory items: $e';
+      _error = AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_load_inventory', {'error': '$e'});
     } finally {
       _setLoading(false);
     }
@@ -310,7 +312,8 @@ class InventoryManagementProvider with ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (!_isCurrent(restaurantId)) return;
-      _error = 'Failed to load locations: $e';
+      _error = AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_load_locations', {'error': '$e'});
       notifyListeners();
     }
   }
@@ -324,7 +327,8 @@ class InventoryManagementProvider with ChangeNotifier {
       notifyListeners();
     } catch (e) {
       if (!_isCurrent(restaurantId)) return;
-      _suppliersError = 'Failed to load suppliers: $e';
+      _suppliersError = AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_load_suppliers', {'error': '$e'});
       notifyListeners();
     }
   }
@@ -383,7 +387,8 @@ class InventoryManagementProvider with ChangeNotifier {
       notifyListeners();
       return newLocation;
     } catch (e) {
-      throw Exception('Failed to add location: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_agregar_ubicacion', {'error': '$e'}));
     }
   }
 
@@ -406,7 +411,8 @@ class InventoryManagementProvider with ChangeNotifier {
       _locations.removeWhere((l) => l.id == locationId);
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to delete location: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_eliminar_ubicacion', {'error': '$e'}));
     }
   }
 
@@ -437,7 +443,8 @@ class InventoryManagementProvider with ChangeNotifier {
       notifyListeners();
       return added;
     } catch (e) {
-      throw Exception('Failed to seed default locations: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_crear_ubicaciones_por_defecto', {'error': '$e'}));
     }
   }
 
@@ -730,7 +737,8 @@ class InventoryManagementProvider with ChangeNotifier {
       }
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to add inventory item: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_agregar_articulo', {'error': '$e'}));
     }
   }
 
@@ -758,6 +766,10 @@ class InventoryManagementProvider with ChangeNotifier {
                   'productName': item.productName,
                   'changes': AppStrings.translate(
                       AppStrings.currentLocaleCode, 'event_item_edited'),
+                  if (item.quantity != original.quantity) ...{
+                    'diff': item.quantity - original.quantity,
+                    'final': item.quantity,
+                  },
                 },
                 userEmail: userEmail,
                 userId: userId,
@@ -765,7 +777,8 @@ class InventoryManagementProvider with ChangeNotifier {
             : null,
       );
     } catch (e) {
-      throw Exception('Failed to update inventory item: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_actualizar_articulo', {'error': '$e'}));
     }
   }
 
@@ -798,7 +811,8 @@ class InventoryManagementProvider with ChangeNotifier {
           _inventoryItems.where((item) => item.id != itemId).toList();
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to delete inventory item: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_eliminar_articulo', {'error': '$e'}));
     }
   }
 
@@ -818,7 +832,8 @@ class InventoryManagementProvider with ChangeNotifier {
           item, restaurantId, newQuantity < 0 ? 0.0 : newQuantity, userEmail,
           userId: userId, relative: false);
     } catch (e) {
-      throw Exception('Failed to update inventory quantity: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_actualizar_cantidad', {'error': '$e'}));
     }
   }
 
@@ -837,7 +852,8 @@ class InventoryManagementProvider with ChangeNotifier {
           current, restaurantId, target < 0 ? 0.0 : target, userEmail,
           userId: userId, relative: true);
     } catch (e) {
-      throw Exception('Failed to update inventory quantity: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_actualizar_cantidad', {'error': '$e'}));
     }
   }
 
@@ -1037,7 +1053,8 @@ class InventoryManagementProvider with ChangeNotifier {
   }) async {
     final current = _localItem(item.id) ?? item;
     if (quantity <= 0 || quantity > current.quantity) {
-      throw Exception('Cantidad inválida: ${item.productName}');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_cantidad_invalida', {'name': item.productName}));
     }
     final left = current.quantity - quantity;
     final trimmed = note?.trim() ?? '';
@@ -1162,7 +1179,8 @@ class InventoryManagementProvider with ChangeNotifier {
         receivedQuantity > transfer.quantity ||
         returnedQuantity < 0 ||
         returnedQuantity > receivedQuantity) {
-      throw Exception('Cantidad inválida: ${transfer.productName}');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_cantidad_invalida', {'name': transfer.productName}));
     }
     final closed = transfer.close(
       TransferStatus.received,
@@ -1254,7 +1272,8 @@ class InventoryManagementProvider with ChangeNotifier {
     final item = _localItem(transfer.itemId);
     // Sin la lista no se sabe si el artículo sigue ahí, y crearlo lo pisaría.
     if (item == null && (_isLoading || _error != null)) {
-      throw Exception('Inventario sin cargar');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_inventario_sin_cargar'));
     }
     await _firestoreService.cancelTransfer(
       transfer.close(TransferStatus.cancelled, by: user.uid, byName: userName),

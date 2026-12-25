@@ -1,8 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/monthly_closure.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/models/supplier_order.dart';
@@ -80,7 +82,8 @@ class FirebaseFirestoreService implements FirestoreService {
     final DocumentSnapshot doc =
         await _firestore.collection('users').doc(userId).get();
     if (!doc.exists) {
-      throw Exception('User not found');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_usuario_no_encontrado'));
     }
     return AppUser.fromMap(doc.data() as Map<String, dynamic>, doc.id);
   }
@@ -180,7 +183,8 @@ class FirebaseFirestoreService implements FirestoreService {
   Future<Restaurant> getRestaurant(String restaurantId) async {
     final doc = await _restaurantRef(restaurantId).get();
     if (!doc.exists) {
-      throw Exception('Restaurant not found');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_local_no_encontrado'));
     }
     return _venueFrom(doc);
   }
@@ -339,6 +343,8 @@ class FirebaseFirestoreService implements FirestoreService {
       'areas',
       'purchaseOrders',
       'orderCosts',
+      'monthlyClosures',
+      'closureCosts',
       'temperatureLogs',
       'cleaningTasks',
       'products',
@@ -437,7 +443,8 @@ class FirebaseFirestoreService implements FirestoreService {
         .get();
 
     if (!doc.exists) {
-      throw Exception('Inventory item not found');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_articulo_no_encontrado'));
     }
     return InventoryItem.fromMap(doc.data() as Map<String, dynamic>, doc.id);
   }
@@ -1044,7 +1051,8 @@ class FirebaseFirestoreService implements FirestoreService {
   @override
   Future<void> createCategory(ProductCategory category) async {
     if (category.restaurantId == null) {
-      throw Exception('Restaurant ID is required for category');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_se_necesita_el_local_para_la_categoria'));
     }
     await _firestore
         .collection('restaurants')
@@ -1285,7 +1293,36 @@ class FirebaseFirestoreService implements FirestoreService {
       final TaskSnapshot taskSnapshot = await uploadTask;
       return await taskSnapshot.ref.getDownloadURL();
     } catch (e) {
-      throw Exception('Image upload failed: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_subir_la_imagen', {'error': '$e'}));
     }
+  }
+
+  @override
+  Future<void> saveMonthlyClosure(String restaurantId, MonthlyClosure closure) {
+    final venue = _restaurantRef(restaurantId);
+    final costs = closure.costs;
+    return (_firestore.batch()
+          ..set(venue.collection('monthlyClosures').doc(closure.id),
+              closure.toMap())
+          ..set(venue.collection('closureCosts').doc(closure.id),
+              (costs ?? const ClosureCosts()).toMap()))
+        .commit();
+  }
+
+  @override
+  Future<MonthlyClosure?> getMonthlyClosure(String restaurantId, DateTime month,
+      {required bool withCosts}) async {
+    const fromServer = GetOptions(source: Source.server);
+    final venue = _restaurantRef(restaurantId);
+    final id = MonthlyClosure.idOf(month);
+    final saved =
+        await venue.collection('monthlyClosures').doc(id).get(fromServer);
+    final data = saved.data();
+    if (data == null) return null;
+    final costs = withCosts
+        ? await venue.collection('closureCosts').doc(id).get(fromServer)
+        : null;
+    return MonthlyClosure.fromMap(data, month, costs: costs?.data());
   }
 }

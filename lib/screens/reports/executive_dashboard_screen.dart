@@ -510,13 +510,8 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 7.0;
-        final columns = constraints.maxWidth >= 1080
-            ? 5
-            : constraints.maxWidth >= 780
-                ? 3
-                : constraints.maxWidth >= 520
-                    ? 2
-                    : 1;
+        // En escritorio, siempre en una sola fila.
+        final columns = constraints.maxWidth >= 700 ? cards.length : 2;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(
           spacing: gap,
@@ -534,17 +529,19 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 10.0;
-        final columns = constraints.maxWidth >= 700
-            ? 3
-            : constraints.maxWidth >= 460
-                ? 2
-                : 1;
+        final columns = constraints.maxWidth >= 700 ? cards.length : 2;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
+        // Si sobra una, la primera ocupa toda la fila y no queda un hueco.
+        final wideFirst = cards.length % columns == 1;
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final card in cards) SizedBox(width: width, child: card),
+            for (final (index, card) in cards.indexed)
+              SizedBox(
+                width: index == 0 && wideFirst ? constraints.maxWidth : width,
+                child: card,
+              ),
           ],
         );
       },
@@ -612,13 +609,7 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
         LayoutBuilder(
           builder: (context, constraints) {
             const gap = WebColors.gap;
-            final columns = constraints.maxWidth >= 1080
-                ? 5
-                : constraints.maxWidth >= 780
-                    ? 3
-                    : constraints.maxWidth >= 520
-                        ? 2
-                        : 1;
+            final columns = constraints.maxWidth >= 700 ? 5 : 2;
             final width =
                 (constraints.maxWidth - gap * (columns - 1)) / columns;
             return Wrap(
@@ -640,13 +631,11 @@ class _ExecutiveDashboardScreenState extends State<ExecutiveDashboardScreen> {
                               Expanded(
                                   child: WebSkeleton(height: 10, radius: 4)),
                               SizedBox(width: 8),
-                              WebSkeleton(width: 24, height: 24, radius: 6),
+                              WebSkeleton(width: 18, height: 18, radius: 5),
                             ],
                           ),
-                          SizedBox(height: 8),
+                          SizedBox(height: 2),
                           WebSkeleton(width: 88, height: 22, radius: 6),
-                          SizedBox(height: 6),
-                          WebSkeleton(width: 64, height: 10, radius: 4),
                         ],
                       ),
                     ),
@@ -815,7 +804,7 @@ class _KpiCard extends StatelessWidget {
     final muted = webMuted(context);
 
     return WebHoverCard(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       lift: false,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -837,37 +826,47 @@ class _KpiCard extends StatelessWidget {
                 ),
               ),
               Container(
-                width: 24,
-                height: 24,
+                width: 18,
+                height: 18,
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: isDark ? 0.2 : 0.1),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(5),
                 ),
-                child: Icon(icon, size: 14, color: color),
+                child: Icon(icon, size: 12, color: color),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: webTabular(
-              TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.03,
-                height: 1.1,
-                color: highlight ? color : theme.colorScheme.onSurface,
-              ),
-            ),
-          ),
           const SizedBox(height: 2),
-          Text(
-            subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, color: muted),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Text(
+                value,
+                maxLines: 1,
+                style: webTabular(
+                  TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.03,
+                    height: 1.1,
+                    color: highlight ? color : theme.colorScheme.onSurface,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Tooltip(
+                  message: subtitle,
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: muted),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),

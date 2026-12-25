@@ -170,7 +170,8 @@ class SharingServiceImpl implements SharingService {
         ),
       );
     } catch (e) {
-      throw Exception('Error sharing PDF: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_compartir_pdf', {'error': '$e'}));
     }
   }
 
@@ -206,7 +207,8 @@ class SharingServiceImpl implements SharingService {
         ),
       );
     } catch (e) {
-      throw Exception('Error sharing CSV: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_compartir_csv', {'error': '$e'}));
     }
   }
 
@@ -236,7 +238,8 @@ class SharingServiceImpl implements SharingService {
         name: title,
       );
     } catch (e) {
-      throw Exception('Error printing document: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_imprimir_documento', {'error': '$e'}));
     }
   }
 

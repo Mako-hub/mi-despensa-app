@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart' show Timestamp;
 import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/monthly_closure.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/models/supplier_order.dart';
@@ -272,4 +273,13 @@ abstract class FirestoreService {
     String path, {
     String contentType = 'image/jpeg',
   });
+
+  // Cierre de mes
+  /// Guarda el cierre y, aparte, su plata. Reemplaza al que hubiera.
+  Future<void> saveMonthlyClosure(String restaurantId, MonthlyClosure closure);
+
+  /// El cierre guardado de [month]; null si no se cerró. Falla sin conexión:
+  /// con datos a medias se guardarían cuentas equivocadas.
+  Future<MonthlyClosure?> getMonthlyClosure(String restaurantId, DateTime month,
+      {required bool withCosts});
 }

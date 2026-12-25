@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:uuid/uuid.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/providers/app_config_provider.dart';
@@ -17,11 +18,15 @@ class DemoSeedService {
   }) async {
     final user = appConfig.currentUser;
     if (user == null) {
-      throw Exception('Debes iniciar sesión primero.');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_debes_iniciar_sesion_primero'));
     }
 
     final company = appConfig.companies.firstOrNull;
-    if (company == null) throw Exception('Primero crea tu empresa.');
+    if (company == null) {
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_primero_crea_tu_empresa'));
+    }
     final demoRes = await appConfig.createVenue(
       company.id,
       name: 'Bistró Alpino (Demo)',

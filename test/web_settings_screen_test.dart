@@ -544,7 +544,7 @@ void main() {
         await pumpHome(tester, const WebDashboardScreen(), settle: false);
       }
 
-      final venueMenu = find.byTooltip('Cambiar establecimiento');
+      final venueMenu = find.byTooltip('Cambiar local');
 
       testWidgets('muestra el inventario del local elegido', (tester) async {
         await pumpTwoVenues(tester);
@@ -594,7 +594,7 @@ void main() {
       testWidgets('solo un ADMIN crea locales', (tester) async {
         await pumpTwoVenues(tester);
         await press(tester, venueMenu);
-        expect(find.text('Declarar nuevo establecimiento'), findsNothing);
+        expect(find.text('Declarar nuevo local'), findsNothing);
         // Es dueña de locales sin empresa: puede crearla.
         expect(find.text('Crear mi empresa'), findsOneWidget);
         await press(tester, venueMenu);
@@ -603,7 +603,7 @@ void main() {
         firestore.companies['c1'] =
             Company(id: 'c1', name: 'Grupo', admins: [config.currentUser!]);
         await press(tester, venueMenu);
-        await press(tester, find.text('Declarar nuevo establecimiento'));
+        await press(tester, find.text('Declarar nuevo local'));
         await tester.enterText(
             find.descendant(of: dialog, matching: find.byType(TextField)).first,
             'Bar');

@@ -13,6 +13,7 @@ import 'package:mi_despensa_app/screens/menus/weekly_menus_screen.dart';
 import 'package:mi_despensa_app/screens/reports/executive_dashboard_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_company_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_inventory_screen.dart';
+import 'package:mi_despensa_app/screens/web/web_monthly_closure_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_operations_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_purchases_screen.dart';
 import 'package:mi_despensa_app/screens/web/web_reports_screen.dart';
@@ -170,6 +171,11 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                   selectedIcon: Icons.insights_rounded,
                 ),
                 const _WebDestination(
+                  label: 'monthly_closure_title',
+                  icon: Icons.event,
+                  selectedIcon: Icons.event,
+                ),
+                const _WebDestination(
                   label: 'settings',
                   icon: Icons.tune_outlined,
                   selectedIcon: Icons.tune_rounded,
@@ -220,6 +226,10 @@ class _WebDashboardScreenState extends State<WebDashboardScreen> {
                 ),
                 WebReportsScreen(
                   key: ValueKey('reports_$restaurantId'),
+                  restaurantId: restaurantId,
+                ),
+                WebMonthlyClosureScreen(
+                  key: ValueKey('closure_$restaurantId'),
                   restaurantId: restaurantId,
                 ),
                 WebSettingsScreen(

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/services/auth_service.dart';
@@ -124,14 +125,16 @@ class AppConfigProvider with ChangeNotifier {
         _error = null;
       } catch (e) {
         debugPrint("CRITICAL ERROR in auth listener: $e");
-        _error = "Error al cargar datos de usuario: $e";
+        _error = AppStrings.translate(
+            AppStrings.currentLocaleCode, 'error_load_user', {'error': '$e'});
       } finally {
         _isLoading = false;
         notifyListeners();
       }
     }, onError: (e) {
       debugPrint("Auth stream error: $e");
-      _error = "Authentication error: $e";
+      _error = AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_iniciar_sesion', {'error': '$e'});
       _isLoading = false;
       notifyListeners();
     });
@@ -335,7 +338,8 @@ class AppConfigProvider with ChangeNotifier {
       _currentUser = updatedUser;
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to update user profile: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_update_profile', {'error': '$e'}));
     }
   }
 
@@ -452,7 +456,8 @@ class AppConfigProvider with ChangeNotifier {
   Future<void> updateUserRoleInRestaurant(
       String userId, String restaurantId, UserRole newRole) async {
     if (!canManageStaff(restaurantId)) {
-      throw Exception('No tienes permisos para cambiar roles');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_change_roles'));
     }
     try {
       await _firestoreService.updateUserRoleInRestaurant(
@@ -466,20 +471,23 @@ class AppConfigProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      throw Exception('Error al cambiar rol: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_change_role', {'error': '$e'}));
     }
   }
 
-  /// Revoca el acceso de [userId] al establecimiento [restaurantId] sin borrar
-  /// su cuenta ni su acceso a otros establecimientos.
+  /// Revoca el acceso de [userId] al local [restaurantId] sin borrar
+  /// su cuenta ni su acceso a otros locales.
   Future<void> removeUserFromRestaurant(
       String userId, String restaurantId) async {
     if (!canManageStaff(restaurantId)) {
-      throw Exception('No tienes permisos para revocar usuarios');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_revoke_users'));
     }
     if (_selectedRestaurant?.id == restaurantId &&
         _selectedRestaurant?.ownerId == userId) {
-      throw Exception('No puedes eliminar al propietario del establecimiento');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_cannot_delete_owner'));
     }
     try {
       await _firestoreService.removeUserFromRestaurant(userId, restaurantId);
@@ -497,7 +505,8 @@ class AppConfigProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      throw Exception('Error al quitar usuario del establecimiento: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_remove_user_venue', {'error': '$e'}));
     }
   }
 
@@ -509,7 +518,8 @@ class AppConfigProvider with ChangeNotifier {
     }
     if (_currentUser?.role != UserRole.admin &&
         _currentUser?.role != UserRole.owner) {
-      throw Exception('No tienes permisos para cambiar roles');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_change_roles'));
     }
     try {
       final userToUpdate = await _firestoreService.getUser(userId);
@@ -522,7 +532,8 @@ class AppConfigProvider with ChangeNotifier {
       );
       await _firestoreService.updateUser(updatedUser);
     } catch (e) {
-      throw Exception('Error al cambiar rol: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_change_role', {'error': '$e'}));
     }
   }
 
@@ -534,19 +545,22 @@ class AppConfigProvider with ChangeNotifier {
     }
     if (_currentUser?.role != UserRole.admin &&
         _currentUser?.role != UserRole.owner) {
-      throw Exception('No tienes permisos para eliminar usuarios');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_delete_users'));
     }
     try {
       await _firestoreService.deleteUser(userId);
       notifyListeners();
     } catch (e) {
-      throw Exception('Error al eliminar usuario: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_delete_user', {'error': '$e'}));
     }
   }
 
   Future<void> updateRestaurantDetails(Restaurant updated) async {
     if (!canManageStaff(updated.id)) {
-      throw Exception('No tienes permisos para editar el establecimiento');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_edit_venue'));
     }
     await _firestoreService.updateRestaurantDetails(updated);
     if (_selectedRestaurant?.id == updated.id) {
@@ -561,7 +575,8 @@ class AppConfigProvider with ChangeNotifier {
     final user = _currentUser;
     if (restaurant == null || user == null) return;
     if (!canManageStaff(restaurant.id)) {
-      throw Exception('No tienes permisos para eliminar el establecimiento');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_delete_venue'));
     }
 
     await _firestoreService.deleteRestaurant(restaurant);
@@ -577,7 +592,8 @@ class AppConfigProvider with ChangeNotifier {
   Future<void> createCompany(String name) async {
     final user = _currentUser;
     if (user == null || !canCreateCompany) {
-      throw Exception('No puedes crear otra empresa');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_cannot_create_another_company'));
     }
     final venues = venuesWithoutCompany;
     final company = await _firestoreService.createCompany(name.trim(), user,
@@ -597,7 +613,8 @@ class AppConfigProvider with ChangeNotifier {
   }) async {
     final user = _currentUser;
     if (user == null || !isCompanyAdmin(companyId)) {
-      throw Exception('No tienes permisos para crear establecimientos');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_create_venues'));
     }
     final venue = Restaurant(
       id: const Uuid().v4(),
@@ -632,7 +649,10 @@ class AppConfigProvider with ChangeNotifier {
   }) async {
     final user = _currentUser;
     final normalized = Invite.normalizeEmail(email);
-    if (user == null || normalized == null) throw Exception('Correo inválido');
+    if (user == null || normalized == null) {
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_invalid_email'));
+    }
     Invite build(String companyId, UserRole role, [Restaurant? venue]) =>
         Invite(
           companyId: companyId,
@@ -655,7 +675,10 @@ class AppConfigProvider with ChangeNotifier {
         for (final venue in invitableVenues)
           if (roles.containsKey(venue.id)) venue,
       ];
-      if (venues.isEmpty) throw Exception('Falta elegir un establecimiento');
+      if (venues.isEmpty) {
+        throw Exception(AppStrings.translate(
+            AppStrings.currentLocaleCode, 'error_missing_venue_choice'));
+      }
       final teams =
           await Future.wait(venues.map(_firestoreService.getRestaurantMembers));
       for (final (index, venue) in venues.indexed) {
@@ -711,7 +734,8 @@ class AppConfigProvider with ChangeNotifier {
   /// Quita a otro ADMIN de la empresa. Siempre queda al menos quien lo quita.
   Future<void> removeCompanyAdmin(String userId, String companyId) async {
     if (!isCompanyAdmin(companyId) || userId == _currentUser?.uid) {
-      throw Exception('No tienes permisos para quitar a este ADMIN');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_no_permission_remove_admin'));
     }
     await _firestoreService.removeCompanyAdmin(userId, companyId);
     _companies = [
@@ -748,7 +772,8 @@ class AppConfigProvider with ChangeNotifier {
       _error = null;
       notifyListeners();
     } catch (e) {
-      _error = 'Error during logout: $e';
+      _error = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_sign_out', {'error': '$e'});
       notifyListeners();
     }
   }

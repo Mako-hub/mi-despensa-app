@@ -754,6 +754,7 @@ const Map<String, String> stringsDe = {
   'min_level_label': 'Mindest {min}',
   'missing_label': 'Fehlmenge',
   'expiry': 'Ablaufdaten',
+  'monthly_closure_title': 'Monatsabschluss',
   'expiry_report_title': 'Ablaufbericht ({days}T) - {name}',
   'horizon_label': 'Zeitraum:',
   'days_suffix': '{days} Tage',
@@ -1152,7 +1153,7 @@ const Map<String, String> stringsDe = {
   'transfer_closed_by': 'Abgeschlossen von',
   'no_transfers_title': 'Keine Sendungen zwischen Betrieben',
   'no_transfers_msg':
-      'Um Bestand an einen anderen Betrieb deiner Firma zu senden, wählt ihn ein Manager im Inventar aus und tippt auf „An anderen Betrieb senden“.',
+      'Um Bestand an einen anderen Betrieb deines Unternehmens zu senden, wählt ihn ein Manager im Inventar aus und tippt auf „An anderen Betrieb senden“.',
   'inventory_scope_venue': 'Dieser Betrieb',
   'inventory_scope_company': 'Ganzes Unternehmen',
   'company_stock_error':
@@ -1261,8 +1262,10 @@ const Map<String, String> stringsDe = {
   'order_send_copy': 'Text kopieren',
   'order_send_pdf': 'PDF-Datei',
   'order_send_none': 'Schon Bescheid gegeben',
-  'order_saved_msg': 'Bestellung Nr. {number} gespeichert. Du findest sie unter „Unterwegs“.',
-  'order_pending_msg': 'Keine Verbindung: Es ist gespeichert und wird automatisch gesendet, sobald du wieder online bist.',
+  'order_saved_msg':
+      'Bestellung Nr. {number} gespeichert. Du findest sie unter „Unterwegs“.',
+  'order_pending_msg':
+      'Keine Verbindung: Es ist gespeichert und wird automatisch gesendet, sobald du wieder online bist.',
   'order_number': 'Bestellung Nr. {number}',
   'order_col_number': 'Nr.',
   'order_col_products': 'Produkte',
@@ -1283,7 +1286,8 @@ const Map<String, String> stringsDe = {
   'order_short': 'Unvollständig',
   'order_cancelled': 'Storniert',
   'orders_rises': 'Mit Preisanstieg',
-  'order_receive_hint': 'Korrigiere nur, was anders geliefert wurde. Fehlt etwas, gib 0 ein.',
+  'order_receive_hint':
+      'Korrigiere nur, was anders geliefert wurde. Fehlt etwas, gib 0 ein.',
   'order_line_ordered': 'Bestellt: {quantity}',
   'order_line_received': 'Geliefert: {quantity}',
   'order_line_left': 'Kommt noch: {quantity}',
@@ -1294,22 +1298,142 @@ const Map<String, String> stringsDe = {
   'order_quantity_field': 'Geliefert',
   'order_price_field': 'Preis',
   'order_expiry_btn': 'Ablaufdatum',
-  'order_received_msg': 'Bestellung Nr. {number} erhalten. Bestand aktualisiert.',
-  'order_part_received_msg': 'Gespeichert. Der Rest von Bestellung Nr. {number} ist noch unterwegs.',
-  'order_changed_msg': 'Jemand anderes hat diese Bestellung gerade geändert. Öffne sie erneut.',
+  'order_received_msg':
+      'Bestellung Nr. {number} erhalten. Bestand aktualisiert.',
+  'order_part_received_msg':
+      'Gespeichert. Der Rest von Bestellung Nr. {number} ist noch unterwegs.',
+  'order_changed_msg':
+      'Jemand anderes hat diese Bestellung gerade geändert. Öffne sie erneut.',
   'order_cancel_btn': 'Bestellung stornieren',
   'order_cancel_title': 'Bestellung Nr. {number} stornieren?',
-  'order_cancel_msg': 'Gib dem Lieferanten selbst Bescheid: Die App macht das nicht.',
-  'order_cancel_rest_msg': 'Was schon geliefert wurde, bleibt im Bestand. Der Rest gilt als nicht geliefert.',
+  'order_cancel_msg':
+      'Gib dem Lieferanten selbst Bescheid: Die App macht das nicht.',
+  'order_cancel_rest_msg':
+      'Was schon geliefert wurde, bleibt im Bestand. Der Rest gilt als nicht geliefert.',
   'order_cancel_to_list': 'Wieder unter „Zu bestellen“ aufnehmen',
   'order_cancelled_msg': 'Bestellung Nr. {number} storniert.',
   'order_keep': 'Zurück',
   'orders_open_empty_title': 'Nichts unterwegs',
-  'orders_open_empty_msg': 'Bestellungen erscheinen hier, bis sie geliefert werden.',
+  'orders_open_empty_msg':
+      'Bestellungen erscheinen hier, bis sie geliefert werden.',
   'orders_done_empty_title': 'Noch keine Bestellungen erhalten',
-  'orders_done_empty_msg': 'Hier bleibt jede Bestellung, mit dem, was geliefert wurde und was fehlte.',
+  'orders_done_empty_msg':
+      'Hier bleibt jede Bestellung, mit dem, was geliefert wurde und was fehlte.',
   'orders_load_error': 'Bestellungen konnten nicht geladen werden',
   'item_on_the_way': 'Unterwegs: {quantity}',
   'order_delivery_line': 'Lieferung: {date}',
   'order_note_line': 'Notiz: {note}',
+  'version': 'Version',
+  'hotel_and_restaurant': 'Hotel und Restaurant',
+
+  // Errores de providers/services
+  'err_articulo_no_encontrado': 'Artikel nicht gefunden',
+  'err_cantidad_invalida': 'Ungültige Menge: {name}',
+  'err_debes_iniciar_sesion_primero': 'Melde dich zuerst an.',
+  'err_error_al_actualizar_articulo':
+      'Artikel konnte nicht aktualisiert werden: {error}',
+  'err_error_al_actualizar_cantidad':
+      'Menge konnte nicht aktualisiert werden: {error}',
+  'err_error_al_agregar_articulo':
+      'Artikel konnte nicht hinzugefügt werden: {error}',
+  'err_error_al_agregar_ubicacion':
+      'Lagerort konnte nicht hinzugefügt werden: {error}',
+  'err_error_al_compartir_csv': 'CSV konnte nicht geteilt werden: {error}',
+  'err_error_al_compartir_pdf': 'PDF konnte nicht geteilt werden: {error}',
+  'err_error_al_crear_ubicaciones_por_defecto':
+      'Standard-Lagerorte konnten nicht erstellt werden: {error}',
+  'err_error_al_eliminar_articulo':
+      'Artikel konnte nicht gelöscht werden: {error}',
+  'err_error_al_eliminar_ubicacion':
+      'Lagerort konnte nicht gelöscht werden: {error}',
+  'err_error_al_generar_informe_de_movimientos':
+      'Bewegungsbericht konnte nicht erstellt werden: {error}',
+  'err_error_al_generar_informe_de_stock_bajo':
+      'Bericht über niedrigen Bestand konnte nicht erstellt werden: {error}',
+  'err_error_al_generar_informe_de_valoracion':
+      'Bewertungsbericht konnte nicht erstellt werden: {error}',
+  'err_error_al_generar_informe_de_vencimientos':
+      'Ablaufbericht konnte nicht erstellt werden: {error}',
+  'err_error_al_imprimir_documento':
+      'Dokument konnte nicht gedruckt werden: {error}',
+  'err_error_al_iniciar_sesion': 'Anmeldung fehlgeschlagen: {error}',
+  'err_error_al_subir_la_imagen':
+      'Bild konnte nicht hochgeladen werden: {error}',
+  'err_inventario_sin_cargar': 'Inventar nicht geladen',
+  'err_local_no_encontrado': 'Betrieb nicht gefunden',
+  'err_no_hay_una_sesion_activa': 'Du bist nicht angemeldet.',
+  'err_no_se_pudo_cargar_el_perfil_de_usuario':
+      'Benutzerprofil konnte nicht geladen werden.',
+  'err_no_se_pudo_crear_la_cuenta':
+      'Konto konnte nicht erstellt werden: {error}',
+  'err_primero_crea_tu_empresa': 'Erstelle zuerst dein Unternehmen.',
+  'err_se_necesita_el_local_para_la_categoria':
+      'Die Kategorie braucht einen Betrieb',
+  'err_usuario_no_encontrado': 'Benutzer nicht gefunden',
+  'error_add_category': 'Kategorie konnte nicht hinzugefügt werden: {error}',
+  'error_add_product': 'Produkt konnte nicht hinzugefügt werden: {error}',
+  'error_archive_product': 'Produkt konnte nicht archiviert werden: {error}',
+  'error_cannot_create_another_company':
+      'Du kannst kein weiteres Unternehmen erstellen',
+  'error_cannot_delete_owner':
+      'Du kannst den Inhaber des Betriebs nicht entfernen',
+  'error_change_role': 'Rolle konnte nicht geändert werden: {error}',
+  'error_delete_category': 'Kategorie konnte nicht gelöscht werden: {error}',
+  'error_delete_user': 'Benutzer konnte nicht gelöscht werden: {error}',
+  'error_invalid_email': 'Ungültige E-Mail-Adresse',
+  'error_missing_venue_choice': 'Wähle einen Betrieb',
+  'error_no_permission_change_roles':
+      'Du hast keine Berechtigung, Rollen zu ändern',
+  'error_no_permission_create_venues':
+      'Du hast keine Berechtigung, Betriebe zu erstellen',
+  'error_no_permission_delete_users':
+      'Du hast keine Berechtigung, Benutzer zu löschen',
+  'error_no_permission_delete_venue':
+      'Du hast keine Berechtigung, diesen Betrieb zu löschen',
+  'error_no_permission_edit_venue':
+      'Du hast keine Berechtigung, diesen Betrieb zu bearbeiten',
+  'error_no_permission_remove_admin':
+      'Du hast keine Berechtigung, diesen ADMIN zu entfernen',
+  'error_no_permission_revoke_users':
+      'Du hast keine Berechtigung, Benutzern den Zugriff zu entziehen',
+  'error_remove_user_venue':
+      'Benutzer konnte nicht aus dem Betrieb entfernt werden: {error}',
+  'error_update_category':
+      'Kategorie konnte nicht aktualisiert werden: {error}',
+  'error_update_profile': 'Profil konnte nicht aktualisiert werden: {error}',
+  'error_load_inventory': 'Inventar konnte nicht geladen werden: {error}',
+  'error_load_locations': 'Lagerorte konnten nicht geladen werden: {error}',
+  'error_load_suppliers': 'Lieferanten konnten nicht geladen werden: {error}',
+  'error_load_products': 'Produkte konnten nicht geladen werden: {error}',
+  'error_load_categories': 'Kategorien konnten nicht geladen werden: {error}',
+  'error_load_user': 'Deine Daten konnten nicht geladen werden: {error}',
+  'error_sign_out': 'Abmeldung fehlgeschlagen: {error}',
+  'error_create_report': 'Bericht konnte nicht erstellt werden: {error}',
+  'closure_open': 'Nicht abgeschlossen: Stand bis jetzt',
+  'closure_closed_by': 'Abgeschlossen am {date} von {name}',
+  'closure_close_btn': 'Monat abschließen',
+  'closure_redo_btn': 'Erneut abschließen',
+  'closure_confirm_title': '{month} abschließen?',
+  'closure_confirm_msg':
+      'Die Monatsübersicht wird mit den aktuellen Zahlen gespeichert.',
+  'closure_confirm_replace':
+      'Dieser Monat ist bereits abgeschlossen. Der neue Abschluss ersetzt den vorherigen.',
+  'closure_confirm_early':
+      'Der Monat ist noch nicht vorbei: Spätere Bewegungen werden nicht erfasst.',
+  'closure_saved_msg': '{month}: Monat abgeschlossen.',
+  'closure_save_failed': 'Monat konnte nicht abgeschlossen werden: {error}',
+  'closure_previous': 'Vorheriger Monat',
+  'closure_next': 'Nächster Monat',
+  'closure_col_unit': 'Einheit',
+  'closure_col_opening': 'Anfangsbestand',
+  'closure_col_transfers': 'Zwischen Betrieben',
+  'closure_col_waste': 'Verluste',
+  'closure_col_adjustments': 'Korrekturen',
+  'closure_col_closing': 'Endbestand',
+  'closure_areas_total': 'Ausgaben der Bereiche',
+  'closure_areas_title': 'Ausgaben nach Bereich',
+  'closure_empty_title': 'Kein Bestand und keine Bewegungen in diesem Monat',
+  'closure_empty_msg':
+      'Hier siehst du Eingänge, Ausgänge und die Ausgaben jedes Bereichs.',
+  'closure_col_withdrawals': 'Entnahmen',
 };

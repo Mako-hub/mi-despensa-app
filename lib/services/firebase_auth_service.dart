@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
@@ -77,13 +78,15 @@ class FirebaseAuthService implements AuthService {
       await _ensureVerifiedToken(refreshed);
       final appUser = await _loadOrRecoverUserDoc(refreshed);
       if (appUser == null) {
-        throw Exception('No se pudo cargar el perfil de usuario.');
+        throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+            'err_no_se_pudo_cargar_el_perfil_de_usuario'));
       }
       return appUser;
     } on FirebaseAuthException {
       rethrow;
     } catch (e) {
-      throw Exception('Error al iniciar sesión: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_iniciar_sesion', {'error': '$e'}));
     }
   }
 
@@ -125,7 +128,8 @@ class FirebaseAuthService implements AuthService {
     } on FirebaseAuthException {
       rethrow;
     } catch (e) {
-      throw Exception('No se pudo crear la cuenta: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_no_se_pudo_crear_la_cuenta', {'error': '$e'}));
     }
   }
 
@@ -137,7 +141,8 @@ class FirebaseAuthService implements AuthService {
   Future<void> sendEmailVerification() async {
     final user = _firebaseAuth.currentUser;
     if (user == null) {
-      throw Exception('No hay una sesión activa.');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'err_no_hay_una_sesion_activa'));
     }
     await user.sendEmailVerification();
   }

@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/area.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
+import 'package:mi_despensa_app/models/monthly_closure.dart';
 import 'package:mi_despensa_app/models/stock_request.dart';
 import 'package:mi_despensa_app/models/stock_transfer.dart';
 import 'package:mi_despensa_app/models/supplier_order.dart';
@@ -819,6 +820,19 @@ class FakeFirestoreService implements FirestoreService {
     String contentType = 'image/jpeg',
   }) async =>
       'https://example.com/$path';
+
+  final Map<String, MonthlyClosure> closures = {};
+
+  @override
+  Future<void> saveMonthlyClosure(
+      String restaurantId, MonthlyClosure closure) async {
+    closures['$restaurantId/${closure.id}'] = closure;
+  }
+
+  @override
+  Future<MonthlyClosure?> getMonthlyClosure(String restaurantId, DateTime month,
+          {required bool withCosts}) async =>
+      closures['$restaurantId/${MonthlyClosure.idOf(month)}'];
 }
 
 InventoryItem _makeItem({

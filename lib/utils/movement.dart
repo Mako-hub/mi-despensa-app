@@ -64,7 +64,9 @@ class Movement {
         'AREA_WITHDRAWAL' ||
         'TRANSFER_SENT' ||
         'TRANSFER_RECEIVED' ||
-        'TRANSFER_CANCELLED' =>
+        'TRANSFER_CANCELLED' ||
+        // Solo si al editar la ficha se cambió la cantidad.
+        'ITEM_EDITED' =>
           details['diff'] as num?,
         'WASTE_OR_BREAKAGE' => switch (details['quantity']) {
             final num lost => -lost,

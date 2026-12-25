@@ -755,6 +755,7 @@ const Map<String, String> stringsFr = {
   'min_level_label': 'Minimum {min}',
   'missing_label': 'Manque',
   'expiry': 'Péremptions',
+  'monthly_closure_title': 'Clôture mensuelle',
   'expiry_report_title': 'Rapport de péremption ({days}j) - {name}',
   'horizon_label': 'Horizon :',
   'days_suffix': '{days} jours',
@@ -1266,8 +1267,10 @@ const Map<String, String> stringsFr = {
   'order_send_copy': 'Copier le texte',
   'order_send_pdf': 'Fichier PDF',
   'order_send_none': 'Déjà prévenu',
-  'order_saved_msg': 'Commande n° {number} enregistrée. Elle est dans « En route ».',
-  'order_pending_msg': 'Pas de connexion : c’est noté et sera envoyé automatiquement à son retour.',
+  'order_saved_msg':
+      'Commande n° {number} enregistrée. Elle est dans « En route ».',
+  'order_pending_msg':
+      'Pas de connexion : c’est noté et sera envoyé automatiquement à son retour.',
   'order_number': 'Commande n° {number}',
   'order_col_number': 'N°',
   'order_col_products': 'Produits',
@@ -1288,7 +1291,8 @@ const Map<String, String> stringsFr = {
   'order_short': 'Incomplète',
   'order_cancelled': 'Annulée',
   'orders_rises': 'Avec hausses de prix',
-  'order_receive_hint': 'Corrigez seulement ce qui est différent. Si un produit manque, mettez 0.',
+  'order_receive_hint':
+      'Corrigez seulement ce qui est différent. Si un produit manque, mettez 0.',
   'order_line_ordered': 'Commandé : {quantity}',
   'order_line_received': 'Reçu : {quantity}',
   'order_line_left': 'Encore attendu : {quantity}',
@@ -1300,21 +1304,135 @@ const Map<String, String> stringsFr = {
   'order_price_field': 'Prix',
   'order_expiry_btn': 'Date de péremption',
   'order_received_msg': 'Commande n° {number} reçue. Stock mis à jour.',
-  'order_part_received_msg': 'C’est noté. Le reste de la commande n° {number} est encore en route.',
-  'order_changed_msg': 'Quelqu’un vient de modifier cette commande. Rouvrez-la.',
+  'order_part_received_msg':
+      'C’est noté. Le reste de la commande n° {number} est encore en route.',
+  'order_changed_msg':
+      'Quelqu’un vient de modifier cette commande. Rouvrez-la.',
   'order_cancel_btn': 'Annuler la commande',
   'order_cancel_title': 'Annuler la commande n° {number} ?',
-  'order_cancel_msg': 'Prévenez vous-même le fournisseur : l’application ne le fait pas.',
-  'order_cancel_rest_msg': 'Ce qui est déjà arrivé reste en stock. Le reste est marqué comme non livré.',
+  'order_cancel_msg':
+      'Prévenez vous-même le fournisseur : l’application ne le fait pas.',
+  'order_cancel_rest_msg':
+      'Ce qui est déjà arrivé reste en stock. Le reste est marqué comme non livré.',
   'order_cancel_to_list': 'Le remettre dans « À commander »',
   'order_cancelled_msg': 'Commande n° {number} annulée.',
   'order_keep': 'Retour',
   'orders_open_empty_title': 'Rien en route',
   'orders_open_empty_msg': 'Une commande passée reste ici jusqu’à son arrivée.',
   'orders_done_empty_title': 'Aucune commande reçue pour l’instant',
-  'orders_done_empty_msg': 'Chaque commande reste ici, avec ce qui est arrivé et ce qui manquait.',
+  'orders_done_empty_msg':
+      'Chaque commande reste ici, avec ce qui est arrivé et ce qui manquait.',
   'orders_load_error': 'Impossible de charger les commandes',
   'item_on_the_way': 'En route : {quantity}',
   'order_delivery_line': 'Livraison : {date}',
   'order_note_line': 'Note : {note}',
+  'version': 'Version',
+  'hotel_and_restaurant': 'Hôtel et restaurant',
+
+  // Errores de providers/services
+  'err_articulo_no_encontrado': 'Article introuvable',
+  'err_cantidad_invalida': 'Quantité non valide : {name}',
+  'err_debes_iniciar_sesion_primero': 'Connectez-vous d’abord.',
+  'err_error_al_actualizar_articulo':
+      'Impossible de mettre à jour l’article : {error}',
+  'err_error_al_actualizar_cantidad':
+      'Impossible de mettre à jour la quantité : {error}',
+  'err_error_al_agregar_articulo': 'Impossible d’ajouter l’article : {error}',
+  'err_error_al_agregar_ubicacion':
+      'Impossible d’ajouter l’emplacement : {error}',
+  'err_error_al_compartir_csv': 'Impossible de partager le CSV : {error}',
+  'err_error_al_compartir_pdf': 'Impossible de partager le PDF : {error}',
+  'err_error_al_crear_ubicaciones_por_defecto':
+      'Impossible de créer les emplacements par défaut : {error}',
+  'err_error_al_eliminar_articulo':
+      'Impossible de supprimer l’article : {error}',
+  'err_error_al_eliminar_ubicacion':
+      'Impossible de supprimer l’emplacement : {error}',
+  'err_error_al_generar_informe_de_movimientos':
+      'Impossible de créer le rapport des mouvements : {error}',
+  'err_error_al_generar_informe_de_stock_bajo':
+      'Impossible de créer le rapport de stock bas : {error}',
+  'err_error_al_generar_informe_de_valoracion':
+      'Impossible de créer le rapport de valorisation : {error}',
+  'err_error_al_generar_informe_de_vencimientos':
+      'Impossible de créer le rapport des péremptions : {error}',
+  'err_error_al_imprimir_documento':
+      'Impossible d’imprimer le document : {error}',
+  'err_error_al_iniciar_sesion': 'Impossible de se connecter : {error}',
+  'err_error_al_subir_la_imagen': 'Impossible d’envoyer l’image : {error}',
+  'err_inventario_sin_cargar': 'Inventaire non chargé',
+  'err_local_no_encontrado': 'Établissement introuvable',
+  'err_no_hay_una_sesion_activa': 'Vous n’êtes pas connecté.',
+  'err_no_se_pudo_cargar_el_perfil_de_usuario':
+      'Impossible de charger le profil utilisateur.',
+  'err_no_se_pudo_crear_la_cuenta': 'Impossible de créer le compte : {error}',
+  'err_primero_crea_tu_empresa': 'Créez d’abord votre entreprise.',
+  'err_se_necesita_el_local_para_la_categoria':
+      'La catégorie nécessite un établissement',
+  'err_usuario_no_encontrado': 'Utilisateur introuvable',
+  'error_add_category': 'Impossible d’ajouter la catégorie : {error}',
+  'error_add_product': 'Impossible d’ajouter le produit : {error}',
+  'error_archive_product': 'Impossible d’archiver le produit : {error}',
+  'error_cannot_create_another_company':
+      'Vous ne pouvez pas créer une autre entreprise',
+  'error_cannot_delete_owner':
+      'Vous ne pouvez pas retirer le propriétaire de l’établissement',
+  'error_change_role': 'Impossible de changer le rôle : {error}',
+  'error_delete_category': 'Impossible de supprimer la catégorie : {error}',
+  'error_delete_user': 'Impossible de supprimer l’utilisateur : {error}',
+  'error_invalid_email': 'E-mail non valide',
+  'error_missing_venue_choice': 'Choisissez un établissement',
+  'error_no_permission_change_roles':
+      'Vous n’avez pas l’autorisation de changer les rôles',
+  'error_no_permission_create_venues':
+      'Vous n’avez pas l’autorisation de créer des établissements',
+  'error_no_permission_delete_users':
+      'Vous n’avez pas l’autorisation de supprimer des utilisateurs',
+  'error_no_permission_delete_venue':
+      'Vous n’avez pas l’autorisation de supprimer cet établissement',
+  'error_no_permission_edit_venue':
+      'Vous n’avez pas l’autorisation de modifier cet établissement',
+  'error_no_permission_remove_admin':
+      'Vous n’avez pas l’autorisation de retirer cet ADMIN',
+  'error_no_permission_revoke_users':
+      'Vous n’avez pas l’autorisation de révoquer l’accès des utilisateurs',
+  'error_remove_user_venue':
+      'Impossible de retirer l’utilisateur de l’établissement : {error}',
+  'error_update_category': 'Impossible de mettre à jour la catégorie : {error}',
+  'error_update_profile': 'Impossible de mettre à jour le profil : {error}',
+  'error_load_inventory': 'Impossible de charger l’inventaire : {error}',
+  'error_load_locations': 'Impossible de charger les emplacements : {error}',
+  'error_load_suppliers': 'Impossible de charger les fournisseurs : {error}',
+  'error_load_products': 'Impossible de charger les produits : {error}',
+  'error_load_categories': 'Impossible de charger les catégories : {error}',
+  'error_load_user': 'Impossible de charger vos données : {error}',
+  'error_sign_out': 'Impossible de se déconnecter : {error}',
+  'error_create_report': 'Impossible de créer le rapport : {error}',
+  'closure_open': 'Non clôturé : chiffres à ce jour',
+  'closure_closed_by': 'Clôturé le {date} par {name}',
+  'closure_close_btn': 'Clôturer le mois',
+  'closure_redo_btn': 'Clôturer à nouveau',
+  'closure_confirm_title': 'Clôturer {month} ?',
+  'closure_confirm_msg':
+      'Le résumé du mois sera enregistré avec les chiffres actuels.',
+  'closure_confirm_replace':
+      'Ce mois est déjà clôturé. La nouvelle clôture remplacera la précédente.',
+  'closure_confirm_early':
+      'Le mois n’est pas terminé : les mouvements suivants ne seront pas inclus.',
+  'closure_saved_msg': '{month} : mois clôturé.',
+  'closure_save_failed': 'Impossible de clôturer le mois : {error}',
+  'closure_previous': 'Mois précédent',
+  'closure_next': 'Mois suivant',
+  'closure_col_unit': 'Unité',
+  'closure_col_opening': 'Stock de départ',
+  'closure_col_transfers': 'Entre sites',
+  'closure_col_waste': 'Pertes',
+  'closure_col_adjustments': 'Corrections',
+  'closure_col_closing': 'Stock de fin',
+  'closure_areas_total': 'Dépenses des services',
+  'closure_areas_title': 'Dépenses par service',
+  'closure_empty_title': 'Ni stock ni mouvement ce mois-ci',
+  'closure_empty_msg':
+      'Vous verrez ici les entrées, les sorties et les dépenses de chaque service.',
+  'closure_col_withdrawals': 'Sorties',
 };

@@ -81,7 +81,7 @@ const Map<String, String> stringsIt = {
   'auth_register_failed': 'Errore di registrazione: {error}',
   'register_heading': 'Unisciti a Mi Despensa',
   'register_subtitle':
-      'Crea il tuo account per gestire inventario, attrezzature e turni della tua struttura.',
+      'Crea il tuo account per gestire inventario, attrezzature e turni del tuo locale.',
   'full_name': 'Nome completo',
   'confirm_password': 'Conferma password',
   'confirm_password_required': 'Conferma la tua password',
@@ -259,7 +259,7 @@ const Map<String, String> stringsIt = {
   'day_fri': 'Venerdì',
   'day_sat': 'Sabato',
   'day_sun': 'Domenica',
-  'no_selected_restaurant': 'Nessuna struttura selezionata',
+  'no_selected_restaurant': 'Nessun locale selezionato',
 
   // Inventario principale
   'search_hint': 'Cerca ingrediente, pentola, scaffale o codice...',
@@ -276,7 +276,7 @@ const Map<String, String> stringsIt = {
   'operations_tooltip':
       'Operazioni (esauriti, inventario, HACCP, pulizia, attrezzature)',
   'reports_tooltip': 'Report e Pannello direzionale',
-  'switch_restaurant_tooltip': 'Cambia struttura',
+  'switch_restaurant_tooltip': 'Cambia locale',
   'scan_qr_tooltip': 'Scansiona QR di zona, attrezzatura o codice a barre',
   'items_singular_plural': '{count} articolo|{count} articoli',
   'showing_location_content': 'Contenuto di: {name}',
@@ -306,20 +306,19 @@ const Map<String, String> stringsIt = {
   'all_locations': 'Tutte le posizioni',
   'filter_by_category': 'Filtra per categoria',
   'all_categories': 'Tutte le categorie',
-  'select_restaurant_title': 'Seleziona una struttura',
-  'select_restaurant_msg':
-      'Scegli la struttura di cui vuoi gestire l’inventario.',
+  'select_restaurant_title': 'Seleziona un locale',
+  'select_restaurant_msg': 'Scegli il locale di cui vuoi gestire l’inventario.',
   'view_my_restaurants': 'Vedi le mie strutture',
   'my_restaurants_title': 'Le mie strutture',
   'nothing_configured_yet': 'Nulla è stato ancora configurato.',
-  'declare_new_restaurant': 'Registra nuova struttura',
-  'declare_restaurant_title': 'Registra struttura',
-  'complete_name_address': 'Inserisci nome e indirizzo della struttura.',
+  'declare_new_restaurant': 'Registra nuovo locale',
+  'declare_restaurant_title': 'Registra locale',
+  'complete_name_address': 'Inserisci nome e indirizzo del locale.',
   'create_error': 'Impossibile creare: {error}',
-  'no_restaurants_title': 'Nessuna struttura configurata',
+  'no_restaurants_title': 'Nessun locale configurato',
   'no_restaurants_msg':
       'Se ti hanno invitato, deve essere all’email {email}. Se parti da zero, crea la tua azienda.',
-  'declare_restaurant': 'Crea la mia struttura',
+  'declare_restaurant': 'Crea il mio locale',
   'company_label': 'Azienda',
   'company_create': 'Crea la mia azienda',
   'company_create_hint':
@@ -327,15 +326,15 @@ const Map<String, String> stringsIt = {
   'company_adopt_hint':
       'Ne sarai l’amministratore. Entrano con scorte, prezzi, storico e team: {venues}.',
   'product_name_taken':
-      '«{name}» esiste già in azienda. Sceglilo in «Esistente» per usarlo in questa struttura.',
+      '«{name}» esiste già in azienda. Sceglilo in «Esistente» per usarlo in questo locale.',
   'company_name_label': 'Nome dell’azienda',
   'company_name_missing': 'Inserisci il nome dell’azienda.',
   'first_venue_msg':
-      'La tua azienda è pronta. Crea la prima struttura o prova con dati di esempio.',
+      'La tua azienda è pronta. Crea il primo locale o prova con dati di esempio.',
   'invite_btn': 'Invita',
   'invite_title': 'Invita una persona',
   'invite_company_admin': 'Amministratore di tutta l’azienda ({company})',
-  'invite_pick_venue': 'Scegli almeno una struttura.',
+  'invite_pick_venue': 'Scegli almeno un locale.',
   'invite_bad_email': 'Inserisci un’email valida.',
   'invite_already_member': '{email} ha già accesso a {place}.',
   'invite_ready_title': 'Invito creato',
@@ -375,7 +374,7 @@ const Map<String, String> stringsIt = {
   'qr_label_title': 'Etichetta QR - {name}',
   'delete_product_title': 'Eliminare il prodotto?',
   'delete_product_msg':
-      '"{name}" verrà rimosso dall’inventario di questa struttura.',
+      '"{name}" verrà rimosso dall’inventario di questo locale.',
   'product_deleted_msg': 'Prodotto "{name}" eliminato.',
   'delete_error': 'Impossibile eliminare: {error}',
   'quick_adjust_title': 'Modifica rapida · {name}',
@@ -610,7 +609,7 @@ const Map<String, String> stringsIt = {
   'remaining_stock_line': 'Restano {qty} {unit} (min {min})',
   'mark_86_btn': 'Segna esaurito',
   'filter_count_by_location': 'Filtra conteggio per posizione',
-  'whole_restaurant': 'Tutta la struttura',
+  'whole_restaurant': 'Tutto il locale',
   'no_products_in_location': 'Nessun prodotto in questa posizione',
   'system_stock_line': 'Sistema: {qty} {unit}',
   'count_diff_line': 'Differenza: {diff} {unit}',
@@ -699,10 +698,9 @@ const Map<String, String> stringsIt = {
   'print_done': 'Fatto',
   'print_signature': 'Firma',
   'print_page': 'Pagina {page} di {total}',
-  'reports_select_restaurant_msg':
-      'Scegli una struttura per consultare i report.',
+  'reports_select_restaurant_msg': 'Scegli un locale per consultare i report.',
   'reports_of_venue': 'Report di {name}',
-  'reports_of_default': 'Report della struttura',
+  'reports_of_default': 'Report del locale',
   'reports_header_subtitle':
       'Analizza valore, avvisi, scadenze e movimenti delle tue scorte.',
   'reports_available': 'Report disponibili',
@@ -752,6 +750,7 @@ const Map<String, String> stringsIt = {
   'min_level_label': 'Minimo {min}',
   'missing_label': 'Mancano',
   'expiry': 'Scadenze',
+  'monthly_closure_title': 'Chiusura mensile',
   'expiry_report_title': 'Report scadenze ({days}g) - {name}',
   'horizon_label': 'Orizzonte:',
   'days_suffix': '{days} giorni',
@@ -799,7 +798,7 @@ const Map<String, String> stringsIt = {
   'suppliers_subtitle': 'Contatti per raggruppare gli ordini',
   'csv_import': 'Importa inventario (CSV)',
   'csv_import_subtitle': 'Caricamento multiplo da Excel / Sheets',
-  'restaurant_data': 'Dati della struttura',
+  'restaurant_data': 'Dati del locale',
   'restaurant_data_subtitle': 'Nome, indirizzo, telefono e note',
   'staff_mgmt': 'Gestione personale',
   'staff_subtitle': 'Invita il team e gestisci i ruoli',
@@ -839,9 +838,9 @@ const Map<String, String> stringsIt = {
   'location_has_products_msg':
       'Impossibile eliminare "{name}": ha {count} prodotto assegnato. Riassegnalo prima.|Impossibile eliminare "{name}": ha {count} prodotti assegnati. Riassegnali prima.',
   'delete_location_title': 'Eliminare posizione?',
-  'delete_location_msg': '"{name}" verrà rimossa dalla struttura.',
+  'delete_location_msg': '"{name}" verrà rimossa dal locale.',
   'location_deleted_msg': 'Posizione "{name}" eliminata.',
-  'locations_need_restaurant': 'Serve una struttura per gestire le posizioni.',
+  'locations_need_restaurant': 'Serve un locale per gestire le posizioni.',
   'print_locations_qr_tooltip': 'Stampa QR delle posizioni',
   'locations_banner_title': 'Dove conservi ogni prodotto',
   'locations_banner_sub':
@@ -867,9 +866,9 @@ const Map<String, String> stringsIt = {
   'category_has_products_msg':
       'Impossibile eliminare "{name}": ha {count} prodotto assegnato. Riassegnalo prima.|Impossibile eliminare "{name}": ha {count} prodotti assegnati. Riassegnali prima.',
   'delete_category_title': 'Eliminare categoria?',
-  'delete_category_msg': '"{name}" verrà rimossa dalla struttura.',
+  'delete_category_msg': '"{name}" verrà rimossa dal locale.',
   'category_deleted_msg': 'Categoria "{name}" eliminata.',
-  'categories_need_restaurant': 'Serve una struttura per gestire le categorie.',
+  'categories_need_restaurant': 'Serve un locale per gestire le categorie.',
   'categories_banner_title': 'Organizza la tua dispensa',
   'categories_banner_sub':
       'Raggruppa i prodotti per settore (Carni, Latticini, Bevande, Secchi) per filtrare velocemente.',
@@ -891,14 +890,14 @@ const Map<String, String> stringsIt = {
       'Aggiungi i tuoi fornitori per raggruppare la lista spesa e inviare ordini via WhatsApp o PDF.',
   'add_supplier_btn': 'Aggiungi fornitore',
 
-  // Dati struttura
-  'venue_saved_msg': 'Dati della struttura salvati.',
+  // Dati locale
+  'venue_saved_msg': 'Dati del locale salvati.',
   'save_error': 'Errore durante il salvataggio: {error}',
   'venue_short': 'Struttura',
-  'no_venue_selected_title': 'Nessuna struttura selezionata',
+  'no_venue_selected_title': 'Nessun locale selezionato',
   'general_info_section': 'Informazioni generali',
-  'general_info_sub': 'Visibile ai membri di questa struttura.',
-  'venue_name_required': 'Nome struttura *',
+  'general_info_sub': 'Visibile ai membri di questo locale.',
+  'venue_name_required': 'Nome locale *',
   'venue_name_field': 'Il nome',
   'venue_address_field': 'L’indirizzo',
   'contact_phone_label': 'Telefono di contatto',
@@ -909,22 +908,22 @@ const Map<String, String> stringsIt = {
 
   // Gestione personale
   'users_load_error': 'Errore caricamento utenti: {error}',
-  'revoke_access_title': 'Revocare l’accesso alla struttura?',
+  'revoke_access_title': 'Revocare l’accesso al locale?',
   'revoke_access_msg':
-      'Verrà revocato l’accesso di {user} a questa struttura. Il suo account resterà attivo per altre sedi.',
+      'Verrà revocato l’accesso di {user} a questo locale. Il suo account resterà attivo per altre sedi.',
   'revoke_access_btn': 'Revoca accesso',
   'access_revoked_msg': 'Accesso revocato con successo.',
-  'delete_venue_title': 'Eliminare la struttura?',
+  'delete_venue_title': 'Eliminare il locale?',
   'delete_venue_msg':
-      'Questa azione è irreversibile ed eliminerà la struttura, inventario, posizioni e categorie per tutto il team.',
+      'Questa azione è irreversibile ed eliminerà il locale, inventario, posizioni e categorie per tutto il team.',
   'venue_deleted_msg': 'Struttura eliminata.',
-  'staff_need_restaurant': 'Scegli una struttura per gestire il suo personale.',
+  'staff_need_restaurant': 'Scegli un locale per gestire il suo personale.',
   'linked_users_section': 'Utenti collegati',
   'linked_users_count':
       '{count} persona con accesso|{count} persone con accesso',
   'danger_zone_section': 'Zona di rischio',
-  'delete_venue_title_btn': 'Elimina struttura',
-  'delete_venue_sub': 'Elimina la struttura e tutti i dati per il team.',
+  'delete_venue_title_btn': 'Elimina locale',
+  'delete_venue_sub': 'Elimina il locale e tutti i dati per il team.',
   'no_users_title': 'Nessun utente ancora',
   'no_users_msg': 'Invita il tuo team per aggiungere personale.',
   'unnamed_user': 'Senza nome',
@@ -1254,7 +1253,8 @@ const Map<String, String> stringsIt = {
   'order_send_pdf': 'File PDF',
   'order_send_none': 'L’ho già avvisato',
   'order_saved_msg': 'Ordine n. {number} salvato. È in «In arrivo».',
-  'order_pending_msg': 'Nessuna connessione: è già annotato e verrà inviato da solo quando torna.',
+  'order_pending_msg':
+      'Nessuna connessione: è già annotato e verrà inviato da solo quando torna.',
   'order_number': 'Ordine n. {number}',
   'order_col_number': 'N.',
   'order_col_products': 'Prodotti',
@@ -1275,7 +1275,8 @@ const Map<String, String> stringsIt = {
   'order_short': 'Con mancanze',
   'order_cancelled': 'Annullato',
   'orders_rises': 'Con aumenti di prezzo',
-  'order_receive_hint': 'Correggi solo ciò che è arrivato diverso. Se qualcosa manca, metti 0.',
+  'order_receive_hint':
+      'Correggi solo ciò che è arrivato diverso. Se qualcosa manca, metti 0.',
   'order_line_ordered': 'Ordinato: {quantity}',
   'order_line_received': 'Arrivato: {quantity}',
   'order_line_left': 'Deve arrivare: {quantity}',
@@ -1287,21 +1288,128 @@ const Map<String, String> stringsIt = {
   'order_price_field': 'Prezzo',
   'order_expiry_btn': 'Scadenza',
   'order_received_msg': 'Ordine n. {number} ricevuto. Scorte aggiornate.',
-  'order_part_received_msg': 'Annotato. Il resto dell’ordine n. {number} è ancora in arrivo.',
-  'order_changed_msg': 'Qualcun altro ha appena modificato questo ordine. Aprilo di nuovo.',
+  'order_part_received_msg':
+      'Annotato. Il resto dell’ordine n. {number} è ancora in arrivo.',
+  'order_changed_msg':
+      'Qualcun altro ha appena modificato questo ordine. Aprilo di nuovo.',
   'order_cancel_btn': 'Annulla ordine',
   'order_cancel_title': 'Annullare l’ordine n. {number}?',
   'order_cancel_msg': 'Avvisa tu il fornitore: l’app non lo fa.',
-  'order_cancel_rest_msg': 'Ciò che è già arrivato resta nelle scorte. Il resto risulta non consegnato.',
+  'order_cancel_rest_msg':
+      'Ciò che è già arrivato resta nelle scorte. Il resto risulta non consegnato.',
   'order_cancel_to_list': 'Rimettilo in «Da ordinare»',
   'order_cancelled_msg': 'Ordine n. {number} annullato.',
   'order_keep': 'Indietro',
   'orders_open_empty_title': 'Niente in arrivo',
   'orders_open_empty_msg': 'Quando fai un ordine, resta qui finché non arriva.',
   'orders_done_empty_title': 'Ancora nessun ordine ricevuto',
-  'orders_done_empty_msg': 'Qui resta ogni ordine, con ciò che è arrivato e ciò che mancava.',
+  'orders_done_empty_msg':
+      'Qui resta ogni ordine, con ciò che è arrivato e ciò che mancava.',
   'orders_load_error': 'Impossibile caricare gli ordini',
   'item_on_the_way': 'In arrivo: {quantity}',
   'order_delivery_line': 'Consegna: {date}',
   'order_note_line': 'Nota: {note}',
+  'version': 'Versione',
+  'hotel_and_restaurant': 'Hotel e ristorante',
+
+  // Errores de providers/services
+  'err_articulo_no_encontrado': 'Articolo non trovato',
+  'err_cantidad_invalida': 'Quantità non valida: {name}',
+  'err_debes_iniciar_sesion_primero': 'Accedi prima al tuo account.',
+  'err_error_al_actualizar_articulo':
+      'Impossibile aggiornare l’articolo: {error}',
+  'err_error_al_actualizar_cantidad':
+      'Impossibile aggiornare la quantità: {error}',
+  'err_error_al_agregar_articulo': 'Impossibile aggiungere l’articolo: {error}',
+  'err_error_al_agregar_ubicacion':
+      'Impossibile aggiungere la posizione: {error}',
+  'err_error_al_compartir_csv': 'Impossibile condividere il CSV: {error}',
+  'err_error_al_compartir_pdf': 'Impossibile condividere il PDF: {error}',
+  'err_error_al_crear_ubicaciones_por_defecto':
+      'Impossibile creare le posizioni predefinite: {error}',
+  'err_error_al_eliminar_articulo': 'Impossibile eliminare l’articolo: {error}',
+  'err_error_al_eliminar_ubicacion':
+      'Impossibile eliminare la posizione: {error}',
+  'err_error_al_generar_informe_de_movimientos':
+      'Impossibile creare il report dei movimenti: {error}',
+  'err_error_al_generar_informe_de_stock_bajo':
+      'Impossibile creare il report delle scorte basse: {error}',
+  'err_error_al_generar_informe_de_valoracion':
+      'Impossibile creare il report del valore: {error}',
+  'err_error_al_generar_informe_de_vencimientos':
+      'Impossibile creare il report delle scadenze: {error}',
+  'err_error_al_imprimir_documento':
+      'Impossibile stampare il documento: {error}',
+  'err_error_al_iniciar_sesion': 'Impossibile accedere: {error}',
+  'err_error_al_subir_la_imagen': 'Impossibile caricare l’immagine: {error}',
+  'err_inventario_sin_cargar': 'Inventario non caricato',
+  'err_local_no_encontrado': 'Locale non trovato',
+  'err_no_hay_una_sesion_activa': 'Nessuna sessione attiva.',
+  'err_no_se_pudo_cargar_el_perfil_de_usuario':
+      'Impossibile caricare il profilo utente.',
+  'err_no_se_pudo_crear_la_cuenta': 'Impossibile creare l’account: {error}',
+  'err_primero_crea_tu_empresa': 'Crea prima la tua azienda.',
+  'err_se_necesita_el_local_para_la_categoria':
+      'La categoria richiede un locale',
+  'err_usuario_no_encontrado': 'Utente non trovato',
+  'error_add_category': 'Impossibile aggiungere la categoria: {error}',
+  'error_add_product': 'Impossibile aggiungere il prodotto: {error}',
+  'error_archive_product': 'Impossibile archiviare il prodotto: {error}',
+  'error_cannot_create_another_company': 'Non puoi creare un’altra azienda',
+  'error_cannot_delete_owner': 'Non puoi rimuovere il proprietario del locale',
+  'error_change_role': 'Impossibile cambiare il ruolo: {error}',
+  'error_delete_category': 'Impossibile eliminare la categoria: {error}',
+  'error_delete_user': 'Impossibile eliminare l’utente: {error}',
+  'error_invalid_email': 'E-mail non valida',
+  'error_missing_venue_choice': 'Scegli un locale',
+  'error_no_permission_change_roles': 'Non hai il permesso di cambiare i ruoli',
+  'error_no_permission_create_venues': 'Non hai il permesso di creare locali',
+  'error_no_permission_delete_users': 'Non hai il permesso di eliminare utenti',
+  'error_no_permission_delete_venue':
+      'Non hai il permesso di eliminare questo locale',
+  'error_no_permission_edit_venue':
+      'Non hai il permesso di modificare questo locale',
+  'error_no_permission_remove_admin':
+      'Non hai il permesso di rimuovere questo ADMIN',
+  'error_no_permission_revoke_users':
+      'Non hai il permesso di revocare l’accesso agli utenti',
+  'error_remove_user_venue':
+      'Impossibile rimuovere l’utente dal locale: {error}',
+  'error_update_category': 'Impossibile aggiornare la categoria: {error}',
+  'error_update_profile': 'Impossibile aggiornare il profilo: {error}',
+  'error_load_inventory': 'Impossibile caricare l’inventario: {error}',
+  'error_load_locations': 'Impossibile caricare le posizioni: {error}',
+  'error_load_suppliers': 'Impossibile caricare i fornitori: {error}',
+  'error_load_products': 'Impossibile caricare i prodotti: {error}',
+  'error_load_categories': 'Impossibile caricare le categorie: {error}',
+  'error_load_user': 'Impossibile caricare i tuoi dati: {error}',
+  'error_sign_out': 'Impossibile uscire dall’account: {error}',
+  'error_create_report': 'Impossibile creare il report: {error}',
+  'closure_open': 'Non chiuso: conti fino a ora',
+  'closure_closed_by': 'Chiuso il {date} da {name}',
+  'closure_close_btn': 'Chiudi mese',
+  'closure_redo_btn': 'Chiudi di nuovo',
+  'closure_confirm_title': 'Chiudere {month}?',
+  'closure_confirm_msg':
+      'Il riepilogo del mese verrà salvato con i conti di questo momento.',
+  'closure_confirm_replace':
+      'Questo mese è già chiuso. La nuova chiusura sostituirà la precedente.',
+  'closure_confirm_early':
+      'Il mese non è ancora finito: i movimenti successivi non saranno inclusi.',
+  'closure_saved_msg': '{month}: mese chiuso.',
+  'closure_save_failed': 'Impossibile chiudere il mese: {error}',
+  'closure_previous': 'Mese precedente',
+  'closure_next': 'Mese successivo',
+  'closure_col_unit': 'Unità',
+  'closure_col_opening': 'Scorta iniziale',
+  'closure_col_transfers': 'Tra locali',
+  'closure_col_waste': 'Perdite',
+  'closure_col_adjustments': 'Rettifiche',
+  'closure_col_closing': 'Scorta finale',
+  'closure_areas_total': 'Spesa delle aree',
+  'closure_areas_title': 'Spesa per area',
+  'closure_empty_title': 'Nessuna scorta né movimento in questo mese',
+  'closure_empty_msg':
+      'Qui vedrai le entrate, le uscite e la spesa di ogni area.',
+  'closure_col_withdrawals': 'Prelievi',
 };

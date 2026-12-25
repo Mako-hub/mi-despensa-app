@@ -49,7 +49,8 @@ class FirebaseReportingService implements ReportingService {
         'dateRange': {'start': startDate, 'end': endDate},
       };
     } catch (e) {
-      throw Exception('Failed to generate inventory valuation report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_valoracion', {'error': '$e'}));
     }
   }
 
@@ -68,7 +69,8 @@ class FirebaseReportingService implements ReportingService {
             });
       return lowStock;
     } catch (e) {
-      throw Exception('Failed to generate low stock report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_stock_bajo', {'error': '$e'}));
     }
   }
 
@@ -129,7 +131,8 @@ class FirebaseReportingService implements ReportingService {
         'generatedAt': DateTime.now(),
       };
     } catch (e) {
-      throw Exception('Failed to generate inventory movement report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_movimientos', {'error': '$e'}));
     }
   }
 
@@ -152,7 +155,8 @@ class FirebaseReportingService implements ReportingService {
 
       return expiring;
     } catch (e) {
-      throw Exception('Failed to generate expiry report: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'err_error_al_generar_informe_de_vencimientos', {'error': '$e'}));
     }
   }
 }

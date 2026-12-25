@@ -550,6 +550,25 @@ service cloud.firestore {
         allow delete: if canManageRestaurant(restaurantId);
       }
 
+      // Cierre de un mes, ej. "2026-03". Su plata va aparte, en closureCosts.
+      match /monthlyClosures/{month} {
+        allow read: if isRestaurantMember(restaurantId);
+        allow create, update: if canManageRestaurant(restaurantId)
+          && month.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          && request.resource.data.keys().hasOnly(['lines', 'areas',
+               'closedAt', 'closedBy', 'closedByName'])
+          && request.resource.data.lines is list
+          && request.resource.data.areas is list
+          && request.resource.data.closedAt is timestamp
+          && request.resource.data.closedBy == request.auth.uid;
+        allow delete: if canManageStaff(restaurantId);
+      }
+
+      match /closureCosts/{month} {
+        allow read, create, update: if canManageRestaurant(restaurantId);
+        allow delete: if canManageStaff(restaurantId);
+      }
+
       // Pedido a un proveedor. Lo hace y lo cancela quien administra; recibirlo
       // puede todo el que mueve stock.
       match /purchaseOrders/{orderId} {

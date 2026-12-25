@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:mi_despensa_app/l10n/app_strings.dart';
 import 'package:mi_despensa_app/models/data_models.dart';
 import 'package:mi_despensa_app/services/firestore_service.dart';
 import 'package:mi_despensa_app/utils/inventory_query.dart';
@@ -30,7 +31,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _products = await _firestoreService.getAllProducts(restaurantId);
       _error = null;
     } catch (e) {
-      _error = 'Failed to load products: $e';
+      _error = AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_load_products', {'error': '$e'});
     } finally {
       _setLoading(false);
     }
@@ -72,7 +74,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _error = null;
     } catch (e) {
       if (request != _categoriesRequest) return;
-      _error = 'Failed to load categories: $e';
+      _error = AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_load_categories', {'error': '$e'});
     } finally {
       if (request == _categoriesRequest) _setLoading(false);
     }
@@ -117,7 +120,8 @@ class ProductCatalogProvider with ChangeNotifier {
       notifyListeners();
       return newCategory;
     } catch (e) {
-      throw Exception('Failed to add category: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_add_category', {'error': '$e'}));
     }
   }
 
@@ -136,7 +140,8 @@ class ProductCatalogProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      throw Exception('Failed to update category: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_update_category', {'error': '$e'}));
     }
   }
 
@@ -168,7 +173,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _categories.removeWhere((c) => c.id == categoryId);
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to delete category: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_delete_category', {'error': '$e'}));
     }
   }
 
@@ -178,7 +184,8 @@ class ProductCatalogProvider with ChangeNotifier {
       _products.add(product);
       notifyListeners();
     } catch (e) {
-      throw Exception('Failed to add product: $e');
+      throw Exception(AppStrings.translate(
+          AppStrings.currentLocaleCode, 'error_add_product', {'error': '$e'}));
     }
   }
 
@@ -193,7 +200,8 @@ class ProductCatalogProvider with ChangeNotifier {
         notifyListeners();
       }
     } catch (e) {
-      throw Exception('Failed to archive product: $e');
+      throw Exception(AppStrings.translate(AppStrings.currentLocaleCode,
+          'error_archive_product', {'error': '$e'}));
     }
   }
 

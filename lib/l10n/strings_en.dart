@@ -739,6 +739,7 @@ const Map<String, String> stringsEn = {
   'min_level_label': 'Min {min}',
   'missing_label': 'Missing',
   'expiry': 'Expirations',
+  'monthly_closure_title': 'Monthly closure',
   'expiry_report_title': 'Expiry report ({days}d) - {name}',
   'horizon_label': 'Horizon:',
   'days_suffix': '{days} days',
@@ -1239,7 +1240,8 @@ const Map<String, String> stringsEn = {
   'order_send_pdf': 'PDF file',
   'order_send_none': 'I already told them',
   'order_saved_msg': 'Order no. {number} saved. Find it under “On the way”.',
-  'order_pending_msg': 'No connection: it is saved and will be sent automatically once you are back online.',
+  'order_pending_msg':
+      'No connection: it is saved and will be sent automatically once you are back online.',
   'order_number': 'Order no. {number}',
   'order_col_number': 'No.',
   'order_col_products': 'Products',
@@ -1260,7 +1262,8 @@ const Map<String, String> stringsEn = {
   'order_short': 'With missing items',
   'order_cancelled': 'Cancelled',
   'orders_rises': 'With price increases',
-  'order_receive_hint': 'Only correct what arrived differently. If something did not arrive, enter 0.',
+  'order_receive_hint':
+      'Only correct what arrived differently. If something did not arrive, enter 0.',
   'order_line_ordered': 'Ordered: {quantity}',
   'order_line_received': 'Arrived: {quantity}',
   'order_line_left': 'Still to come: {quantity}',
@@ -1272,21 +1275,125 @@ const Map<String, String> stringsEn = {
   'order_price_field': 'Price',
   'order_expiry_btn': 'Expiry date',
   'order_received_msg': 'Order no. {number} received. Stock updated.',
-  'order_part_received_msg': 'Saved. The rest of order no. {number} is still on the way.',
+  'order_part_received_msg':
+      'Saved. The rest of order no. {number} is still on the way.',
   'order_changed_msg': 'Someone else just changed this order. Open it again.',
   'order_cancel_btn': 'Cancel order',
   'order_cancel_title': 'Cancel order no. {number}?',
   'order_cancel_msg': 'Let the supplier know yourself: the app does not do it.',
-  'order_cancel_rest_msg': 'What already arrived stays in stock. The rest is marked as not delivered.',
+  'order_cancel_rest_msg':
+      'What already arrived stays in stock. The rest is marked as not delivered.',
   'order_cancel_to_list': 'Put it back in “To order”',
   'order_cancelled_msg': 'Order no. {number} cancelled.',
   'order_keep': 'Go back',
   'orders_open_empty_title': 'Nothing on the way',
-  'orders_open_empty_msg': 'When you place an order, it shows here until it arrives.',
+  'orders_open_empty_msg':
+      'When you place an order, it shows here until it arrives.',
   'orders_done_empty_title': 'No orders received yet',
-  'orders_done_empty_msg': 'Every order stays here, with what arrived and what was missing.',
+  'orders_done_empty_msg':
+      'Every order stays here, with what arrived and what was missing.',
   'orders_load_error': 'Orders could not be loaded',
   'item_on_the_way': 'On the way: {quantity}',
   'order_delivery_line': 'Delivery: {date}',
   'order_note_line': 'Note: {note}',
+  'version': 'Version',
+  'hotel_and_restaurant': 'Hotel and restaurant',
+
+  // Errores de providers/services
+  'err_articulo_no_encontrado': 'Item not found',
+  'err_cantidad_invalida': 'Invalid quantity: {name}',
+  'err_debes_iniciar_sesion_primero': 'Sign in first.',
+  'err_error_al_actualizar_articulo': 'Could not update the item: {error}',
+  'err_error_al_actualizar_cantidad': 'Could not update the quantity: {error}',
+  'err_error_al_agregar_articulo': 'Could not add the item: {error}',
+  'err_error_al_agregar_ubicacion': 'Could not add the location: {error}',
+  'err_error_al_compartir_csv': 'Could not share the CSV: {error}',
+  'err_error_al_compartir_pdf': 'Could not share the PDF: {error}',
+  'err_error_al_crear_ubicaciones_por_defecto':
+      'Could not create the default locations: {error}',
+  'err_error_al_eliminar_articulo': 'Could not delete the item: {error}',
+  'err_error_al_eliminar_ubicacion': 'Could not delete the location: {error}',
+  'err_error_al_generar_informe_de_movimientos':
+      'Could not create the movement report: {error}',
+  'err_error_al_generar_informe_de_stock_bajo':
+      'Could not create the low stock report: {error}',
+  'err_error_al_generar_informe_de_valoracion':
+      'Could not create the valuation report: {error}',
+  'err_error_al_generar_informe_de_vencimientos':
+      'Could not create the expiry report: {error}',
+  'err_error_al_imprimir_documento': 'Could not print the document: {error}',
+  'err_error_al_iniciar_sesion': 'Could not sign in: {error}',
+  'err_error_al_subir_la_imagen': 'Could not upload the image: {error}',
+  'err_inventario_sin_cargar': 'Inventory not loaded',
+  'err_local_no_encontrado': 'Venue not found',
+  'err_no_hay_una_sesion_activa': 'You are not signed in.',
+  'err_no_se_pudo_cargar_el_perfil_de_usuario':
+      'Could not load the user profile.',
+  'err_no_se_pudo_crear_la_cuenta': 'Could not create the account: {error}',
+  'err_primero_crea_tu_empresa': 'Create your company first.',
+  'err_se_necesita_el_local_para_la_categoria': 'The category needs a venue',
+  'err_usuario_no_encontrado': 'User not found',
+  'error_add_category': 'Could not add the category: {error}',
+  'error_add_product': 'Could not add the product: {error}',
+  'error_archive_product': 'Could not archive the product: {error}',
+  'error_cannot_create_another_company': 'You cannot create another company',
+  'error_cannot_delete_owner': 'You cannot remove the venue owner',
+  'error_change_role': 'Could not change the role: {error}',
+  'error_delete_category': 'Could not delete the category: {error}',
+  'error_delete_user': 'Could not delete the user: {error}',
+  'error_invalid_email': 'Invalid email',
+  'error_missing_venue_choice': 'Choose a venue',
+  'error_no_permission_change_roles':
+      'You do not have permission to change roles',
+  'error_no_permission_create_venues':
+      'You do not have permission to create venues',
+  'error_no_permission_delete_users':
+      'You do not have permission to delete users',
+  'error_no_permission_delete_venue':
+      'You do not have permission to delete this venue',
+  'error_no_permission_edit_venue':
+      'You do not have permission to edit this venue',
+  'error_no_permission_remove_admin':
+      'You do not have permission to remove this ADMIN',
+  'error_no_permission_revoke_users':
+      'You do not have permission to revoke users’ access',
+  'error_remove_user_venue':
+      'Could not remove the user from the venue: {error}',
+  'error_update_category': 'Could not update the category: {error}',
+  'error_update_profile': 'Could not update the profile: {error}',
+  'error_load_inventory': 'Could not load the inventory: {error}',
+  'error_load_locations': 'Could not load the locations: {error}',
+  'error_load_suppliers': 'Could not load the suppliers: {error}',
+  'error_load_products': 'Could not load the products: {error}',
+  'error_load_categories': 'Could not load the categories: {error}',
+  'error_load_user': 'Could not load your data: {error}',
+  'error_sign_out': 'Could not sign out: {error}',
+  'error_create_report': 'Could not create the report: {error}',
+  'closure_open': 'Not closed: figures so far',
+  'closure_closed_by': 'Closed on {date} by {name}',
+  'closure_close_btn': 'Close month',
+  'closure_redo_btn': 'Close again',
+  'closure_confirm_title': 'Close {month}?',
+  'closure_confirm_msg':
+      'The month’s summary will be saved with the figures as they are now.',
+  'closure_confirm_replace':
+      'This month is already closed. The new closing will replace the previous one.',
+  'closure_confirm_early':
+      'The month is not over yet: later movements will not be included.',
+  'closure_saved_msg': '{month}: month closed.',
+  'closure_save_failed': 'Could not close the month: {error}',
+  'closure_previous': 'Previous month',
+  'closure_next': 'Next month',
+  'closure_col_unit': 'Unit',
+  'closure_col_opening': 'Opening stock',
+  'closure_col_transfers': 'Between venues',
+  'closure_col_waste': 'Waste',
+  'closure_col_adjustments': 'Adjustments',
+  'closure_col_closing': 'Closing stock',
+  'closure_areas_total': 'Area spending',
+  'closure_areas_title': 'Spending by area',
+  'closure_empty_title': 'No stock or movements this month',
+  'closure_empty_msg':
+      'Here you will see what came in, what went out and what each area spent.',
+  'closure_col_withdrawals': 'Withdrawals',
 };
